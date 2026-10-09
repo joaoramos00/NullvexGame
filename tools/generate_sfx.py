@@ -77,12 +77,23 @@ SOUNDS = [
     ("sfx_menu_cancel",  "retro 16-bit menu cancel back blip, short descending low beep", 0.5),
     ("sfx_pause_open",   "retro 16-bit pause menu open sound, quick freeze whoosh, short", 0.5),
     ("sfx_pause_close",  "retro 16-bit pause menu close sound, quick unfreeze whoosh, short", 0.5),
-    # Ataques da Zara por arma (sword reusa sfx_attack) + golpe finalizador do combo
+    # Ataques da Zara por arma (sword reusa sfx_attack) — golpe 1 do combo
     ("sfx_attack_dual_blades", "retro 16-bit twin blade double slash, quick double swipe whoosh, sharp", 0.5),
     ("sfx_attack_glaive",      "retro 16-bit polearm spinning slash, wide sweeping whoosh, sharp metallic", 0.5),
     ("sfx_attack_claws",       "retro 16-bit claw swipe scratch, fast sharp slashing whoosh", 0.5),
     ("sfx_attack_war_axe",     "retro 16-bit heavy axe chop, deep powerful whoosh thud, weighty", 0.5),
-    ("sfx_attack_finisher",    "retro 16-bit combo finisher heavy slash impact, powerful whoosh with sharp final hit, dramatic", 0.6),
+    # Golpe 2 do combo, por arma — um pouco mais pesado/rápido que o golpe 1
+    ("sfx_attack_sword_2",       "retro 16-bit sword second slash, cross-cut whoosh, slightly heavier than first swing", 0.5),
+    ("sfx_attack_dual_blades_2", "retro 16-bit twin blade second rapid double slash, faster sharper whoosh", 0.5),
+    ("sfx_attack_glaive_2",      "retro 16-bit polearm second spinning slash, wide heavy sweep", 0.5),
+    ("sfx_attack_claws_2",       "retro 16-bit claw second rake swipe, fast sharp slashing whoosh", 0.5),
+    ("sfx_attack_war_axe_2",     "retro 16-bit heavy axe second overhead chop, deep powerful whoosh thud", 0.5),
+    # Golpe 3 / finisher do combo, por arma — o mais pesado e dramático dos três
+    ("sfx_attack_sword_3",       "retro 16-bit sword finisher overhead slash impact, powerful heavy final hit", 0.6),
+    ("sfx_attack_dual_blades_3", "retro 16-bit twin blade finisher flurry into one powerful final cut, dramatic", 0.6),
+    ("sfx_attack_glaive_3",      "retro 16-bit polearm finisher full spin heavy slam impact, powerful", 0.6),
+    ("sfx_attack_claws_3",       "retro 16-bit claw finisher triple tear slash, powerful final rip", 0.6),
+    ("sfx_attack_war_axe_3",     "retro 16-bit axe finisher massive ground slam chop impact, heaviest hit", 0.7),
     # Transição de fase do Nullvex (humanoide fase 2, forma verdadeira fase 2/3)
     ("sfx_boss_phase_shift", "retro 16-bit dramatic boss phase shift stinger, powerful rising tension sting, ominous final boss", 1.0),
     # Porta de checkpoint (sala de boss)

@@ -47,7 +47,16 @@ var sfx_attack_dual_blades: AudioStream
 var sfx_attack_glaive: AudioStream
 var sfx_attack_claws: AudioStream
 var sfx_attack_war_axe: AudioStream
-var sfx_attack_finisher: AudioStream
+var sfx_attack_sword_2: AudioStream
+var sfx_attack_dual_blades_2: AudioStream
+var sfx_attack_glaive_2: AudioStream
+var sfx_attack_claws_2: AudioStream
+var sfx_attack_war_axe_2: AudioStream
+var sfx_attack_sword_3: AudioStream
+var sfx_attack_dual_blades_3: AudioStream
+var sfx_attack_glaive_3: AudioStream
+var sfx_attack_claws_3: AudioStream
+var sfx_attack_war_axe_3: AudioStream
 var sfx_boss_phase_shift: AudioStream
 var sfx_door_open: AudioStream
 var sfx_door_close: AudioStream
@@ -102,7 +111,16 @@ func _ready() -> void:
 	sfx_attack_glaive      = load("res://assets/audio/sfx/sfx_attack_glaive.mp3")
 	sfx_attack_claws       = load("res://assets/audio/sfx/sfx_attack_claws.mp3")
 	sfx_attack_war_axe     = load("res://assets/audio/sfx/sfx_attack_war_axe.mp3")
-	sfx_attack_finisher    = load("res://assets/audio/sfx/sfx_attack_finisher.mp3")
+	sfx_attack_sword_2        = load("res://assets/audio/sfx/sfx_attack_sword_2.mp3")
+	sfx_attack_dual_blades_2  = load("res://assets/audio/sfx/sfx_attack_dual_blades_2.mp3")
+	sfx_attack_glaive_2       = load("res://assets/audio/sfx/sfx_attack_glaive_2.mp3")
+	sfx_attack_claws_2        = load("res://assets/audio/sfx/sfx_attack_claws_2.mp3")
+	sfx_attack_war_axe_2      = load("res://assets/audio/sfx/sfx_attack_war_axe_2.mp3")
+	sfx_attack_sword_3        = load("res://assets/audio/sfx/sfx_attack_sword_3.mp3")
+	sfx_attack_dual_blades_3  = load("res://assets/audio/sfx/sfx_attack_dual_blades_3.mp3")
+	sfx_attack_glaive_3       = load("res://assets/audio/sfx/sfx_attack_glaive_3.mp3")
+	sfx_attack_claws_3        = load("res://assets/audio/sfx/sfx_attack_claws_3.mp3")
+	sfx_attack_war_axe_3      = load("res://assets/audio/sfx/sfx_attack_war_axe_3.mp3")
 	sfx_boss_phase_shift   = load("res://assets/audio/sfx/sfx_boss_phase_shift.mp3")
 	sfx_door_open          = load("res://assets/audio/sfx/sfx_door_open.mp3")
 	sfx_door_close         = load("res://assets/audio/sfx/sfx_door_close.mp3")
