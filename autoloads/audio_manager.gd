@@ -15,6 +15,10 @@ func _ready() -> void:
         p.bus = _safe_bus("SFX")
         add_child(p)
         _sfx_pool.append(p)
+    GameManager.ability_changed.connect(_on_ability_changed)
+
+func _on_ability_changed(_ability_id: String) -> void:
+    play_sfx(AudioLibrary.sfx_ability_switch)
 
 # Usa o bus nomeado só se ele existir; senão cai no "Master". Sem isso, um bus
 # faltando dá "invalid bus index -1" — FATAL no export web (aborta o WASM).

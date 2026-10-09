@@ -10,6 +10,8 @@ func _ready() -> void:
     $VBox/ContinueButton.pressed.connect(_on_continue_pressed)
     $VBox/QuitButton.pressed.connect(_on_quit_pressed)
     $VBox/ImgDebugButton.pressed.connect(_on_img_debug_pressed)
+    for btn: Button in [$VBox/NewGameButton, $VBox/ContinueButton, $VBox/QuitButton, $VBox/ImgDebugButton]:
+        btn.focus_entered.connect(func(): AudioManager.play_sfx(AudioLibrary.sfx_menu_move))
     $VBox/NewGameButton.grab_focus()
     _maybe_deeplink()
 
@@ -28,6 +30,7 @@ func _maybe_deeplink() -> void:
         get_tree().change_scene_to_file.call_deferred("res://ui/stage_select.tscn")
 
 func _on_img_debug_pressed() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
     if is_instance_valid(_debug_panel):
         _debug_panel.queue_free()
         _debug_panel = null
@@ -36,12 +39,15 @@ func _on_img_debug_pressed() -> void:
         add_child(_debug_panel)
 
 func _on_new_game_pressed() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
     GameManager.reset()
     get_tree().change_scene_to_file("res://ui/character_select.tscn")
 
 func _on_continue_pressed() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
     if GameManager.load_game():
         get_tree().change_scene_to_file("res://ui/stage_select.tscn")
 
 func _on_quit_pressed() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
     get_tree().quit()

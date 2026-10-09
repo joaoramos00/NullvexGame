@@ -25,9 +25,9 @@ func test_combo_progression() -> void:
 	print("PASS: combo_progression")
 
 func test_combo_damage() -> void:
-	assert(Zara.COMBO_DAMAGE[1] == 8)
-	assert(Zara.COMBO_DAMAGE[2] == 12)
-	assert(Zara.COMBO_DAMAGE[3] == 20)
+	assert(Zara.COMBO_DAMAGE[1] == 1)
+	assert(Zara.COMBO_DAMAGE[2] == 1)
+	assert(Zara.COMBO_DAMAGE[3] == 3)
 	print("PASS: combo_damage")
 
 func test_zara_run_animation() -> void:

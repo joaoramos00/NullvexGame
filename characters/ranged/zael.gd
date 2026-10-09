@@ -482,6 +482,7 @@ func _use_special_ability() -> bool:
     return false
 
 func _fire_wind_gust() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_galerix)
     var dir_f: float = 1.0 if facing_right else -1.0
     var gust: Area2D = _WIND_GUST.new()
     gust.set("dir", dir_f)
@@ -491,6 +492,7 @@ func _fire_wind_gust() -> void:
     get_parent().add_child(gust)
 
 func _fire_ice_arrow() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_cryovex)
     var dir_f: float = 1.0 if facing_right else -1.0
     var arrow: Area2D = _ICE_ARROW.new()
     arrow.set("dir", dir_f)
@@ -498,6 +500,7 @@ func _fire_ice_arrow() -> void:
     get_parent().add_child(arrow)
 
 func _fire_shadow_kunai() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_umbraex)
     var dir_f: float = 1.0 if facing_right else -1.0
     var kunai: Area2D = _SHADOW_KUNAI.new()
     kunai.set("dir", dir_f)
@@ -505,6 +508,7 @@ func _fire_shadow_kunai() -> void:
     get_parent().add_child(kunai)
 
 func _fire_stone_shard() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_terragor)
     var dir_f: float = 1.0 if facing_right else -1.0
     var shard: Area2D = _STONE_SHARD.new()
     shard.set("dir", dir_f)
@@ -512,6 +516,7 @@ func _fire_stone_shard() -> void:
     get_parent().add_child(shard)
 
 func _fire_solar_corona() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_luxar)
     var dir_f: float = 1.0 if facing_right else -1.0
     var orb: Area2D = _SOLAR_CORONA.new()
     orb.set("dir", dir_f)
@@ -519,6 +524,7 @@ func _fire_solar_corona() -> void:
     get_parent().add_child(orb)
 
 func _fire_gravity_missile() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_gravitus)
     var dir_f: float = 1.0 if facing_right else -1.0
     var missile: Area2D = _GRAVITY_MISSILE.new()
     missile.set("dir", dir_f)
@@ -526,6 +532,7 @@ func _fire_gravity_missile() -> void:
     get_parent().add_child(missile)
 
 func _fire_thunder_bolt() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_voltrix)
     var dir_f: float = 1.0 if facing_right else -1.0
     var bolt: Area2D = _THUNDER_BOLT.new()
     bolt.set("dir", dir_f)
@@ -533,6 +540,7 @@ func _fire_thunder_bolt() -> void:
     get_parent().add_child(bolt)
 
 func _fire_walk() -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_ability_ignarath)
     var dir_f: float = 1.0 if facing_right else -1.0
     const WAVE_H_HALF := 28.0   # player_fire_wave._WAVE_H * 0.5
     const WAVE_W_HALF := 45.0   # player_fire_wave._WAVE_W * 0.5

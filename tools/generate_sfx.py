@@ -60,6 +60,29 @@ SOUNDS = [
     # Impacto do tiro
     ("sfx_enemy_hit",    "projectile hit impact on enemy, short punchy thunk, retro 16-bit", 0.5),
     ("sfx_shot_wall",    "laser shot ricochet off wall, short metallic ping deflect, retro 16-bit", 0.5),
+    # Habilidades de boss do Zael (desbloqueadas ao derrotar cada boss)
+    ("sfx_ability_ignarath", "retro 16-bit fire wave burst along the ground, whoosh with crackling flame, short punchy", 0.6),
+    ("sfx_ability_cryovex",  "retro 16-bit frost arrow shot, sharp icy whoosh with crystalline chime, short", 0.5),
+    ("sfx_ability_voltrix",  "retro 16-bit electric bolt shot, zapping crackle lightning snap, short punchy", 0.5),
+    ("sfx_ability_gravitus", "retro 16-bit gravity missile launch, deep heavy warping thum, short", 0.5),
+    ("sfx_ability_galerix",  "retro 16-bit wind gust blast, whooshing air burst, light airy, short", 0.5),
+    ("sfx_ability_umbraex",  "retro 16-bit shadow kunai throw, sharp dark whoosh with faint metallic ring, short snappy", 0.5),
+    ("sfx_ability_luxar",    "retro 16-bit solar energy orb launch, bright shimmering charged blast, short", 0.5),
+    ("sfx_ability_terragor", "retro 16-bit stone shard throw, sharp rocky crack with debris, short punchy", 0.5),
+    # Troca de habilidade ativa (A/D ou menu de pausa)
+    ("sfx_ability_switch",  "retro 16-bit UI ability swap blip, quick toggle chime, very short", 0.5),
+    # UI / menus
+    ("sfx_menu_move",    "retro 16-bit menu cursor move blip, tiny click tick, very short", 0.5),
+    ("sfx_menu_confirm", "retro 16-bit menu confirm select chime, bright short positive beep", 0.5),
+    ("sfx_menu_cancel",  "retro 16-bit menu cancel back blip, short descending low beep", 0.5),
+    ("sfx_pause_open",   "retro 16-bit pause menu open sound, quick freeze whoosh, short", 0.5),
+    ("sfx_pause_close",  "retro 16-bit pause menu close sound, quick unfreeze whoosh, short", 0.5),
+    # Ataques da Zara por arma (sword reusa sfx_attack) + golpe finalizador do combo
+    ("sfx_attack_dual_blades", "retro 16-bit twin blade double slash, quick double swipe whoosh, sharp", 0.5),
+    ("sfx_attack_glaive",      "retro 16-bit polearm spinning slash, wide sweeping whoosh, sharp metallic", 0.5),
+    ("sfx_attack_claws",       "retro 16-bit claw swipe scratch, fast sharp slashing whoosh", 0.5),
+    ("sfx_attack_war_axe",     "retro 16-bit heavy axe chop, deep powerful whoosh thud, weighty", 0.5),
+    ("sfx_attack_finisher",    "retro 16-bit combo finisher heavy slash impact, powerful whoosh with sharp final hit, dramatic", 0.6),
 ]
 
 def generate(name: str, prompt: str, duration: float) -> bool:

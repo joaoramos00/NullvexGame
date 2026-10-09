@@ -389,6 +389,7 @@ func _find_neighbor(cells: Array, row: int, col: int, dcol: int, drow: int) -> N
     return NodePath()
 
 func _on_boss_focus(card: PanelContainer, stage_id: int, completed: bool) -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_move)
     _hide_hearts_tanks_hud()
     var portrait: TextureRect = card.get_node("Portrait")
     portrait.modulate = _MOD_COMPLETED_FOCUS if completed else _MOD_FOCUS
@@ -414,6 +415,7 @@ func _on_boss_focus(card: PanelContainer, stage_id: int, completed: bool) -> voi
     _info_footer.text = "\n".join(footer_lines)
 
 func _on_corner_focus(kind: int) -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_move)
     _hide_hearts_tanks_hud()
     _sprite_slot.visible = false  # corners não têm sprite fixo — área vira texto puro
     var title := ""
@@ -513,6 +515,7 @@ func _on_boss_gui_input(event: InputEvent, stage_id: int) -> void:
         _select_stage(stage_id)
 
 func _select_stage(stage_id: int) -> void:
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
     _pending_stage_id = stage_id
     _char_select.show_for_stage(stage_id, BOSS_NAMES.get(stage_id, "Stage %d" % stage_id))
 

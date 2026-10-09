@@ -94,6 +94,7 @@ func _select_grid(i: int) -> void:
 	# derrotando o boss (o teclado já filtrava via _build_nav; o mouse não).
 	if bid != "" and not GameManager.boss_abilities_unlocked.has(bid):
 		return
+	AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
 	sel_grid = idx
 	GameManager.selected_boss_ability = bid
 	var nav: Array = _build_nav()
@@ -110,6 +111,7 @@ func move_cursor(dx: int, dy: int) -> void:
 	var col: int = (cursor_grid % _COLS + dx + _COLS) % _COLS
 	var row: int = (cursor_grid / _COLS + dy + _ROWS) % _ROWS
 	cursor_grid = row * _COLS + col
+	AudioManager.play_sfx(AudioLibrary.sfx_menu_move)
 	queue_redraw()
 
 func confirm_cursor() -> void:

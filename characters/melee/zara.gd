@@ -111,9 +111,17 @@ func _handle_combo(delta: float) -> void:
 static func next_combo_step(step: int) -> int:
     return (step + 1) % 3
 
+static func _weapon_attack_sfx(weapon_id: String) -> AudioStream:
+    match weapon_id:
+        "dual_blades": return AudioLibrary.sfx_attack_dual_blades
+        "glaive": return AudioLibrary.sfx_attack_glaive
+        "claws": return AudioLibrary.sfx_attack_claws
+        "war_axe": return AudioLibrary.sfx_attack_war_axe
+        _: return AudioLibrary.sfx_attack
+
 func _strike() -> void:
-    AudioManager.play_sfx(AudioLibrary.sfx_attack)
     var strike_num := _combo_step + 1
+    AudioManager.play_sfx(AudioLibrary.sfx_attack_finisher if strike_num == 3 else _weapon_attack_sfx(GameManager.zara_selected_weapon))
     _combo_step = strike_num % 3
     _combo_timer = 0.0
     _is_attacking = true

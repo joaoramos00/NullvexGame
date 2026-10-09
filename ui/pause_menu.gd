@@ -54,6 +54,7 @@ func toggle_pause() -> void:
 	_button_bar.visible = _is_paused
 	get_tree().paused = _is_paused
 	_pause_btn.text = "▶" if _is_paused else "⏸"
+	AudioManager.play_sfx(AudioLibrary.sfx_pause_open if _is_paused else AudioLibrary.sfx_pause_close)
 	if _is_paused:
 		_sync_state()
 		_draw_panel.queue_redraw()
@@ -87,12 +88,14 @@ func _on_resume_pressed() -> void:
 	toggle_pause()
 
 func _on_stage_select_pressed() -> void:
+	AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
 	_is_paused = false
 	get_tree().paused = false
 	GameManager.save_game()
 	get_tree().change_scene_to_file("res://ui/stage_select.tscn")
 
 func _on_main_menu_pressed() -> void:
+	AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
 	_is_paused = false
 	get_tree().paused = false
 	GameManager.save_game()

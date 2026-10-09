@@ -29,6 +29,25 @@ var sfx_stage_complete: AudioStream
 var sfx_game_over: AudioStream
 var sfx_enemy_hit: AudioStream
 var sfx_shot_wall: AudioStream
+var sfx_ability_ignarath: AudioStream
+var sfx_ability_cryovex: AudioStream
+var sfx_ability_voltrix: AudioStream
+var sfx_ability_gravitus: AudioStream
+var sfx_ability_galerix: AudioStream
+var sfx_ability_umbraex: AudioStream
+var sfx_ability_luxar: AudioStream
+var sfx_ability_terragor: AudioStream
+var sfx_ability_switch: AudioStream
+var sfx_menu_move: AudioStream
+var sfx_menu_confirm: AudioStream
+var sfx_menu_cancel: AudioStream
+var sfx_pause_open: AudioStream
+var sfx_pause_close: AudioStream
+var sfx_attack_dual_blades: AudioStream
+var sfx_attack_glaive: AudioStream
+var sfx_attack_claws: AudioStream
+var sfx_attack_war_axe: AudioStream
+var sfx_attack_finisher: AudioStream
 
 const _BGM_BY_STAGE := {
 	0: "bgm_intro", 1: "bgm_stage_01", 2: "bgm_stage_02", 3: "bgm_stage_03",
@@ -62,6 +81,25 @@ func _ready() -> void:
 	sfx_game_over     = load("res://assets/audio/sfx/sfx_game_over.mp3")
 	sfx_enemy_hit     = load("res://assets/audio/sfx/sfx_enemy_hit.mp3")
 	sfx_shot_wall     = load("res://assets/audio/sfx/sfx_shot_wall.mp3")
+	sfx_ability_ignarath = load("res://assets/audio/sfx/sfx_ability_ignarath.mp3")
+	sfx_ability_cryovex  = load("res://assets/audio/sfx/sfx_ability_cryovex.mp3")
+	sfx_ability_voltrix  = load("res://assets/audio/sfx/sfx_ability_voltrix.mp3")
+	sfx_ability_gravitus = load("res://assets/audio/sfx/sfx_ability_gravitus.mp3")
+	sfx_ability_galerix  = load("res://assets/audio/sfx/sfx_ability_galerix.mp3")
+	sfx_ability_umbraex  = load("res://assets/audio/sfx/sfx_ability_umbraex.mp3")
+	sfx_ability_luxar    = load("res://assets/audio/sfx/sfx_ability_luxar.mp3")
+	sfx_ability_terragor = load("res://assets/audio/sfx/sfx_ability_terragor.mp3")
+	sfx_ability_switch   = load("res://assets/audio/sfx/sfx_ability_switch.mp3")
+	sfx_menu_move     = load("res://assets/audio/sfx/sfx_menu_move.mp3")
+	sfx_menu_confirm  = load("res://assets/audio/sfx/sfx_menu_confirm.mp3")
+	sfx_menu_cancel   = load("res://assets/audio/sfx/sfx_menu_cancel.mp3")
+	sfx_pause_open    = load("res://assets/audio/sfx/sfx_pause_open.mp3")
+	sfx_pause_close   = load("res://assets/audio/sfx/sfx_pause_close.mp3")
+	sfx_attack_dual_blades = load("res://assets/audio/sfx/sfx_attack_dual_blades.mp3")
+	sfx_attack_glaive      = load("res://assets/audio/sfx/sfx_attack_glaive.mp3")
+	sfx_attack_claws       = load("res://assets/audio/sfx/sfx_attack_claws.mp3")
+	sfx_attack_war_axe     = load("res://assets/audio/sfx/sfx_attack_war_axe.mp3")
+	sfx_attack_finisher    = load("res://assets/audio/sfx/sfx_attack_finisher.mp3")
 
 # Carrega o BGM da fase SOB DEMANDA (não cacheia). O AudioManager troca o stream
 # do player; a faixa anterior fica sem referência e é liberada da memória.
