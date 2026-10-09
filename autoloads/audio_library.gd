@@ -48,6 +48,7 @@ var sfx_attack_glaive: AudioStream
 var sfx_attack_claws: AudioStream
 var sfx_attack_war_axe: AudioStream
 var sfx_attack_finisher: AudioStream
+var sfx_boss_phase_shift: AudioStream
 
 const _BGM_BY_STAGE := {
 	0: "bgm_intro", 1: "bgm_stage_01", 2: "bgm_stage_02", 3: "bgm_stage_03",
@@ -100,6 +101,7 @@ func _ready() -> void:
 	sfx_attack_claws       = load("res://assets/audio/sfx/sfx_attack_claws.mp3")
 	sfx_attack_war_axe     = load("res://assets/audio/sfx/sfx_attack_war_axe.mp3")
 	sfx_attack_finisher    = load("res://assets/audio/sfx/sfx_attack_finisher.mp3")
+	sfx_boss_phase_shift   = load("res://assets/audio/sfx/sfx_boss_phase_shift.mp3")
 
 # Carrega o BGM da fase SOB DEMANDA (não cacheia). O AudioManager troca o stream
 # do player; a faixa anterior fica sem referência e é liberada da memória.

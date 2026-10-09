@@ -64,5 +64,6 @@ func _do_attack() -> void:
 	_is_attacking = false
 
 func _enter_phase_2() -> void:
+	AudioManager.play_sfx(AudioLibrary.sfx_boss_phase_shift)
 	attack_interval_p2 = 1.2
 	_shield_duration = 2.0

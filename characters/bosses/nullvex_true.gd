@@ -64,7 +64,9 @@ func take_damage(amount: int, source_id: String = "") -> void:
 		_enter_phase_3()
 
 func _enter_phase_2() -> void:
+	AudioManager.play_sfx(AudioLibrary.sfx_boss_phase_shift)
 	attack_interval_p2 = 1.8
 
 func _enter_phase_3() -> void:
+	AudioManager.play_sfx(AudioLibrary.sfx_boss_phase_shift)
 	attack_interval_p2 = 1.0

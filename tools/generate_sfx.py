@@ -83,6 +83,8 @@ SOUNDS = [
     ("sfx_attack_claws",       "retro 16-bit claw swipe scratch, fast sharp slashing whoosh", 0.5),
     ("sfx_attack_war_axe",     "retro 16-bit heavy axe chop, deep powerful whoosh thud, weighty", 0.5),
     ("sfx_attack_finisher",    "retro 16-bit combo finisher heavy slash impact, powerful whoosh with sharp final hit, dramatic", 0.6),
+    # Transição de fase do Nullvex (humanoide fase 2, forma verdadeira fase 2/3)
+    ("sfx_boss_phase_shift", "retro 16-bit dramatic boss phase shift stinger, powerful rising tension sting, ominous final boss", 1.0),
 ]
 
 def generate(name: str, prompt: str, duration: float) -> bool:
