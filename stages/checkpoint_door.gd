@@ -30,6 +30,7 @@ func open() -> void:
 	if _is_open:
 		return
 	_is_open = true
+	AudioManager.play_sfx(AudioLibrary.sfx_door_open)
 	door_opening.emit()
 	var tween := create_tween()
 	tween.tween_property(self, "anim_offset", open_offset, tween_duration)
@@ -42,6 +43,7 @@ func close() -> void:
 		return
 	_collider.disabled = false
 	_is_open = false
+	AudioManager.play_sfx(AudioLibrary.sfx_door_close)
 	var tween := create_tween()
 	tween.tween_property(self, "anim_offset", 0.0, tween_duration)
 	await tween.finished
