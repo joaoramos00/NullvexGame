@@ -1,0 +1,9 @@
+{
+  "character_id": "cf0c4866-14a1-4eb7-b386-db5af3a0029c",
+  "job_idle": "70f6ba70-3189-45f3-9456-bea43895f4e5",
+  "job_walk": "879a2b17-2ab4-43c0-b258-13d88a234a19",
+  "job_cast": "067f0ccf-015a-4ae2-af42-064d9b307df2",
+  "job_dash": "084638a8-65e0-4c60-a177-a58c1e9974ec",
+  "job_hurt": "617aa306-294b-477f-9a08-7649f32c132c",
+  "job_death": "a868b3ed-68f3-4afe-a894-4327c2e14415"
+}
