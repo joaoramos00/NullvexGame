@@ -140,6 +140,24 @@ body {
 
 		<script src="$GODOT_URL"></script>
 		<script>
+// O engine escreve document.title a partir de config/name em algum ponto do
+// startup, e config/name precisa continuar "NullvexGame" porque define o caminho
+// de user:// (renomear órfãnaria os saves). Tentar vencer esse momento pelo lado
+// do GDScript não funciona — nem no _ready() de um autoload, nem um frame depois.
+// Então o shell simplesmente reimpõe o nome apresentado sempre que algo o altera.
+(function () {
+	const DISPLAY_TITLE = 'Nullvex';
+	const titleEl = document.querySelector('title');
+	if (!titleEl) {
+		return;
+	}
+	new MutationObserver(function () {
+		if (document.title !== DISPLAY_TITLE) {
+			document.title = DISPLAY_TITLE;
+		}
+	}).observe(titleEl, { childList: true });
+}());
+
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 const engine = new Engine(GODOT_CONFIG);

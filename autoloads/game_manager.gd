@@ -48,8 +48,6 @@ const ZAEL_SHOT_ORDER: Array[String] = ["single", "spread", "rapid", "laser", "c
 const _TOUCH_SCENE := preload("res://ui/touch_controls.tscn")
 
 func _ready() -> void:
-    if OS.get_name() == "Web":
-        _apply_web_title.call_deferred()
     # Travar orientação só faz sentido em tela de toque; em desktop web o display
     # server não suporta e cuspia "Orientation not supported" no console do jogador.
     if OS.get_name() == "Web" and DisplayServer.is_touchscreen_available():
@@ -57,14 +55,6 @@ func _ready() -> void:
         JavaScriptBridge.eval("screen.orientation.lock('landscape-primary').catch(function(){})")
     if OS.get_name() == "Web" or DisplayServer.is_touchscreen_available():
         add_child(_TOUCH_SCENE.instantiate())
-
-## O engine escreve document.title a partir de config/name no startup, DEPOIS que
-## os autoloads rodam — por isso o "Nullvex" do shell virava "NullvexGame" na aba,
-## e um DisplayServer.window_set_title() aqui no _ready() era sobrescrito. O
-## engine só faz isso uma vez, então aplicar um frame depois gruda. config/name
-## não pode mudar: ele define o caminho de user:// e renomear órfãnaria os saves.
-func _apply_web_title() -> void:
-    JavaScriptBridge.eval("document.title = 'Nullvex';", true)
 
 func reset() -> void:
     active_character = "nyxal"
