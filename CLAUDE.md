@@ -2,7 +2,7 @@
 
 ## Visão Geral
 
-Jogo de plataforma e ação 2D inspirado em Mega Man X4. IP original. Dois personagens jogáveis (Zael e Zara), 12 fases, 8 bosses elementais com cadeia de fraquezas lógica, e vilão final Nullvex.
+Jogo de plataforma e ação 2D inspirado em Mega Man X4. IP original. Personagem jogável: Nyxal (ranged; `extends Zael` — Zael fica como backup). 12 fases, 8 bosses elementais com cadeia de fraquezas lógica, e vilão final Nullvex.
 
 **Engine:** Godot 4.6.2 (GDScript)
 **Resolução:** 1920×1080 nativo
@@ -50,7 +50,7 @@ Endpoint imagem genérica (Pixflux): `POST https://api.pixellab.ai/v1/generate-i
 |-------|----------|
 | Plan 01 ✅ | Fundação — project.godot, autoloads, CharacterBase, test_level |
 | Plan 02 ✅ | Zael — 5 tipos de tiro (Single/Spread/Rapid/Laser/Cannon), sistema de carga |
-| Plan 03 ✅ | Zara — 5 armas, sistema de combo (2 golpes + finisher) |
+| Plan 03 ✅ | Zara (melee) — removida; Nyxal é a única personagem jogável |
 | Plan 04 ✅ | Sistema de combate — Hitbox/Hurtbox, EnemyBase, inimigos base |
 | Plan 05 ✅ | Sistema de fases — StageController, Checkpoint, vidas, respawn |
 | Plan 06 ✅ | Colectáveis — corações, sub-tanks, armaduras, armas/tiros |
@@ -73,13 +73,14 @@ Nenhum plano pendente. Desenvolvimento principal concluído.
 ## Arquitetura
 
 - **Autoloads** comunicam exclusivamente via sinais — sem chamadas diretas entre sistemas
-- **GameManager** — estado persistente (lives, max_hp, unlocks, armaduras, save/load)
+- **GameManager** — estado persistente (lives, max_hp, unlocks, armaduras, save/load); `active_character` nasce como `"nyxal"` (o `"zael"` só é aceito como backup)
 - **StageManager** — fase atual, checkpoints, posição de spawn
 - **AudioManager** — BGM fade, pool SFX; `play_bgm(null)` and `play_sfx(null)` are safe no-ops
 - **AudioLibrary** — all audio stream slots (`@export var bgm_*/sfx_*`); assign real files in editor
 - **CharacterBase** — HP in-game (inicia com `GameManager.max_hp`), morre emitindo `died`
 - **StageController** conecta `CharacterBase.died` ao `GameManager.lose_life()` via property setter (suporta spawn dinâmico)
-- **stage_scene.gd** — script base compartilhado pelas 8 cenas de fase; spawna Zael ou Zara conforme `GameManager.active_character`; desenha terreno automaticamente via `_draw()`
+- **stage_scene.gd** — script base compartilhado pelas 8 cenas de fase; spawna Nyxal (ou Zael, backup) conforme `GameManager.active_character`; desenha terreno automaticamente via `_draw()`
+- **final_stage_base.gd** (`stages/final_stage_base.gd`) — base das fases 09-11 no molde dos stages 02-08: `_floor_seg`/`_fixed_plat`, `_make_corridor` (896px, checkpoint, sem cura), `_spawn_zone`, `_build_boss_room` (porta aberta + `<Boss>_RoomTrigger`, `auto_aggro=false`), teto via `_ceil_segs`. Stage 09 = 8 salas + 7 corredores com `entry_manual` (abrem ao derrotar o boss anterior).
 - **CorridorSection** (`stages/corridor_section.gd`) — Node2D reutilizável para corredores de transição entre zonas; troque `tileset` e `glass_tex` por @export; emite sinais `camera_lock_requested`, `checkpoint_triggered`, `player_healed`, `player_traversed` para a stage conectar
 - **Grupo `"no_wall_grab"`** — qualquer `StaticBody2D` nesse grupo se torna parede lisa: bloqueia o player (colisão normal), mas desativa wall grab, wall jump e cap de queda (gravidade plena). O `character_base.gd` detecta via `get_slide_collision()` a cada frame. Para ativar: `body.add_to_group("no_wall_grab")`. O `CorridorSection` já aplica isso ao vidro lateral automaticamente.
 - **Painel imgdebug — aba "Plataformas"** (`ui/img_debug.gd`, classe `_PlatformView`): visualizadores de layout via marching-squares (`_fp_tile`). Modos: `platform`, `room` (sala vista por dentro), `floor_platform` (piso + plataforma elevada + piso), e **`floor_platform_hole`** = botão **"Piso+Buraco"** (piso + plataforma elevada + **abismo** de um lado). O botão **"Espelhar"** alterna `mirror_hole` (false = buraco à direita, true = à esquerda). O penhasco sai automático do `_fp_tile` ao vazar as colunas do lado do buraco em `_fp_solid` (helper `_fp_hole_dir()` → +1/-1/0). Para pedir: "modo Piso+Buraco" / "layout piso+plataforma+buraco".
@@ -89,22 +90,14 @@ Nenhum plano pendente. Desenvolvimento principal concluído.
 
 ## Design dos Personagens
 
-### Zael (Ranged)
-- 5 tipos de tiro selecionáveis no stage select
+### Nyxal (Ranged — herda o Zael)
+- 5 tipos de tiro; troca no Stage Select (ENTER no canto SHOTS)
 - Single (padrão, 3 cargas), Spread (bidirecional), Rapid (8 direções c/ armadura), Laser (perfura 1), Cannon (alto dano, curto alcance, carregável)
 - Com armadura de braço: +1 nível de carga para Single/Spread/Laser/Cannon; Rapid → 8 direções
 
-### Zara (Melee)
-- 5 armas selecionáveis no stage select
-- Espada (padrão), Dual Blades, Glaive, Garras, Machado de Guerra
-- Combo fixo: 2 golpes + finisher
-- Com armadura de braço: segurar ataque carrega golpe em área
-
-### Armaduras (4 peças cada)
-- **Zael:** Capacete (detecta itens), Torso (−50% dano), Braços (+carga), Pernas (andar no ar)
-- **Zara:** Capacete (parry → teleporta atrás do inimigo), Torso (−50% dano), Braços (carga área), Pernas (dash longo + diagonal ↑)
-- Armadura completa Zael: Nova Buster (tiro atravessa todos)
-- Armadura completa Zara: Fúria Limitless (fúria permanente)
+### Armaduras (4 peças)
+- Capacete (radar de itens), Torso (−50% dano), Braços (+carga), Pernas (andar no ar)
+- Armadura completa: Nova Buster (tiro atravessa todos)
 
 ---
 
@@ -120,16 +113,22 @@ Fases 09-11 — Estágios Finais (desbloqueados após completar as 8)
 - Sistema de vidas: 3 iniciais, game over recarrega início da fase
 
 ### Colectáveis por Fase (01-08)
-| Fase | Boss | Armadura Zael | Armadura Zara | Extra Zael | Extra Zara | Coração | Sub-Tank |
-|------|------|--------------|--------------|------------|------------|---------|---------|
-| 01 | Ignarath | Capacete | — | — | Dual Blades | ✓ | — |
-| 02 | Cryovex | — | Capacete | Spread | — | ✓ | ✓ |
-| 03 | Voltrix | Torso | — | — | Glaive | ✓ | — |
-| 04 | Gravitus | — | Torso | Rapid | — | ✓ | ✓ |
-| 05 | Galerix | Braços | — | — | Garras | ✓ | — |
-| 06 | Umbraex | — | Braços | Laser | — | ✓ | ✓ |
-| 07 | Luxar | Pernas | — | — | Machado | ✓ | — |
-| 08 | Terragor | — | Pernas | Cannon | — | ✓ | ✓ |
+Só a Nyxal é jogável (usa o savedata do Zael: `zael_armor`, `zael_shot_types`). Os antigos slots de itens da Zara (removida) viraram **1UP** (`Collectible.Type.LIFE_UP`, 1x por fase via `GameManager.collected_life_ups`).
+
+| Fase | Boss | Armadura | Tiro | 1UP | Coração | Sub-Tank |
+|------|------|----------|------|-----|---------|---------|
+| 01 | Ignarath | Capacete | — | ✓ (sala secreta) | ✓ | — |
+| 02 | Cryovex | — | Spread | ✓ | ✓ | ✓ |
+| 03 | Voltrix | Torso | — | ✓ | ✓ | — |
+| 04 | Gravitus | — | Rapid | ✓ | ✓ | ✓ |
+| 05 | Galerix | Braços | — | ✓ | ✓ | — |
+| 06 | Umbraex | — | Laser | ✓ | ✓ | ✓ |
+| 07 | Luxar | Pernas | — | ✓ | ✓ | — |
+| 08 | Terragor | — | Cannon | ✓ | ✓ | ✓ |
+
+Efeitos (em `characters/ranged/zael.gd`): Capacete = seta-radar pro colectável mais próximo (grupo `"collectible"`); Torso = −50% dano; Braços = +1 nível de carga (Rapid: 8 direções com ↑/↓); Pernas = 2º pulo no ar → anda no ar 0.6s; armadura completa = Nova Buster (`pierce = -1`). Tiros: `Zael.SHOT_SPECS`; troca no Stage Select (ENTER no canto SHOTS).
+
+**Habilidades de boss carregadas** (`characters/ranged/player_charged.gd`, `Zael._use_charged_ability`): exigem Braços; segurar Z até a carga máxima (1.2s) e soltar; custa 3 de munição (toque = versão normal, custa 1). Ignarath = investida de chamas invulnerável · Cryovex = bloco de gelo (plataforma 4s) · Voltrix = raio em todo inimigo visível · Gravitus = buraco negro (puxa inimigos, anula projéteis) · Galerix = tornado + super pulo · Umbraex = leque de 8 kunais · Luxar = escudo de 3 orbes (6s, anula projéteis) · Terragor = ondas de pedra pelo chão (derrubam entulho de uma vez).
 
 ---
 
@@ -158,10 +157,7 @@ Cadeia: `Gravitus→Galerix→Ignarath→Cryovex→Terragor→Voltrix→Umbraex�
 ## Save/Load
 
 - **Auto-save:** ao completar fase (derrotar boss) ou sair pelo menu de pausa
-- **1 save compartilhado** entre Zael e Zara
-- **Compartilhado:** fases completas, corações, sub-tanks, vidas, HP máximo
-- **Separado:** armaduras, habilidades de boss, armas (Zara), tipos de tiro (Zael)
-- Derrotar boss uma vez → ambos recebem a habilidade
+- **1 save** — fases completas, corações, sub-tanks, 1UPs, vidas, HP máximo, armaduras, tiros e habilidades de boss (campos `zael_*`, usados pela Nyxal)
 
 ---
 

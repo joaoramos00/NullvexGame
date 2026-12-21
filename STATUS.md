@@ -10,11 +10,11 @@
 - Ferramentas de produção: painel **imgdebug** (modos plataforma/sala/piso+plataforma/piso+buraco/saliência/hitbox editor/projectile line), `CorridorSection` reutilizável, grupo `no_wall_grab`, foothold agarrável, wall-coyote.
 - Câmera dedicada (`2026-06-28-camera-system.md`).
 
-### Personagens jogáveis
-- **Zael** (ranged): 5 tipos de tiro (Single/Spread/Rapid/Laser/Cannon), sistema de carga, animações run/jump/dash/hurt/death completas.
-- **Zara** (melee): 5 armas, combo 2 golpes + finisher.
-- **Kawagael** (3º personagem, atalho `K`): reskin completo via PixelLab (não é mais reskin do Zael — tem loader e FSM próprios). 15 animações geradas e integradas (`idle`, `run`/`run_start`/`run_stop`, `jump`, `jump_shoot`, `dash`, `dash_shoot`, `shoot_1/2/3`, `run_shoot`, `wall_slide`, `hurt`, `death`). Idle recriado v3/v4 (wide power-stance) e run recriado v3 (stride largo) já mergeados. Wiring em `stage_scene.gd` feito.
-- Armaduras (4 peças cada, Zael e Zara) e habilidades de boss completas.
+### Personagem jogável
+- **Nyxal** (ranged, `extends Zael`): personagem única e padrão (`GameManager.active_character == "nyxal"`). 5 tipos de tiro (Single/Spread/Rapid/Laser/Cannon), sistema de carga, animações idle/run (start/cycle/stop)/jump/dash/shoot/hurt/death/wall_slide completas.
+- **Zael** permanece apenas como classe-base (`characters/ranged/zael.gd`) e backup; não é mais selecionável no fluxo normal de jogo.
+- **Zara** (melee) removida do projeto.
+- Armaduras (4 peças) e habilidades de boss completas, incluindo as versões carregadas (`characters/ranged/player_charged.gd`).
 
 ### Fases e conteúdo
 - 12 fases (00 intro, 01–08 stage select, 09 gauntlet, 10–11 Nullvex) implementadas, incluindo redesigns pontuais das stages 05–08 (Galerix, Umbraex, Luxar, Terragor) e do stage 01 (shaft de wall-jump, ataques de fogo do Ignarath).
@@ -25,17 +25,16 @@
 
 ### UI, áudio e save
 - HUD, PauseMenu, GameOver, TitleScreen e **Stage Select redesenhado em grid 6×3** com portraits clicáveis e deeplink `?stage_select` (HP bar 3× maior).
-- Save/Load compartilhado (fases, corações, sub-tanks, vidas) + separado (armaduras, habilidades, armas/tiros por personagem).
+- Save/Load compartilhado (fases, corações, sub-tanks, vidas) + separado (armaduras, habilidades, armas/tiros (campos `zael_*`, usados pela Nyxal)).
 - Áudio via `AudioLibrary`/`AudioManager` (BGM + SFX, no-ops seguros com stream nulo).
 
 ### Pipeline / infra
 - Geração de sprites/tilesets via PixelLab (skill `pixellab`), com scripts de curadoria de frames.
 - Deploy automático: `.github/workflows/deploy.yml` builda o export Web no CI a cada push em `master` e publica no GitHub Pages — export **não deveria** ser commitado no repo (ver §2).
-- Suite de testes headless Godot (`test_game_manager`, `test_stage_manager`, `test_character_base`, e os `test_kawagael*` do plano de swap).
+- Suite de testes headless Godot (`test_game_manager`, `test_stage_manager`, `test_character_base`).
 
 ## 2. Pendências conhecidas
 
-- **Kawagael — Task 11 do plano (`docs/superpowers/plans/2026-08-10-kawagael-pixellab-swap.md`)**: verificação visual/smoke playthrough dentro do editor Godot (idle/run/jump/dash/hurt/shoot/wall_slide/death) ainda não foi feita nem registrada. Os checkboxes do próprio plano (Tasks 1–11) nunca foram marcados apesar do trabalho estar commitado — vale marcá-los `[x]` para o documento refletir a realidade.
 
 ## 3. Itens obsoletos / candidatos a limpeza
 
@@ -59,15 +58,6 @@ Achados concretos, do mais para o menos impactante:
 - (Vários `docs/superpowers/plans/*.md` datados também citam `SnesGame` — esses são registros históricos e não precisam ser corrigidos, só os documentos "vivos" citados acima.)
 - **Ação recomendada:** atualizar os caminhos nos 3 arquivos ativos.
 
-### ✅ 4. Plano do Kawagael "Iteração 1" superado
-- `docs/superpowers/plans/2026-06-08-kawagael-reskin-run.md` (+ spec `2026-06-08-kawagael-reskin-run-design.md`) descreviam uma abordagem que **estende `Zael`** e cai de volta nas texturas do Zael para estados não gerados. Essa abordagem foi totalmente substituída pelo plano `2026-08-10-kawagael-pixellab-swap.md`, que criou loader/FSM próprios e as 15 animações completas, sem depender do Zael.
-- **Ação recomendada:** marcar o plano/spec de 06-08 como "Superseded by 2026-08-10-kawagael-pixellab-swap" no topo do arquivo (ou mover para uma pasta `archive/`), para não confundir quem ler os planos em ordem.
-
-### ✅ 5. Assets órfãos do Kawagael (pré-loader de frames)
-- `characters/ranged/kawagael/KawagaelRun.png`, `KawagaelJump_v2.png` e `rotations/kawagael_east.png` (+ seus `.import`) não são referenciados por `kawagael.gd`/`kawagael.tscn` — o runtime atual carrega frames curados de `anims/<estado>/` via `_add_anim_from_frames`. São sobras de uma iteração anterior ao loader por frames individuais.
-- `assets/generated/kawagael_jump_v2/` e `assets/generated/kawagael_run_v2/` (~4 MB) são saída bruta do PixelLab de uma geração v2 já substituída pelas v3/v4 (que foram commitadas direto em `anims/`, sem pasta própria em `assets/generated/`).
-- **Ação recomendada:** confirmar que nada carrega esses arquivos e removê-los (ou movê-los para `_raw/`, que já está no `.gitignore` do diretório).
-
 ### ✅ 6. `.opencastle/` — scaffolding nunca preenchido (removido)
 - Instalado em 2026-06-01 e commitado (`!.opencastle/` força inclusão no `.gitignore`), mas `roadmap.md`, `decisions.md`, `KNOWN-ISSUES.md`, `DISPUTES.md` continuavam com o conteúdo-molde de exemplo — nenhum agente populou de fato em ~3,5 meses de trabalho subsequente.
 - **Ação tomada:** usuário optou por remover (`git rm -r .opencastle/`, tracking + disco). O bloco "OpenCastle managed" no `.gitignore` foi mantido intacto (marcado como gerenciado pela própria ferramenta) — não afeta nada, já que os arquivos que ele referencia (`CLAUDE.md`, `.claude/skills/` etc.) continuam trackeados normalmente.
@@ -84,7 +74,6 @@ Achados concretos, do mais para o menos impactante:
 2. Remover o gitlink quebrado `.claude/worktrees/FireCorrection`.
 3. Corrigir caminhos `SnesGame` → `NullvexGame` em `CLAUDE.md` e nos dois arquivos de web-export.
 4. Marcar o plano de reskin (06-08) como superado.
-5. Limpar assets órfãos do Kawagael e a pasta raiz.
 6. Decidir o destino do `.opencastle/`.
 
 Nenhuma dessas ações foi executada ainda — este documento é só o levantamento. Posso aplicar qualquer uma (ou todas) a partir daqui, mediante confirmação, já que envolvem remoção de arquivos e histórico de binários grandes.
