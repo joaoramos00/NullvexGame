@@ -13,6 +13,15 @@ var _failed := false
 func _ready() -> void:
 	await _run()
 
+## O estado de trava da câmera saiu do bool `_camera_locked` da própria stage e
+## passou a viver no CameraController (`_cam_ctrl.is_locked`) no refactor de
+## 2026-06-28 (docs/superpowers/plans/2026-06-28-camera-system.md). Ler o nome
+## antigo com scene.get() devolvia null, o que reprovava os três checks de uma
+## vez — inclusive o que espera false.
+func _camera_locked(scene: Node) -> bool:
+	var cam_ctrl: Variant = scene.get("_cam_ctrl")
+	return cam_ctrl != null and bool(cam_ctrl.is_locked)
+
 func _check(cond: bool, msg: String) -> void:
 	if not cond:
 		_failed = true
@@ -35,13 +44,13 @@ func _run() -> void:
 		# aggro() leva o estado de IDLE(0) para INTRO(1)/COMBAT(2). Se ficou IDLE, não deu aggro.
 		_check(boss.state != BossBase.State.IDLE,
 			"boss deve sair de IDLE ao entrar na sala (aggro imediato), veio state=%d" % boss.state)
-	_check(scene.get("_camera_locked") == true, "câmera deve travar na sala do boss ao atravessar")
+	_check(_camera_locked(scene) == true, "câmera deve travar na sala do boss ao atravessar")
 
 	# ── Bug 2: morte reseta a sala do boss ────────────────────────────────────
 	scene.call("_on_player_died_reset")
 	await get_tree().process_frame
 
-	_check(scene.get("_camera_locked") == false, "câmera deve destravar ao morrer")
+	_check(_camera_locked(scene) == false, "câmera deve destravar ao morrer")
 	_check(scene.get("_boss") == null, "_boss deve ser null após a morte (despawnado)")
 	_check(scene.get("_boss_spawned") == false, "_boss_spawned deve voltar a false após a morte")
 
@@ -50,7 +59,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	var boss2: Node = scene.get("_boss")
 	_check(boss2 != null and is_instance_valid(boss2), "boss deve ser recriado ao re-atravessar")
-	_check(scene.get("_camera_locked") == true, "câmera deve re-travar na re-entrada (mesmo após destravar na morte)")
+	_check(_camera_locked(scene) == true, "câmera deve re-travar na re-entrada (mesmo após destravar na morte)")
 
 	if _failed:
 		print("TESTS FAILED")

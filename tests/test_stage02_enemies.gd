@@ -1,5 +1,9 @@
 extends Node
 
+# Os valores de HP/dano conferidos aqui vêm da tabela "Fase 02" de
+# docs/superpowers/specs/2026-07-24-hp-damage-rebalance-design.md (escala de
+# dígito único). Ao mexer no balanceamento, atualize a tabela e este teste juntos.
+
 var _passed := 0
 var _failed := 0
 
@@ -48,8 +52,8 @@ func _test_ice_grunt_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 10, "ice grunt has stronger hp than base grunt")
-	_assert(enemy.contact_damage >= 8, "ice grunt keeps meaningful contact damage")
+	_assert(enemy.max_hp == 3, "ice grunt hp segue a tabela do rebalance (3)")
+	_assert(enemy.contact_damage == 1, "ice grunt dano de contato segue a tabela (1)")
 	enemy.free()
 
 func _test_ice_grunt_visual_scale() -> void:
@@ -79,7 +83,8 @@ func _test_ice_miniboss_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 40, "MB02 has miniboss hp")
+	_assert(enemy.max_hp == 15, "MB02 hp segue a tabela do rebalance (15)")
+	_assert(enemy.contact_damage == 3, "MB02 dano de contato segue a tabela (3)")
 	_assert(enemy.has_signal("died"), "MB02 inherits died signal")
 	enemy.free()
 
@@ -99,7 +104,7 @@ func _test_ice_archer_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 12, "ice archer is tougher than grunt")
+	_assert(enemy.max_hp == 2, "ice archer hp segue a tabela do rebalance (2)")
 	_assert(enemy.get("shoot_range") >= 420.0, "ice archer shoots from range")
 	_assert(enemy.get("projectile_speed") >= 260.0, "ice archer projectile is fast enough")
 	enemy.free()
@@ -109,7 +114,7 @@ func _test_frost_turret_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 14, "frost turret has armored hp")
+	_assert(enemy.max_hp == 4, "frost turret hp segue a tabela do rebalance (4)")
 	_assert(enemy.get("shoot_interval") <= 1.6, "frost turret fires frequently")
 	_assert(enemy.get("projectile_speed") >= 220.0, "frost turret projectile has pressure")
 	enemy.free()
@@ -119,7 +124,7 @@ func _test_cryo_bomber_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 16, "cryo bomber has heavy hp")
+	_assert(enemy.max_hp == 3, "cryo bomber hp segue a tabela do rebalance (3)")
 	_assert(enemy.get("projectile_gravity") > 0.0, "cryo bomber uses arcing projectile gravity")
 	_assert(enemy.get("lob_velocity").y < 0.0, "cryo bomber launches upward")
 	enemy.free()
@@ -129,7 +134,7 @@ func _test_glacier_shield_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 18, "glacier shield has heavy hp")
+	_assert(enemy.max_hp == 2, "glacier shield hp segue a tabela do rebalance (2)")
 	_assert(enemy.get("front_damage_multiplier") < 1.0, "glacier shield reduces front damage")
 	_assert(enemy.get("shielded_patrol_speed") <= 60.0, "glacier shield advances slowly")
 	enemy.free()
@@ -139,7 +144,7 @@ func _test_ice_wisp_defaults() -> void:
 	if script == null:
 		return
 	var enemy: EnemyBase = script.new()
-	_assert(enemy.max_hp >= 8, "ice wisp has light hp")
+	_assert(enemy.max_hp == 1, "ice wisp hp segue a tabela do rebalance (1)")
 	_assert(enemy.get("hover_amplitude") >= 16.0, "ice wisp hovers visibly")
 	_assert(enemy.get("burst_count") >= 2, "ice wisp fires bursts")
 	enemy.free()
@@ -259,11 +264,16 @@ func _test_glacier_shield_barrier_forwards_reduced_front_damage() -> void:
 	var enemy := scene.instantiate() as EnemyGlacierShield
 	add_child(enemy)
 	var barrier := enemy.get_node_or_null("ShieldBarrier") as Area2D
+	# O escudo tem 2 HP e front_damage_multiplier 0.25, e EnemyBase.take_damage
+	# clampa em 0 — então um dano alto (ex. 10 → 3) mata de qualquer jeito e não
+	# distingue "reduzido" de "cheio". Com 4 de dano a redução é observável:
+	# reduzido = max(1, ceil(4 * 0.25)) = 1 → sobra 1 HP; sem redução, 4 mataria.
 	var hp_before: int = enemy.current_hp
 	if barrier != null and barrier.has_method("take_damage"):
-		barrier.take_damage(10, "single")
+		barrier.take_damage(4, "single")
 	_assert(barrier != null and barrier.has_method("take_damage"), "glacier shield barrier receives damage calls")
-	_assert(enemy.current_hp == hp_before - 3, "glacier shield barrier forwards reduced front damage")
+	_assert(enemy.current_hp == hp_before - 1, "glacier shield barrier forwards reduced front damage")
+	_assert(not enemy.is_dead, "glacier shield sobrevive a dano frontal reduzido")
 	enemy.queue_free()
 
 func _sprite_grid(path: String) -> Vector2i:

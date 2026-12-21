@@ -30,13 +30,21 @@ func _ready() -> void:
 		elif int(e.current_hp) != int(e.max_hp):
 			print("FAIL: hp inicial em ", path); fail = true
 		else:
+			# EnemyBase.take_damage clampa em 0 (current_hp = max(0, hp - dano)),
+			# então inimigos de 1 HP param em 0 e morrem — não vão a negativo.
 			var hp0: int = e.current_hp
-			e.take_damage(2)
-			if int(e.current_hp) != hp0 - 2:
+			var dmg := 2
+			e.take_damage(dmg)
+			var expected: int = maxi(0, hp0 - dmg)
+			if int(e.current_hp) != expected:
 				print("FAIL: take_damage em ", path); fail = true
+			elif expected == 0 and not e.is_dead:
+				print("FAIL: hp zerado mas is_dead false em ", path); fail = true
 			else:
 				print("OK: ", ENEMIES[path])
-		e.free()
+		# _die() já chamou queue_free(); free() aqui seria liberação dupla.
+		if not e.is_dead:
+			e.free()
 	var proj = load("res://characters/enemies/stage_03/arc_projectile.tscn").instantiate()
 	add_child(proj)
 	proj.setup(Vector2(200, 0), 5, "test")
