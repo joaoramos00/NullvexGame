@@ -366,7 +366,7 @@ func _build_zone2() -> void:
 # Trecho com CanvasModulate escurecido (vision_limit_zone) cobrindo o piso
 # inteiro da zona (8000-10400, vs. piso 8000-10432); um interruptor (dentro
 # da zona escura, mas alcançado ANDANDO no piso — não precisa de visão) abre
-# um portão logo depois, guardando o extra de Zara + coração.
+# um portão logo depois, guardando a vida extra + coração.
 #
 # IMPORTANTE — polaridade do portão (achado nesta task, não no brief
 # original): _light_gate() sempre cria o portão DESTRANCADO por padrão
@@ -398,11 +398,12 @@ func _build_zone3() -> void:
 		gate_cs.disabled = false          # começa TRANCADO/sólido (ver nota acima)
 		gate.remove_meta("skip_base_draw")  # e visível, desenhado com o tile "z3"
 	_light_switch("Z3_Switch1", Vector2(9300.0, FLOOR_Y - 40.0), Vector2(64.0, 80.0), gate, false)
-	# Extra de Zara (Machado de Guerra) + coração num desvio depois do portão.
+	# Vida extra (1UP) + coração num desvio depois do portão.
 	_fixed_plat("Z3_ExtraLedge", "z3", 9900.0, FLOOR_Y - 98.0, 160.0)
 	var axe := preload("res://stages/collectible.tscn").instantiate()
-	axe.set("collectible_type", Collectible.Type.WEAPON_ZARA)
-	axe.set("ability_id", "war_axe")
+	axe.name = "LifeUp"
+	axe.set("collectible_type", Collectible.Type.LIFE_UP)
+	axe.set("stage_id", 7)
 	axe.global_position = Vector2(9900.0, FLOOR_Y - 138.0)
 	add_child(axe)
 	var heart := preload("res://stages/collectible.tscn").instantiate()

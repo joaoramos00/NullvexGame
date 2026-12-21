@@ -6,7 +6,7 @@ extends Node2D
 func _ready() -> void:
     if StageManager.current_stage_id < 0:
         GameManager.reset()  # direct editor launch — reset for clean testing
-        GameManager.set_active_character("zael")
+        GameManager.set_active_character("nyxal")
     StageManager.spawn_position = character.global_position
     _hud.connect_to_player(character)
     queue_redraw()

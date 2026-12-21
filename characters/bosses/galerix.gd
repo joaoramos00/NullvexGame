@@ -60,6 +60,10 @@ func _draw() -> void:
 	draw_rect(Rect2(-24, -52, 48, 6), Color.BLACK)
 	draw_rect(Rect2(-24, -52, 48.0 * pct, 6), Color.GREEN)
 
+func _ready() -> void:
+	super._ready()
+	_apply_anim_texture(_anim_state)
+
 func _face_player() -> void:
 	pass  # driven by _update_animation
 
@@ -131,11 +135,15 @@ func _play(new_state: AnimState) -> void:
 	_anim_timer = 0.0
 	if new_state == AnimState.WALK:
 		return  # walk texture handled in _update_animation (directional)
-	var tex := _texture_for(new_state)
-	var frames := _frames_for(new_state)
+	_apply_anim_texture(new_state)
+
+# _anim_state nasce IDLE, então _play(IDLE) sai cedo: sem isto o Sprite2D
+# (vazio no .tscn) ficava sem textura e com hframes=1 até o 1º aggro.
+func _apply_anim_texture(s: AnimState) -> void:
+	var tex := _texture_for(s)
 	if tex != null:
 		_sprite.texture = tex
-		_sprite.hframes = frames
+		_sprite.hframes = _frames_for(s)
 		_sprite.frame = 0
 
 func _texture_for(s: AnimState) -> Texture2D:

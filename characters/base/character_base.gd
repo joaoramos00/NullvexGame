@@ -363,5 +363,5 @@ func heal(amount: int) -> void:
 	current_hp = min(current_hp + amount, max_hp)
 	hp_changed.emit(current_hp, max_hp)
 
-func activate_air_walk() -> void:
-	_air_walk_timer = AIR_WALK_DURATION
+func activate_air_walk(duration: float = AIR_WALK_DURATION) -> void:
+	_air_walk_timer = duration

@@ -13,12 +13,13 @@ const DEFAULT_LIVES := 3
 const BASE_HP := 14
 const HEART_HP_BONUS := 2
 
-var active_character: String = "zael"
+var active_character: String = "nyxal"
 var lives: int = DEFAULT_LIVES
 var max_hp: int = BASE_HP
 var completed_stages: Array[int] = []
 var collected_hearts: Array[int] = []
 var collected_subtanks: Array[int] = []
+var collected_life_ups: Array[int] = []   # stage_ids cujo 1UP já foi pego
 var subtank_charges: Array[float] = [0.0, 0.0, 0.0, 0.0]
 const ABILITY_MAX_AMMO: Dictionary = {
 	"ignarath": 8,
@@ -40,11 +41,9 @@ var boss_abilities_unlocked: Array[String] = []
 var selected_boss_ability: String = ""
 var boss_ability_ammo: Dictionary = {}   # boss_id -> int
 var zael_armor: Dictionary = {"helmet": false, "torso": false, "arms": false, "legs": false}
-var zara_armor: Dictionary = {"helmet": false, "torso": false, "arms": false, "legs": false}
 var zael_shot_types: Array[String] = ["single"]
-var zara_weapons: Array[String] = ["sword"]
 var zael_selected_shot: String = "single"
-var zara_selected_weapon: String = "sword"
+const ZAEL_SHOT_ORDER: Array[String] = ["single", "spread", "rapid", "laser", "cannon"]
 
 const _TOUCH_SCENE := preload("res://ui/touch_controls.tscn")
 
@@ -56,27 +55,24 @@ func _ready() -> void:
         add_child(_TOUCH_SCENE.instantiate())
 
 func reset() -> void:
-    active_character = "zael"
+    active_character = "nyxal"
     lives = DEFAULT_LIVES
     max_hp = BASE_HP
     completed_stages.clear()
     collected_hearts.clear()
     collected_subtanks.clear()
+    collected_life_ups.clear()
     subtank_charges = [0.0, 0.0, 0.0, 0.0]
     boss_abilities_unlocked.clear()
     selected_boss_ability = ""
     boss_ability_ammo.clear()
     zael_armor = {"helmet": false, "torso": false, "arms": false, "legs": false}
-    zara_armor = {"helmet": false, "torso": false, "arms": false, "legs": false}
     zael_shot_types = ["single"]
-    zara_weapons = ["sword"]
     zael_selected_shot = "single"
-    zara_selected_weapon = "sword"
 
 func set_active_character(character: String) -> void:
-    # "kawa" é o Kawagael (novo personagem que vai substituir o Zael no futuro).
-    # Compartilha savedata/habilidades do Zael (Kawagael extends Zael).
-    assert(character in ["zael", "zara", "kawa"], "invalid character: " + character)
+    # "nyxal" compartilha savedata/habilidades do Zael (extends Zael).
+    assert(character in ["zael", "nyxal"], "invalid character: " + character)
     active_character = character
     character_changed.emit(character)
 
@@ -86,6 +82,12 @@ func collect_heart(stage_id: int) -> void:
     collected_hearts.append(stage_id)
     max_hp += HEART_HP_BONUS
     max_hp_changed.emit(max_hp)
+
+func collect_life_up(stage_id: int) -> void:
+    if collected_life_ups.has(stage_id):
+        return
+    collected_life_ups.append(stage_id)
+    add_life()
 
 func collect_subtank(subtank_index: int) -> void:
     if not collected_subtanks.has(subtank_index):
@@ -145,7 +147,7 @@ func use_ability_ammo(ability_id: String, amount: int = 1) -> bool:
     if not boss_abilities_unlocked.has(ability_id):
         return false
     var cur: int = get_ability_ammo(ability_id)
-    if cur <= 0:
+    if cur < amount:
         return false
     boss_ability_ammo[ability_id] = cur - amount
     return true
@@ -157,20 +159,22 @@ func unlock_zael_shot(shot_type: String) -> void:
     if not zael_shot_types.has(shot_type):
         zael_shot_types.append(shot_type)
 
-func unlock_zara_weapon(weapon: String) -> void:
-    if not zara_weapons.has(weapon):
-        zara_weapons.append(weapon)
+
+func cycle_zael_shot(dir: int = 1) -> void:
+    var idx := ZAEL_SHOT_ORDER.find(zael_selected_shot)
+    for i in ZAEL_SHOT_ORDER.size():
+        idx = (idx + dir + ZAEL_SHOT_ORDER.size()) % ZAEL_SHOT_ORDER.size()
+        if zael_shot_types.has(ZAEL_SHOT_ORDER[idx]):
+            zael_selected_shot = ZAEL_SHOT_ORDER[idx]
+            return
 
 func set_zael_armor(piece: String, value: bool) -> void:
     assert(piece in zael_armor, "invalid armor piece: " + piece)
     zael_armor[piece] = value
 
-func set_zara_armor(piece: String, value: bool) -> void:
-    assert(piece in zara_armor, "invalid armor piece: " + piece)
-    zara_armor[piece] = value
 
 func get_active_armor() -> Dictionary:
-    return zael_armor if active_character == "zael" else zara_armor
+    return zael_armor
 
 func has_full_armor() -> bool:
     var armor := get_active_armor()
@@ -200,16 +204,14 @@ func save_game() -> void:
         "completed_stages": Array(completed_stages),
         "collected_hearts": Array(collected_hearts),
         "collected_subtanks": Array(collected_subtanks),
+        "collected_life_ups": Array(collected_life_ups),
         "subtank_charges": Array(subtank_charges),
         "boss_abilities_unlocked": Array(boss_abilities_unlocked),
         "selected_boss_ability": selected_boss_ability,
         "boss_ability_ammo": boss_ability_ammo.duplicate(),
         "zael_armor": zael_armor.duplicate(),
-        "zara_armor": zara_armor.duplicate(),
         "zael_shot_types": Array(zael_shot_types),
-        "zara_weapons": Array(zara_weapons),
         "zael_selected_shot": zael_selected_shot,
-        "zara_selected_weapon": zara_selected_weapon,
     }
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     file.store_string(JSON.stringify(data))
@@ -224,12 +226,13 @@ func load_game() -> bool:
     var data: Variant = JSON.parse_string(text)
     if not data is Dictionary:
         return false
-    active_character = data.get("active_character", "zael")
+    active_character = data.get("active_character", "nyxal")
     lives = int(data.get("lives", DEFAULT_LIVES))
     max_hp = int(data.get("max_hp", BASE_HP))
     completed_stages = _to_int_array(data.get("completed_stages", []))
     collected_hearts = _to_int_array(data.get("collected_hearts", []))
     collected_subtanks = _to_int_array(data.get("collected_subtanks", []))
+    collected_life_ups = _to_int_array(data.get("collected_life_ups", []))
     subtank_charges = _to_float_array(data.get("subtank_charges", [0.0, 0.0, 0.0, 0.0]))
     boss_abilities_unlocked = _to_string_array(data.get("boss_abilities_unlocked", []))
     selected_boss_ability = data.get("selected_boss_ability", "")
@@ -239,11 +242,8 @@ func load_game() -> bool:
         selected_boss_ability = ""
     boss_ability_ammo = data.get("boss_ability_ammo", {})
     zael_armor = data.get("zael_armor", {"helmet": false, "torso": false, "arms": false, "legs": false})
-    zara_armor = data.get("zara_armor", {"helmet": false, "torso": false, "arms": false, "legs": false})
     zael_shot_types = _to_string_array(data.get("zael_shot_types", ["single"]))
-    zara_weapons = _to_string_array(data.get("zara_weapons", ["sword"]))
     zael_selected_shot = data.get("zael_selected_shot", "single")
-    zara_selected_weapon = data.get("zara_selected_weapon", "sword")
     return true
 
 func has_save() -> bool:

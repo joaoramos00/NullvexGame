@@ -326,7 +326,7 @@ func _build_zone2() -> void:
 	_phase_plat("Z2_Phase3", "z2", 5260.0, FLOOR_Y - 16.0, 2.4, 1.6, 1.2)
 	_phase_plat("Z2_Phase4", "z2", 5540.0, FLOOR_Y - 16.0, 2.4, 1.6, 1.8)
 	_floor_seg("z2", 5720.0, 7000.0, FLOOR_Y)
-	# Armadura de Zara (Braços) num desvio elevado guardado pelo dark_lantern
+	# Vida extra (1UP) num desvio elevado guardado pelo dark_lantern
 	# (já posicionado em Z2_ENEMIES, x=6800).
 	# Altura ajustada: o plano original punha o topo em FLOOR_Y-180 (180px
 	# acima do piso) — acima do alcance vertical máximo de pulo (JUMP_VELOCITY²
@@ -336,13 +336,9 @@ func _build_zone2() -> void:
 	# correção análoga de stage_05 Z3_ExtraLedge).
 	_fixed_plat("Z2_ArmorLedge", "z2", 6800.0, FLOOR_Y - 98.0, 160.0)
 	var armor := preload("res://stages/collectible.tscn").instantiate()
-	# NOTA: o plano original usava armor.set("collectible_type", "armor_zara_arms")
-	# (uma String) — Collectible.collectible_type é um enum/int tipado, e esse
-	# set() silenciosamente vira Type.HEART (0) com armor_piece="" (confirmado
-	# via probe headless). Usando o padrão correto (igual a stage_01_scene.gd
-	# linha ~1664: Collectible.Type.* + armor_piece).
-	armor.set("collectible_type", Collectible.Type.ARMOR_ZARA)
-	armor.set("armor_piece", "arms")
+	armor.name = "LifeUp"
+	armor.set("collectible_type", Collectible.Type.LIFE_UP)
+	armor.set("stage_id", 6)
 	armor.global_position = Vector2(6800.0, FLOOR_Y - 138.0)
 	add_child(armor)
 	# NOTA: o plano original estendia esse segmento até _CP2_ENTRY_X (10432.0),

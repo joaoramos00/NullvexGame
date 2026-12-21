@@ -1,15 +1,15 @@
 extends Area2D
 class_name Collectible
 
-enum Type { HEART, SUBTANK, ARMOR_ZAEL, ARMOR_ZARA, SHOT_ZAEL, WEAPON_ZARA }
+# Valores fixos: as .tscn guardam o int (3 e 5 eram itens da Zara, removidos).
+enum Type { HEART = 0, SUBTANK = 1, ARMOR_ZAEL = 2, SHOT_ZAEL = 4, LIFE_UP = 6 }
 
 const COLORS := {
     Type.HEART:       Color.RED,
     Type.SUBTANK:     Color.CYAN,
     Type.ARMOR_ZAEL:  Color.GOLD,
-    Type.ARMOR_ZARA:  Color.ORANGE,
     Type.SHOT_ZAEL:   Color.GREEN,
-    Type.WEAPON_ZARA: Color.PURPLE,
+    Type.LIFE_UP:     Color.WHITE,
 }
 
 @export var collectible_type: Type = Type.HEART
@@ -22,6 +22,7 @@ func _ready() -> void:
     if _already_collected():
         queue_free()
         return
+    add_to_group("collectible")
     body_entered.connect(_on_body_entered)
     queue_redraw()
 
@@ -43,12 +44,10 @@ func _collect() -> void:
             GameManager.collect_subtank(subtank_index)
         Type.ARMOR_ZAEL:
             GameManager.set_zael_armor(armor_piece, true)
-        Type.ARMOR_ZARA:
-            GameManager.set_zara_armor(armor_piece, true)
         Type.SHOT_ZAEL:
             GameManager.unlock_zael_shot(ability_id)
-        Type.WEAPON_ZARA:
-            GameManager.unlock_zara_weapon(ability_id)
+        Type.LIFE_UP:
+            GameManager.collect_life_up(stage_id)
 
 func _already_collected() -> bool:
     match collectible_type:
@@ -58,10 +57,8 @@ func _already_collected() -> bool:
             return GameManager.collected_subtanks.has(subtank_index)
         Type.ARMOR_ZAEL:
             return GameManager.zael_armor.get(armor_piece, false)
-        Type.ARMOR_ZARA:
-            return GameManager.zara_armor.get(armor_piece, false)
         Type.SHOT_ZAEL:
             return GameManager.zael_shot_types.has(ability_id)
-        Type.WEAPON_ZARA:
-            return GameManager.zara_weapons.has(ability_id)
+        Type.LIFE_UP:
+            return GameManager.collected_life_ups.has(stage_id)
     return false

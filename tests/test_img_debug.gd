@@ -30,14 +30,12 @@ func _ready() -> void:
     get_tree().quit(0)
 
 func test_sprite_data() -> void:
-    # ZAEL: 9 anims, KAWAGAEL: 1, ZARA: 2, MINIBOSS: 5 = 17 total
-    assert(ImgDebug._SPRITES.size() == 17, "deve ter 17 sprites")
+    # ZAEL: 9 anims, MINIBOSS: 5 = 14 total
+    assert(ImgDebug._SPRITES.size() == 14, "deve ter 14 sprites")
     assert(ImgDebug._SPRITES[0].char == "ZAEL", "índice 0 deve ser ZAEL")
     assert(ImgDebug._SPRITES[0].anim == "Idle", "índice 0 deve ser Idle")
     assert(ImgDebug._SPRITES[0].frames == 8, "Idle deve ter 8 frames")
     assert(ImgDebug._SPRITES[0].fps == 8.0, "Idle deve ter 8.0 fps")
-    var zara_walk := ImgDebug._SPRITES.filter(func(s): return s.char == "ZARA" and s.anim == "Walk")
-    assert(zara_walk.size() == 1, "deve existir sprite ZARA Walk")
     print("PASS: sprite_data")
 
 func test_tile_data() -> void:
@@ -89,7 +87,7 @@ func test_char_change_resets_anim() -> void:
     add_child(panel)
     panel._select_anim(2)
     assert(panel._anim_idx == 2, "anim_idx deve ser 2")
-    panel._select_char("ZARA")
+    panel._select_char("MINIBOSS")
     assert(panel._anim_idx == 0, "trocar personagem deve resetar anim_idx para 0")
     assert(panel._frame == 0, "trocar personagem deve resetar frame para 0")
     panel.queue_free()
@@ -208,7 +206,7 @@ func test_hitbox_view_hierarchical_selectors() -> void:
     view._set_filter("Personagens")
     assert(view._stage_row.get_child_count() == 0, "Personagens nao deve mostrar linha de stage")
     assert(_find_button(view._entity_row, "Zael") != null, "Personagens deve listar Zael")
-    assert(_find_button(view._entity_row, "Kawagael") != null, "Personagens deve listar Kawagael")
+    assert(_find_button(view._entity_row, "Nyxal") != null, "Personagens deve listar Nyxal")
     view.queue_free()
     print("PASS: hitbox_view_hierarchical_selectors")
 

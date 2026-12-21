@@ -61,7 +61,7 @@ const Z3_ENEMIES := {
 const Z4_ENEMIES := {
 	"guard":  [Vector2(16100, 760)],
 	"runner": [Vector2(17900, 760)],
-	"turret": [Vector2(16450, 700)],   # sobre a ilha do Glaive
+	"turret": [Vector2(16450, 700)],   # sobre a ilha da vida extra
 	"hawk":   [Vector2(17100, 540), Vector2(18600, 560)],
 	"relay":  [Vector2(18950, 560)],
 	"coil":   [Vector2(17700, 760)],

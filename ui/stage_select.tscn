@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://stage_select"]
 
 [ext_resource type="Script" path="res://ui/stage_select.gd" id="1_script"]
-[ext_resource type="PackedScene" uid="uid://character_select" path="res://ui/character_select.tscn" id="2_charsel"]
 
 [sub_resource type="StyleBoxFlat" id="CardNormal"]
 bg_color = Color(0.09, 0.10, 0.14, 1)
@@ -236,4 +235,3 @@ autowrap_mode = 3
 theme_override_font_sizes/font_size = 18
 theme_override_colors/font_color = Color(0.55, 0.75, 0.95, 1)
 
-[node name="CharacterSelect" parent="." instance=ExtResource("2_charsel")]

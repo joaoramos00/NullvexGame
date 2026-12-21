@@ -11,8 +11,6 @@ const _SPRITES: Array = [
     {"char": "ZAEL", "anim": "RunShoot",  "path": "res://characters/ranged/ZaelRunShoot.png",  "frames": 9, "fps": 10.0},
     {"char": "ZAEL", "anim": "JumpShoot", "path": "res://characters/ranged/ZaelJumpShoot.png", "frames": 2, "fps": 10.0},
     {"char": "ZAEL", "anim": "DashShoot", "path": "res://characters/ranged/ZaelDashShoot.png", "frames": 2, "fps": 12.0},
-    {"char": "ZARA", "anim": "Walk",     "path": "res://characters/melee/ZaraAndando.png",    "frames": 5, "fps": 8.0},
-    {"char": "ZARA", "anim": "Run",       "path": "res://characters/melee/ZaraCorrendo.png",   "frames": 3, "fps": 10.0},
     {"char": "MINIBOSS", "anim": "Walk",  "path": "res://characters/enemies/miniboss/stage_00/miniboss_walk.png",  "frames": 6, "fps": 8.0,  "frame_w": 240},
     {"char": "MINIBOSS", "anim": "Idle",  "path": "res://characters/enemies/miniboss/stage_00/miniboss_idle.png",  "frames": 4, "fps": 6.0,  "frame_w": 240},
     {"char": "MINIBOSS", "anim": "Punch", "path": "res://characters/enemies/miniboss/stage_00/miniboss_punch.png", "frames": 9, "fps": 12.0, "frame_w": 240, "label": "Punch (novo gif)"},
@@ -21,9 +19,8 @@ const _SPRITES: Array = [
 ]
 
 const _HITBOX_ENTITIES: Array = [
+    {"name": "Nyxal", "path": "res://characters/ranged/nyxal/nyxal.tscn", "group": "Personagens", "kind": "Personagens", "stage": ""},
     {"name": "Zael", "path": "res://characters/ranged/zael.tscn", "group": "Personagens", "kind": "Personagens", "stage": ""},
-    {"name": "Kawagael", "path": "res://characters/ranged/kawagael/kawagael.tscn", "group": "Personagens", "kind": "Personagens", "stage": ""},
-    {"name": "Zara", "path": "res://characters/melee/zara.tscn", "group": "Personagens", "kind": "Personagens", "stage": ""},
     {"name": "Enemy Base", "path": "res://characters/enemies/enemy_base.tscn", "group": "Inimigos", "kind": "Inimigos", "stage": "Stage 00"},
     {"name": "Enemy Flyer", "path": "res://characters/enemies/enemy_flyer.tscn", "group": "Inimigos", "kind": "Inimigos", "stage": "Stage 00"},
     {"name": "Enemy Miniboss", "path": "res://characters/enemies/enemy_miniboss.tscn", "group": "Bosses", "kind": "Inimigos", "stage": "Stage 00", "anims": [
@@ -107,7 +104,6 @@ const _HITBOX_ENTITIES: Array = [
     {"name": "Boss Projectile", "path": "res://characters/bosses/boss_projectile.tscn", "group": "Projeteis", "kind": "Projeteis", "stage": ""},
     {"name": "Ice Projectile", "path": "res://characters/enemies/stage_02/enemy_ice_projectile.tscn", "group": "Projeteis", "kind": "Projeteis", "stage": "Stage 02"},
     {"name": "Fire Projectile", "path": "res://characters/enemies/stage_01/fire_projectile.tscn", "group": "Projeteis", "kind": "Projeteis", "stage": "Stage 01"},
-    {"name": "Zara Hitbox", "path": "res://characters/melee/zara_hitbox.tscn", "group": "Projeteis", "kind": "Projeteis", "stage": ""},
 ]
 
 const _BOSS_BATTLE: Array = [
@@ -2692,13 +2688,13 @@ class _HitboxView extends Control:
                 return found
         return null
 
-# Arena jogável: SubViewport com Zael, inimigo, física e câmera
+# Arena jogável: SubViewport com a Nyxal, inimigo, física e câmera
 class _MovView extends Control:
     const _PLAYER_PATHS := [
+        "res://characters/ranged/nyxal/nyxal.tscn",
         "res://characters/ranged/zael.tscn",
-        "res://characters/ranged/kawagael/kawagael.tscn",
     ]
-    const _PLAYER_NAMES := ["Zael", "Kawagael"]
+    const _PLAYER_NAMES := ["Nyxal", "Zael"]
     const _ENEMY_PATHS := [
         "res://characters/enemies/enemy_base.tscn",
         "res://characters/enemies/enemy_flyer.tscn",
@@ -2743,7 +2739,7 @@ class _MovView extends Control:
     var lbl_state: Label = null
 
     func _ready() -> void:
-        GameManager.active_character = "zael"
+        GameManager.active_character = "nyxal"
         GameManager.max_hp = 8
         GameManager.zael_selected_shot = "single"
         _build()
@@ -2964,7 +2960,7 @@ class _MovView extends Control:
 
 # Vista interativa para testar colisão do teto de fill (Abordagem B)
 class _FillCeilView extends Control:
-    const _PLAYER_PATH := "res://characters/ranged/zael.tscn"
+    const _PLAYER_PATH := "res://characters/ranged/nyxal/nyxal.tscn"
     const _TW          := 64.0
     const _GROUND_Y    := 60.0
     const _CEIL_Y      := -68.0
@@ -2983,7 +2979,7 @@ class _FillCeilView extends Control:
     var lbl_state: Label       = null
 
     func _ready() -> void:
-        GameManager.active_character = "zael"
+        GameManager.active_character = "nyxal"
         GameManager.max_hp = 8
         GameManager.zael_selected_shot = "single"
         _build()
@@ -3366,7 +3362,7 @@ func _build_ui() -> void:
     char_row.add_theme_constant_override("separation", 6)
     _sprites_box.add_child(char_row)
 
-    for c in ["ZAEL", "ZARA", "MINIBOSS"]:
+    for c in ["ZAEL", "MINIBOSS"]:
         var btn := Button.new()
         btn.text = c
         btn.add_theme_font_size_override("font_size", 36)
@@ -3463,7 +3459,7 @@ func _build_moves_box() -> void:
     mview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     mview.size_flags_vertical   = Control.SIZE_EXPAND_FILL
 
-    # ── Seletor de personagem do player (Zael / Kawagael) ──
+    # ── Seletor de personagem do player (Zael / Nyxal) ──
     var player_lbl := Label.new()
     player_lbl.text = "Player:"
     player_lbl.add_theme_font_size_override("font_size", 32)
@@ -4447,7 +4443,7 @@ class _BossBattleWorld extends Node2D:
 
     func _ready() -> void:
         texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-        GameManager.active_character = "zael"
+        GameManager.active_character = "nyxal"
         GameManager.zael_selected_shot = "single"
         _build_room()
         _spawn_player()
@@ -4477,7 +4473,7 @@ class _BossBattleWorld extends Node2D:
     func _spawn_player() -> void:
         if is_instance_valid(_player):
             _player.queue_free()
-        var scene := load("res://characters/ranged/zael.tscn") as PackedScene
+        var scene := load("res://characters/ranged/nyxal/nyxal.tscn") as PackedScene
         if scene == null:
             return
         _player = scene.instantiate() as CharacterBase

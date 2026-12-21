@@ -14,6 +14,8 @@ const _EMBED_DURATION := 0.5
 const _LIFETIME := 2.0
 
 var dir: float = 1.0
+# Direção 2D opcional (leque carregado do Umbraex). ZERO = horizontal por `dir`.
+var aim: Vector2 = Vector2.ZERO
 var damage: int = 3
 var source_id: String = "umbraex"
 var _embedded := false
@@ -36,7 +38,7 @@ func _ready() -> void:
 	add_child(_sprite)
 	body_entered.connect(_on_body_entered)
 	# A arte aponta pra esquerda (PI rad); alinha com a direção real de voo.
-	rotation = Vector2(dir, 0.0).angle() - PI
+	rotation = _move_dir().angle() - PI
 
 func _physics_process(delta: float) -> void:
 	if _embedded:
@@ -45,10 +47,13 @@ func _physics_process(delta: float) -> void:
 		if _embed_timer <= 0.0:
 			queue_free()
 		return
-	global_position.x += dir * _SPEED * delta
+	global_position += _move_dir() * _SPEED * delta
 	_lifetime -= delta
 	if _lifetime <= 0.0:
 		queue_free()
+
+func _move_dir() -> Vector2:
+	return aim.normalized() if aim != Vector2.ZERO else Vector2(dir, 0.0)
 
 func _on_body_entered(body: Node) -> void:
 	if _embedded:

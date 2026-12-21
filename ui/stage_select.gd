@@ -50,7 +50,7 @@ static func _tank_icon() -> Texture2D:
 
 # Mapa índice de célula (0..15 no grid 4x4) → o que essa célula representa.
 # CENTER: 5, 6, 9, 10 são fillers vazios ocultos pelo painel central sobreposto.
-enum CellKind { EMPTY, BOSS, CORNER_ZAEL_SHOTS, CORNER_ZARA_WEAPONS, CORNER_ARMOR, CORNER_HEARTS }
+enum CellKind { EMPTY, BOSS, CORNER_ZAEL_SHOTS, CORNER_ABILITIES, CORNER_ARMOR, CORNER_HEARTS }
 
 ## Grid 6 colunas × 3 linhas = 18 cells. Row 1 (índices 6-11) são fillers ocultos
 ## pelo CenterInfo (painel horizontal wide). Row 0 e Row 2 têm 6 cells cada:
@@ -62,7 +62,7 @@ const _CELL_MAP: Array = [
     [CellKind.BOSS,                2],   # 2  Cryovex
     [CellKind.BOSS,                3],   # 3  Voltrix
     [CellKind.BOSS,                4],   # 4  Gravitus
-    [CellKind.CORNER_ZARA_WEAPONS, 0],   # 5  (col 5)
+    [CellKind.CORNER_ARMOR,        0],   # 5  (col 5) — armadura da Nyxal
     # Row 1 (fillers do painel central overlay)
     [CellKind.EMPTY,               0],   # 6
     [CellKind.EMPTY,               0],   # 7
@@ -71,7 +71,7 @@ const _CELL_MAP: Array = [
     [CellKind.EMPTY,               0],   # 10
     [CellKind.EMPTY,               0],   # 11
     # Row 2 (base)
-    [CellKind.CORNER_ARMOR,        0],   # 12 (col 0) — armaduras Zael+Zara
+    [CellKind.CORNER_ABILITIES,    0],   # 12 (col 0) — habilidades de boss
     [CellKind.BOSS,                5],   # 13 Galerix
     [CellKind.BOSS,                6],   # 14 Umbraex
     [CellKind.BOSS,                7],   # 15 Luxar
@@ -90,9 +90,8 @@ const _MOD_FOCUS := Color(1.25, 1.4, 1.6, 1.0)
 const _MOD_COMPLETED := Color(0.6, 1.0, 0.6, 1.0)
 const _MOD_COMPLETED_FOCUS := Color(0.8, 1.3, 0.9, 1.0)
 
-var _pending_stage_id: int = -1
+var _shots_list: VBoxContainer = null
 
-@onready var _char_select: Control = $CharacterSelect
 @onready var _info_title: Label = $CenterInfo/Margin/HBox/TextVBox/InfoTitle
 @onready var _info_body: Label = $CenterInfo/Margin/HBox/TextVBox/InfoBody
 @onready var _info_footer: Label = $CenterInfo/Margin/HBox/TextVBox/InfoFooter
@@ -106,7 +105,6 @@ var _hp_bar: Control = null             # instance de hp_bar.gd
 var _tank_cells: Array = []             # refs pros VBox de cada tank (icon + charge bar)
 
 func _ready() -> void:
-    _char_select.character_chosen.connect(_on_character_chosen)
     _build_hearts_tanks_hud()
     _build_cards()
     _setup_focus_neighbors()
@@ -217,18 +215,11 @@ func _setup_corner_card(card: PanelContainer, kind: int) -> void:
         CellKind.CORNER_HEARTS:
             vbox.add_child(_build_hearts_tanks_short())
         CellKind.CORNER_ZAEL_SHOTS:
-            # Coluna dupla: Shots à esquerda + Armor Zael à direita.
-            vbox.add_child(_build_character_columns(
-                ["single", "spread", "rapid", "laser", "cannon"],
-                GameManager.zael_shot_types,
-                GameManager.zael_armor))
-        CellKind.CORNER_ZARA_WEAPONS:
-            vbox.add_child(_build_character_columns(
-                ["sword", "dual_blades", "glaive", "claws", "war_axe"],
-                GameManager.zara_weapons,
-                GameManager.zara_armor))
+            _shots_list = _build_item_list(GameManager.ZAEL_SHOT_ORDER, GameManager.zael_shot_types)
+            vbox.add_child(_shots_list)
+            card.gui_input.connect(_on_shots_gui_input)
         CellKind.CORNER_ARMOR:
-            vbox.add_child(_build_armor_grid())
+            vbox.add_child(_build_armor_column(GameManager.zael_armor))
         _:
             var cl := Label.new()
             cl.text = _corner_short_line(kind)
@@ -240,16 +231,6 @@ func _setup_corner_card(card: PanelContainer, kind: int) -> void:
     card.focus_exited.connect(_on_card_unfocus.bind(card, false))
     card.mouse_entered.connect(card.grab_focus)  # hover = foco = atualiza center
 
-## HBox com 2 colunas: [Shots/Weapons] · [Armor 4 peças]. Usado nos corners
-## ZAEL e ZARA pra dar visão completa de tudo do personagem num só painel.
-func _build_character_columns(items: Array, owned_items: Array, armor: Dictionary) -> HBoxContainer:
-    var row := HBoxContainer.new()
-    row.alignment = BoxContainer.ALIGNMENT_CENTER
-    row.add_theme_constant_override("separation", 12)
-    row.add_child(_build_item_list(items, owned_items))
-    row.add_child(_build_armor_column(armor))
-    return row
-
 ## Coluna vertical com as 4 peças de armadura (helmet/torso/arms/legs).
 func _build_armor_column(armor: Dictionary) -> VBoxContainer:
     var col := VBoxContainer.new()
@@ -258,7 +239,7 @@ func _build_armor_column(armor: Dictionary) -> VBoxContainer:
     var pieces := ["helmet", "torso", "arms", "legs"]
     for p in pieces:
         var lbl := Label.new()
-        var owned_now := armor.get(p, false)
+        var owned_now: bool = armor.get(p, false)
         var mark: String = "✓" if owned_now else "·"
         lbl.text = "%s %s" % [mark, p.capitalize()]
         lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -277,6 +258,8 @@ func _build_item_list(items: Array, owned: Array) -> VBoxContainer:
         var lbl := Label.new()
         var pretty: String = str(item).capitalize().replace("_", " ")
         var mark: String = "✓" if owned.has(item) else "·"
+        if item == GameManager.zael_selected_shot:
+            mark = "▶"
         var owned_now := owned.has(item)
         lbl.text = "%s %s" % [mark, pretty]
         lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -286,33 +269,10 @@ func _build_item_list(items: Array, owned: Array) -> VBoxContainer:
         col.add_child(lbl)
     return col
 
-## Zael | Zara — 4 peças pareadas.
-func _build_armor_grid() -> VBoxContainer:
-    var col := VBoxContainer.new()
-    col.alignment = BoxContainer.ALIGNMENT_CENTER
-    col.add_theme_constant_override("separation", 2)
-    var pieces := ["helmet", "torso", "arms", "legs"]
-    var header := Label.new()
-    header.text = "       Zael Zara"
-    header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    header.add_theme_font_size_override("font_size", 13)
-    header.add_theme_color_override("font_color", Color(0.55, 0.65, 0.75, 1))
-    col.add_child(header)
-    for p in pieces:
-        var lbl := Label.new()
-        var l: String = "✓" if GameManager.zael_armor.get(p, false) else "·"
-        var r: String = "✓" if GameManager.zara_armor.get(p, false) else "·"
-        lbl.text = "%-7s %s   %s" % [p.capitalize(), l, r]
-        lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-        lbl.add_theme_font_size_override("font_size", 15)
-        lbl.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0, 1))
-        col.add_child(lbl)
-    return col
-
 func _corner_title(kind: int) -> String:
     match kind:
-        CellKind.CORNER_ZAEL_SHOTS: return "ZAEL"
-        CellKind.CORNER_ZARA_WEAPONS: return "ZARA"
+        CellKind.CORNER_ZAEL_SHOTS: return "SHOTS"
+        CellKind.CORNER_ABILITIES: return "ABILITIES"
         CellKind.CORNER_ARMOR: return "ARMOR"
         CellKind.CORNER_HEARTS: return "HEARTS · TANKS"
     return ""
@@ -321,10 +281,10 @@ func _corner_short_line(kind: int) -> String:
     match kind:
         CellKind.CORNER_ZAEL_SHOTS:
             return "%d / 5" % GameManager.zael_shot_types.size()
-        CellKind.CORNER_ZARA_WEAPONS:
-            return "%d / 5" % GameManager.zara_weapons.size()
+        CellKind.CORNER_ABILITIES:
+            return "%d / 8" % GameManager.boss_abilities_unlocked.size()
         CellKind.CORNER_ARMOR:
-            return "%d / 8" % (_armor_count(GameManager.zael_armor) + _armor_count(GameManager.zara_armor))
+            return "%d / 4" % _armor_count(GameManager.zael_armor)
     return ""
 
 ## HBox com [sprite_heart] [count] · [sprite_tank] [count] pra ficar visualmente
@@ -423,32 +383,17 @@ func _on_corner_focus(kind: int) -> void:
     var footer := ""
     match kind:
         CellKind.CORNER_ZAEL_SHOTS:
-            title = "ZAEL"
-            body = "SHOTS\n%s\n\nARMOR\n%s" % [
-                _format_list(["single", "spread", "rapid", "laser", "cannon"], GameManager.zael_shot_types),
-                _format_armor(GameManager.zael_armor),
-            ]
-            footer = "Active shot: %s" % GameManager.zael_selected_shot.capitalize()
-            if _armor_count(GameManager.zael_armor) == 4:
-                footer += "  ·  NOVA BUSTER unlocked"
-        CellKind.CORNER_ZARA_WEAPONS:
-            title = "ZARA"
-            body = "WEAPONS\n%s\n\nARMOR\n%s" % [
-                _format_list(["sword", "dual_blades", "glaive", "claws", "war_axe"], GameManager.zara_weapons),
-                _format_armor(GameManager.zara_armor),
-            ]
-            footer = "Active weapon: %s" % GameManager.zara_selected_weapon.capitalize().replace("_", " ")
-            if _armor_count(GameManager.zara_armor) == 4:
-                footer += "  ·  FÚRIA LIMITLESS unlocked"
+            title = "SHOTS"
+            body = _format_list(GameManager.ZAEL_SHOT_ORDER, GameManager.zael_shot_types)
+            footer = "Active shot: %s  ·  ENTER to switch" % GameManager.zael_selected_shot.capitalize()
+        CellKind.CORNER_ABILITIES:
+            title = "BOSS ABILITIES"
+            body = _format_list(BOSS_NAMES.values().map(func(n): return n.to_lower()), GameManager.boss_abilities_unlocked)
         CellKind.CORNER_ARMOR:
             title = "ARMOR"
-            body = _format_armor_both(GameManager.zael_armor, GameManager.zara_armor)
-            var zael_full := _armor_count(GameManager.zael_armor) == 4
-            var zara_full := _armor_count(GameManager.zara_armor) == 4
-            var lines: Array[String] = []
-            if zael_full: lines.append("Zael: NOVA BUSTER")
-            if zara_full: lines.append("Zara: FÚRIA LIMITLESS")
-            footer = "\n".join(lines)
+            body = "%s\n\nHelmet: item radar  ·  Torso: -50%% damage\nArms: +1 charge  ·  Legs: air walk (jump in air)" % _format_armor(GameManager.zael_armor)
+            if _armor_count(GameManager.zael_armor) == 4:
+                footer = "NOVA BUSTER unlocked — shots pierce everything"
         CellKind.CORNER_HEARTS:
             title = "HEARTS · SUB-TANKS"
             _show_hearts_tanks_hud()
@@ -514,14 +459,26 @@ func _on_boss_gui_input(event: InputEvent, stage_id: int) -> void:
     elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
         _select_stage(stage_id)
 
+func _on_shots_gui_input(event: InputEvent) -> void:
+    var pressed: bool = event.is_action_pressed("ui_accept") or \
+            (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+    if not pressed:
+        return
+    get_viewport().set_input_as_handled()
+    GameManager.cycle_zael_shot(1)
+    AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
+    var parent := _shots_list.get_parent()
+    var idx := _shots_list.get_index()
+    _shots_list.queue_free()
+    _shots_list = _build_item_list(GameManager.ZAEL_SHOT_ORDER, GameManager.zael_shot_types)
+    parent.add_child(_shots_list)
+    parent.move_child(_shots_list, idx)
+    _on_corner_focus(CellKind.CORNER_ZAEL_SHOTS)
+
 func _select_stage(stage_id: int) -> void:
     AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
-    _pending_stage_id = stage_id
-    _char_select.show_for_stage(stage_id, BOSS_NAMES.get(stage_id, "Stage %d" % stage_id))
-
-func _on_character_chosen(character: String) -> void:
-    GameManager.set_active_character(character)
-    StageManager.load_stage(_pending_stage_id)
+    GameManager.set_active_character("nyxal")
+    StageManager.load_stage(stage_id)
 
 # --- Helpers ---
 
@@ -547,14 +504,3 @@ func _format_armor(armor: Dictionary) -> String:
         var mark: String = "✓" if armor.get(p, false) else "·"
         lines.append("%s %s" % [mark, p.capitalize()])
     return "\n".join(lines)
-
-## Lista pareada Zael | Zara pra cada peça de armadura — cabe compacto no card.
-func _format_armor_both(zael: Dictionary, zara: Dictionary) -> String:
-    var pieces := ["helmet", "torso", "arms", "legs"]
-    var lines: Array[String] = ["      Zael  Zara"]
-    for p in pieces:
-        var l: String = "✓" if zael.get(p, false) else "·"
-        var r: String = "✓" if zara.get(p, false) else "·"
-        lines.append("%-7s  %s     %s" % [p.capitalize(), l, r])
-    return "\n".join(lines)
-

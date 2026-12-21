@@ -148,10 +148,10 @@ position = Vector2(1500, 700)
 collectible_type = 1
 subtank_index = 0
 
-[node name="ArmorZaraHelmet" parent="." instance=ExtResource("3_col")]
+[node name="LifeUp" parent="." instance=ExtResource("3_col")]
 position = Vector2(8600, 700)
-collectible_type = 3
-armor_piece = "helmet"
+collectible_type = 6
+stage_id = 2
 
 [node name="Heart" parent="." instance=ExtResource("3_col")]
 position = Vector2(16000, 680)

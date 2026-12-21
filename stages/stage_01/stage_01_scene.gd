@@ -1577,7 +1577,7 @@ func _spawn_ignarath() -> void:
 #   1. Parede #1 quebrável (base, lado direito da coluna) — quebra de FORA, pelo lado do shaft
 #      (detector "R"); o player no shaft atira pra ESQUERDA e entra no segredo.
 #   2. Elevador up_only (Z4SecretElevator, ativa ao pisar) sobe até a câmara do coletável.
-#      A Dual Blades da Zara (Z4DualBlades) fica dentro.
+#      Uma vida extra (Z4LifeUp) fica dentro.
 #   3. Parede #2 quebrável (topo, lado direito da coluna) — quebra só de DENTRO (detector "L");
 #      o player no topo do segredo atira pra direita e sai no TOPO do shaft, perto da sala pré-boss.
 # Segredo TOTALMENTE SELADO: as duas paredes quebráveis são as ÚNICAS entradas/saídas;
@@ -1653,11 +1653,10 @@ func _build_z4_secret() -> void:
 	_z2_static("Z4CollectFloorR", Vector2(17330.0, -922.0), Vector2(100.0, 128.0)) \
 		.set_meta("platform_override", _Z1_TILE_PATH)
 	_z2_static("Z4CollectWL",   Vector2(16768.0, -1082.0), Vector2(64.0, 256.0))   # parede esq (y-1210–-954)
-	# Coletável: Dual Blades da Zara (WEAPON_ZARA / "dual_blades").
+	# Coletável: vida extra (1UP) — recompensa do segredo.
 	var col: Area2D = _COLLECTIBLE_SCENE.instantiate()
-	col.name = "Z4DualBlades"
-	col.set("collectible_type", Collectible.Type.WEAPON_ZARA)
-	col.set("ability_id", "dual_blades")
+	col.name = "Z4LifeUp"
+	col.set("collectible_type", Collectible.Type.LIFE_UP)
 	col.set("stage_id", 1)
 	col.position = Vector2(16940.0, -1014.0)
 	add_child(col)

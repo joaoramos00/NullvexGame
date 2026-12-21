@@ -1,0 +1,19 @@
+[gd_scene load_steps=4 format=3 uid="uid://nyxal"]
+
+[ext_resource type="PackedScene" uid="uid://character_base" path="res://characters/base/character_base.tscn" id="1_base"]
+[ext_resource type="Script" path="res://characters/ranged/nyxal/nyxal.gd" id="2_nyxal"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_nyxal"]
+radius = 20.0
+height = 80.0
+
+[node name="Nyxal" instance=ExtResource("1_base")]
+script = ExtResource("2_nyxal")
+
+[node name="CollisionShape2D" parent="."]
+position = Vector2(0, 42)
+shape = SubResource("CapsuleShape2D_nyxal")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+position = Vector2(0, 32)
+scale = Vector2(0.63, 0.63)

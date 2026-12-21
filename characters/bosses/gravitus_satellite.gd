@@ -55,7 +55,7 @@ var _anim_timer := 0.0
 
 func _ready() -> void:
 	# Layer "enemy" (4) — os projéteis/hitboxes do player (zael_bullet,
-	# zara_hitbox, etc.) já escutam body_entered/area_entered e chamam
+	# hitboxes, etc.) já escutam body_entered/area_entered e chamam
 	# take_damage() em quem acertarem; o satélite só precisa estar nessa
 	# layer e expor o método, não precisa escutar nada por conta própria.
 	collision_layer = 4

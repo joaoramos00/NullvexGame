@@ -41,7 +41,8 @@ func _on_img_debug_pressed() -> void:
 func _on_new_game_pressed() -> void:
     AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)
     GameManager.reset()
-    get_tree().change_scene_to_file("res://ui/character_select.tscn")
+    GameManager.set_active_character("nyxal")
+    StageManager.load_stage(0)
 
 func _on_continue_pressed() -> void:
     AudioManager.play_sfx(AudioLibrary.sfx_menu_confirm)

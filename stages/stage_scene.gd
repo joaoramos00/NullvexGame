@@ -1,8 +1,7 @@
 extends Node2D
 
 const ZAEL_SCENE := preload("res://characters/ranged/zael.tscn")
-const ZARA_SCENE := preload("res://characters/melee/zara.tscn")
-const KAWA_SCENE := preload("res://characters/ranged/kawagael/kawagael.tscn")
+const NYXAL_SCENE := preload("res://characters/ranged/nyxal/nyxal.tscn")
 
 const _TS     := 64   # tamanho de destino no mundo (game units)
 const _SRC_TS := 32   # tamanho do tile no PNG (pixels)
@@ -31,7 +30,7 @@ var _bg_rect_ready := false
 func _ready() -> void:
 	if StageManager.current_stage_id < 0:
 		GameManager.reset()
-		GameManager.set_active_character("zael")
+		GameManager.set_active_character("nyxal")
 	_player = _spawn_player()
 	_cam_ctrl = CameraController.new()
 	_cam_ctrl.setup(_player, $Camera2D)
@@ -88,9 +87,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _spawn_player() -> CharacterBase:
 	var scene: PackedScene
 	match GameManager.active_character:
-		"zara": scene = ZARA_SCENE
-		"kawa": scene = KAWA_SCENE
-		_:      scene = ZAEL_SCENE
+		"zael": scene = ZAEL_SCENE
+		_:      scene = NYXAL_SCENE
 	var p: CharacterBase = scene.instantiate()
 	p.global_position = $PlayerSpawn.global_position
 	add_child(p)

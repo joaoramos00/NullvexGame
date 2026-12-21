@@ -26,10 +26,10 @@ position = Vector2(7050, 620)
 collectible_type = 2
 armor_piece = "torso"
 
-[node name="GlaiveZara" parent="." instance=ExtResource("4_col")]
+[node name="LifeUp" parent="." instance=ExtResource("4_col")]
 position = Vector2(16450, 620)
-collectible_type = 5
-ability_id = "glaive"
+collectible_type = 6
+stage_id = 3
 
 [node name="Voltrix" parent="." instance=ExtResource("9_boss")]
 position = Vector2(20700, 700)

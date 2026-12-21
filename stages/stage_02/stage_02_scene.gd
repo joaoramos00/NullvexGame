@@ -504,7 +504,7 @@ func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String) 
 # habilidade — a fase precisa ser completável em qualquer ordem) e passam a
 # selar as alcovas secretas; os colecionáveis gated vão pra dentro delas.
 func _relocate_gated_secrets() -> void:
-	var helm := get_node_or_null("ArmorZaraHelmet") as Node2D
+	var helm := get_node_or_null("LifeUp") as Node2D
 	if helm:
 		helm.position = Vector2(7550.0, 1010.0)
 	var spread := get_node_or_null("SpreadZael") as Node2D
@@ -693,7 +693,7 @@ func _build_zone1() -> void:
 
 # Z2 — espinhos de gelo (INSTANT KILL, padrão do projeto): dois campos com rota
 # segura por plataformas flutuantes — A com duas (folgado), B com uma só no
-# meio (preciso) + alcova secreta do Capacete da Zara (Z2_IgnarathGate).
+# meio (preciso) + alcova secreta da vida extra (Z2_IgnarathGate).
 func _build_zone2() -> void:
 	_floor_seg("Z2", 5600.0, 6600.0, FLOOR_Y)
 	_floor_seg("Z2", 6600.0, 7050.0, FLOOR_Y)

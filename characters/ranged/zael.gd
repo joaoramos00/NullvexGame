@@ -12,6 +12,30 @@ const BULLET_SCALE := [
     Vector2(2.5, 2.5),
 ]
 
+# Parâmetros por tipo de tiro (multiplicadores sobre o Single).
+# life <= 0 = vida padrão do projétil (3s). pierce = alvos extras atravessados.
+const SHOT_SPECS := {
+    "single": {"dmg": 1.0, "speed": 1.0,  "life": 0.0,  "pierce": 0, "scale": 1.0,  "tint": Color(1, 1, 1)},
+    "spread": {"dmg": 1.0, "speed": 1.0,  "life": 0.0,  "pierce": 0, "scale": 0.9,  "tint": Color(0.6, 1.0, 0.6)},
+    "rapid":  {"dmg": 1.0, "speed": 1.3,  "life": 0.0,  "pierce": 0, "scale": 0.7,  "tint": Color(1.0, 0.85, 0.4)},
+    "laser":  {"dmg": 1.0, "speed": 1.8,  "life": 0.0,  "pierce": 1, "scale": 0.8,  "tint": Color(0.5, 0.85, 1.0)},
+    "cannon": {"dmg": 2.5, "speed": 0.8,  "life": 0.35, "pierce": 0, "scale": 1.5,  "tint": Color(1.0, 0.5, 0.35)},
+}
+const RAPID_INTERVAL := 0.12
+const CHARGED_AMMO_COST := 3
+const FLAME_DASH_TIME := 0.45
+const TORNADO_LAUNCH_V := -760.0
+# Cor das bolinhas de carga quando uma habilidade de boss está equipada.
+const ELEMENT_CHARGE_COLORS := {
+    "ignarath": Color(1.0, 0.45, 0.1, 0.85), "cryovex": Color(0.55, 0.9, 1.0, 0.85),
+    "voltrix": Color(1.0, 0.95, 0.3, 0.85), "gravitus": Color(0.6, 0.3, 1.0, 0.85),
+    "galerix": Color(0.5, 1.0, 0.7, 0.85), "umbraex": Color(0.45, 0.2, 0.6, 0.85),
+    "luxar": Color(1.0, 1.0, 0.75, 0.85), "terragor": Color(0.75, 0.55, 0.3, 0.85),
+}
+const TORSO_DAMAGE_MULT := 0.5
+const LEGS_AIR_WALK_DURATION := 0.6
+const RADAR_RANGE := 1600.0
+
 const _BULLET_SCENE := preload("res://characters/ranged/zael_bullet.tscn")
 const _FIRE_WAVE    := preload("res://characters/ranged/player_fire_wave.gd")
 const _WIND_GUST    := preload("res://characters/ranged/player_wind_gust.gd")
@@ -61,6 +85,8 @@ var _charge_timer: float = 0.0
 var _is_charging: bool = false
 var _last_charge_level: int = 1   # p/ tocar o "ping" ao subir de nível de carga
 var _is_shooting: bool = false
+var _rapid_cooldown: float = 0.0
+var _air_walk_used: bool = false
 var _jump_squat_timer: float = -1.0
 var _dash_jump: bool = false
 var _dash_jump_dir: float = 0.0
@@ -74,6 +100,8 @@ var _spiral_phases: Array = []
 var _spiral_phases_big: Array = []
 var _draw_orbs: Array = []  # [{pos, color, radius}]
 var _orb_canvas: Node2D    # filho com z_index alto para desenhar por cima
+var _radar: Node2D         # Capacete: seta apontando o colectável mais próximo
+var _radar_target: Vector2 = Vector2.INF
 
 @onready var _sprite: AnimatedSprite2D = $AnimatedSprite2D
 
@@ -90,6 +118,10 @@ func _ready() -> void:
     _orb_canvas.z_index = 10
     add_child(_orb_canvas)
     _orb_canvas.draw.connect(_on_orb_canvas_draw)
+    _radar = Node2D.new()
+    _radar.z_index = 10
+    add_child(_radar)
+    _radar.draw.connect(_on_radar_draw)
 
 func _on_orb_canvas_draw() -> void:
     for d in _draw_orbs:
@@ -234,6 +266,14 @@ func _handle_jump() -> void:
         _dash_jump = false
         _apply_wall_jump()
         return
+    if is_on_floor():
+        _air_walk_used = false
+    # Pernas: 2º pulo no ar = andar no ar (paira na horizontal), 1x por salto.
+    if Input.is_action_just_pressed("jump") and _can_air_walk():
+        _air_walk_used = true
+        _jump_squat_timer = -1.0
+        activate_air_walk(LEGS_AIR_WALK_DURATION)
+        return
     if _jump_squat_timer >= 0.0 or _dash_jump:
         return
     if Input.is_action_just_pressed("jump"):
@@ -310,17 +350,17 @@ func _physics_process(delta: float) -> void:
         if _hurt_timer >= HURT_DURATION:
             _is_hurt = false
     _update_charge_effect(delta)
+    _update_radar()
     _update_animation()
 
 func _handle_shooting(delta: float) -> void:
     if is_dead:
         return
-    if GameManager.selected_boss_ability != "" \
-            and Input.is_action_just_pressed("attack"):
-        if _use_special_ability():
-            _is_shooting = true
-            _shoot_timer = _SHOOT_DURATIONS[0]
-            _sprite.play("shoot_1")
+    if GameManager.selected_boss_ability != "":
+        _handle_special(delta)
+        return
+    if GameManager.zael_selected_shot == "rapid":
+        _handle_rapid_fire(delta)
         return
     if Input.is_action_just_pressed("attack"):
         _is_charging = true
@@ -335,6 +375,157 @@ func _handle_shooting(delta: float) -> void:
         _fire(_charge_level())
         _is_charging = false
         _charge_timer = 0.0
+
+# Habilidade de boss: toque = tiro normal. Com Braços, segurar até a carga
+# máxima e soltar = versão carregada (custa CHARGED_AMMO_COST de munição).
+func _handle_special(delta: float) -> void:
+    if not GameManager.zael_armor.get("arms", false):
+        _is_charging = false
+        _charge_timer = 0.0
+        if Input.is_action_just_pressed("attack") and _use_special_ability():
+            _play_shoot(1)
+        return
+    if Input.is_action_just_pressed("attack"):
+        _is_charging = true
+        _charge_timer = 0.0
+        _last_charge_level = 1
+    if _is_charging:
+        _charge_timer += delta
+        var lvl := _charge_level()
+        if lvl > _last_charge_level:
+            _last_charge_level = lvl
+            AudioManager.play_sfx(AudioLibrary.sfx_charge_ready)
+    if Input.is_action_just_released("attack") and _is_charging:
+        var full := _charge_timer >= CHARGE_L3_THRESHOLD
+        _is_charging = false
+        _charge_timer = 0.0
+        if full and _use_charged_ability():
+            _play_shoot(3)
+        elif _use_special_ability():
+            _play_shoot(1)
+
+func _play_shoot(level: int) -> void:
+    _is_shooting = true
+    _shoot_timer = _SHOOT_DURATIONS[level - 1]
+    _sprite.play("shoot_%d" % level)
+
+func _use_charged_ability() -> bool:
+    var bid: String = GameManager.selected_boss_ability
+    if not GameManager.use_ability_ammo(bid, CHARGED_AMMO_COST):
+        return false
+    var dir_f: float = 1.0 if facing_right else -1.0
+    var arm := global_position + Vector2(dir_f * _SPAWN_OFFSET_X[1], _SPAWN_OFFSET_Y)
+    match bid:
+        "ignarath":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_ignarath)
+            var fx := PlayerCharged.FlameDash.new()
+            fx.lifetime = FLAME_DASH_TIME
+            add_child(fx)
+            _is_dashing = true
+            _dash_timer = FLAME_DASH_TIME
+            _dash_direction = dir_f
+            _dash_speed_current = DASH_SPEED
+            velocity.y = 0.0
+            is_invincible = true
+            _invincibility_timer = maxf(_invincibility_timer, FLAME_DASH_TIME + 0.1)
+        "cryovex":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_cryovex)
+            var block := PlayerCharged.IceBlock.new()
+            block.global_position = _ice_block_spot(dir_f)
+            get_parent().add_child(block)
+        "voltrix":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_voltrix)
+            get_parent().add_child(PlayerCharged.Storm.new())
+        "gravitus":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_gravitus)
+            var hole := PlayerCharged.BlackHole.new()
+            hole.dir = dir_f
+            hole.global_position = arm
+            get_parent().add_child(hole)
+        "galerix":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_galerix)
+            var tornado := PlayerCharged.Tornado.new()
+            tornado.global_position = global_position
+            get_parent().add_child(tornado)
+            velocity.y = TORNADO_LAUNCH_V
+            _jump_squat_timer = -1.0
+        "umbraex":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_umbraex)
+            for i in 8:
+                var k: Area2D = _SHADOW_KUNAI.new()
+                k.set("aim", Vector2.RIGHT.rotated(TAU * i / 8.0))
+                k.set("damage", PlayerCharged.DAMAGE / 2)
+                k.global_position = global_position + Vector2(0, _SPAWN_OFFSET_Y)
+                get_parent().add_child(k)
+        "luxar":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_luxar)
+            for c in get_children():
+                if c is PlayerCharged.SolarShield:
+                    c.queue_free()
+            add_child(PlayerCharged.SolarShield.new())
+        "terragor":
+            AudioManager.play_sfx(AudioLibrary.sfx_ability_terragor)
+            for d in [-1.0, 1.0]:
+                var w := PlayerCharged.StoneQuake.new()
+                w.dir = d
+                w.global_position = global_position + Vector2(d * 40.0, 12.0)   # base nos pés
+                get_parent().add_child(w)
+        _:
+            return false
+    return true
+
+# Bloco surge à frente com a base no chão (raycast); sem chão, fica na altura dos pés.
+func _ice_block_spot(dir_f: float) -> Vector2:
+    var x := global_position.x + dir_f * 112.0
+    var feet := global_position.y + 40.0
+    var q := PhysicsRayQueryParameters2D.create(Vector2(x, global_position.y - 40.0), Vector2(x, feet + 200.0), 1)
+    var hit := get_world_2d().direct_space_state.intersect_ray(q)
+    var ground_y: float = hit.position.y if hit else feet
+    return Vector2(x, ground_y - PlayerCharged.IceBlock.SIZE.y * 0.5)
+
+# Rapid: segurar ataque = rajada automática de L1, sem carga. Com Braços mira em
+# 8 direções (↑/↓ + ←/→).
+func _handle_rapid_fire(delta: float) -> void:
+    _is_charging = false
+    _charge_timer = 0.0
+    if _rapid_cooldown > 0.0:
+        _rapid_cooldown -= delta
+    if Input.is_action_pressed("attack") and _rapid_cooldown <= 0.0:
+        _rapid_cooldown = RAPID_INTERVAL
+        _fire(1)
+
+func _can_air_walk() -> bool:
+    return GameManager.zael_armor.get("legs", false) and not _air_walk_used \
+            and not is_on_floor() and _coyote_timer <= 0.0 and not _is_wall_sliding
+
+# Torso: metade do dano (mínimo 1). kill() (lava/abismo) ignora armadura.
+func take_damage(amount: int, source_id: String = "") -> void:
+    if GameManager.zael_armor.get("torso", false):
+        amount = maxi(1, int(ceil(amount * TORSO_DAMAGE_MULT)))
+    super.take_damage(amount, source_id)
+
+func _update_radar() -> void:
+    _radar_target = Vector2.INF
+    if GameManager.zael_armor.get("helmet", false) and not is_dead:
+        var best := RADAR_RANGE
+        for c in get_tree().get_nodes_in_group("collectible"):
+            var d: float = global_position.distance_to((c as Node2D).global_position)
+            if d < best:
+                best = d
+                _radar_target = (c as Node2D).global_position
+    _radar.queue_redraw()
+
+func _on_radar_draw() -> void:
+    if _radar_target == Vector2.INF:
+        return
+    var to := _radar_target - global_position
+    var dir := to.normalized()
+    var center := Vector2(0, _CHARGE_CENTER_Y)
+    var tip := center + dir * 70.0
+    var side := dir.orthogonal() * 9.0
+    var a := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 150.0)
+    _radar.draw_colored_polygon(PackedVector2Array([tip, tip - dir * 18.0 + side, tip - dir * 18.0 - side]),
+            Color(0.4, 1.0, 0.9, a))
 
 func _charge_level() -> int:
     var level := get_charge_level(_charge_timer)
@@ -352,7 +543,12 @@ func _update_charge_effect(delta: float) -> void:
     var count   := _CHARGE_COUNT_L2 if level == 2 else _CHARGE_COUNT_L3
     var outer_r := _CHARGE_OUTER_L2 if level == 2 else _CHARGE_OUTER_L3
     var size    := _CHARGE_SIZE_L2  if level == 2 else _CHARGE_SIZE_L3
-    var col     := _CHARGE_COLOR_L2 if level == 2 else _CHARGE_COLOR_L3
+    var col: Color = _CHARGE_COLOR_L2 if level == 2 else _CHARGE_COLOR_L3
+    var bid: String = GameManager.selected_boss_ability
+    if bid != "":
+        col = ELEMENT_CHARGE_COLORS.get(bid, col)
+        if level == 2:
+            col.a *= 0.6
 
     for i in count:
         _spiral_phases[i] = fmod(_spiral_phases[i] + _CHARGE_SPEED * delta, 1.0)
@@ -575,18 +771,48 @@ func _fire(level: int) -> void:
     _is_shooting = true
     _shoot_timer = _SHOOT_DURATIONS[level - 1]
     _sprite.play("shoot_%d" % level)
-    var bullet: ZaelBullet = _BULLET_SCENE.instantiate()
-    bullet.damage = BULLET_DAMAGE[level]
-    bullet.level = level
     # Durante wall grab, facing_right reflete a direção de avanço (em direção à parede),
     # não a direção visual. Usa _wall_normal para disparar para fora da parede.
     var fire_right: bool = (_wall_normal.x > 0.0) if _is_wall_sliding else facing_right
-    bullet.direction = 1.0 if fire_right else -1.0
-    bullet.scale = BULLET_SCALE[level]
-    bullet.source_id = GameManager.zael_selected_shot
+    var dir := 1.0 if fire_right else -1.0
+    var shot: String = GameManager.zael_selected_shot
+    match shot:
+        "spread":
+            _spawn_bullet(level, dir, shot)
+            _spawn_bullet(level, -dir, shot)
+        "rapid":
+            _spawn_bullet(level, dir, shot, _rapid_aim(dir))
+        _:
+            _spawn_bullet(level, dir, shot)
+
+func _rapid_aim(dir: float) -> Vector2:
+    if not GameManager.zael_armor.get("arms", false):
+        return Vector2.ZERO
+    var v := Input.get_axis("ui_up", "ui_down")
+    var h := Input.get_axis("move_left", "move_right")
+    if v == 0.0:
+        return Vector2.ZERO
+    return Vector2(h, v)
+
+func _spawn_bullet(level: int, dir: float, shot: String, aim: Vector2 = Vector2.ZERO) -> ZaelBullet:
+    var bullet: ZaelBullet = _BULLET_SCENE.instantiate()
+    var spec: Dictionary = SHOT_SPECS.get(shot, SHOT_SPECS["single"])
+    bullet.damage = maxi(1, int(round(BULLET_DAMAGE[level] * float(spec.dmg))))
+    bullet.level = level
+    bullet.direction = dir
+    bullet.aim = aim
+    bullet.speed = ZaelBullet.SPEED * float(spec.speed)
+    bullet.lifetime = float(spec.life)
+    bullet.pierce = int(spec.pierce)
+    bullet.tint = spec.tint
+    bullet.scale = BULLET_SCALE[level] * float(spec.scale)
+    bullet.source_id = shot
+    if GameManager.has_full_armor():
+        bullet.pierce = -1   # Nova Buster: atravessa todos
     get_parent().add_child(bullet)
-    var offset_x: float = _SPAWN_OFFSET_X[level] if fire_right else -_SPAWN_OFFSET_X[level]
+    var offset_x: float = _SPAWN_OFFSET_X[level] * dir
     bullet.global_position = global_position + Vector2(offset_x, _SPAWN_OFFSET_Y)
+    return bullet
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT:

@@ -79,6 +79,7 @@ func _face_player() -> void:
 func _ready() -> void:
 	super._ready()
 	gravity_scale = 0.0
+	_apply_anim_texture(_anim_state)
 
 func _physics_process(delta: float) -> void:
 	super(delta)
@@ -151,11 +152,15 @@ func _play(new_state: AnimState) -> void:
 	# WALK tem swap direcional na _update_animation; aqui só seta textures fixas.
 	if new_state == AnimState.WALK:
 		return
-	var tex := _texture_for(new_state)
-	var frames := _frames_for(new_state)
+	_apply_anim_texture(new_state)
+
+# _anim_state nasce IDLE, então _play(IDLE) sai cedo: sem isto o Sprite2D
+# (vazio no .tscn) ficava sem textura e com hframes=1 até o 1º aggro.
+func _apply_anim_texture(s: AnimState) -> void:
+	var tex := _texture_for(s)
 	if tex != null:
 		_sprite.texture = tex
-		_sprite.hframes = frames
+		_sprite.hframes = _frames_for(s)
 		_sprite.frame = 0
 
 func _texture_for(s: AnimState) -> Texture2D:

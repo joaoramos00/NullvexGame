@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Preview de animações</title>
+<!--
+  Preview das animações de um personagem de frames individuais.
+  Servir a partir da RAIZ do projeto (config "kawa-preview" do .claude/launch.json, porta 8791):
+    http://localhost:8791/tools/anim_preview.html?char=kawagael
+    http://localhost:8791/tools/anim_preview.html?char=ronan
+  Lê characters/ranged/<char>/anims/<estado>/fNN.png até dar 404 (não depende de contagem fixa).
+  Os fps/loop espelham o _ANIM_SPECS do kawagael.gd — atualize aqui se mudar lá.
+-->
+<style>
+  body { background:#1b1b22; color:#eee; font-family: system-ui, sans-serif; padding: 20px; }
+  h1 { font-size: 18px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(190px,1fr)); gap:16px; }
+  .card { background:#26262f; border-radius:8px; padding:10px; text-align:center; }
+  canvas { image-rendering: pixelated; background:#33333f; width:170px; height:170px; }
+  .name { margin-top:6px; font-size:13px; }
+  .meta { font-size:11px; color:#999; }
+  .missing { color:#e88; }
+  label { font-size:13px; margin-right:12px; }
+</style>
+</head>
+<body>
+<h1 id="title">Animações</h1>
+<p><label><input type="checkbox" id="mirror"> espelhar (flip_h)</label>
+   <label><input type="checkbox" id="ground"> linha do chão</label></p>
+<div class="grid" id="grid"></div>
+<script>
+const CHAR = new URLSearchParams(location.search).get('char') || 'kawagael';
+document.getElementById('title').textContent = `${CHAR} — animações`;
+// [nome, fps, loop]
+const SPECS = [
+  ["idle",8,true],["run_start",20,false],["run",16,true],["run_stop",18,false],
+  ["jump",10,false],["shoot_1",12,false],["shoot_2",12,false],["shoot_3",12,false],
+  ["dash",12,false],["wall_slide",6,true],["hurt",15,false],["death",10,false],
+  ["run_shoot",16,true],["jump_shoot",10,true],["dash_shoot",12,true],
+];
+const mirror = document.getElementById('mirror');
+const ground = document.getElementById('ground');
+
+function loadFrames(name) {
+  return new Promise(resolve => {
+    const frames = [];
+    const next = () => {
+      const img = new Image();
+      img.onload = () => { frames.push(img); next(); };
+      img.onerror = () => resolve(frames);
+      img.src = `../characters/ranged/${CHAR}/anims/${name}/f${String(frames.length).padStart(2,'0')}.png`;
+    };
+    next();
+  });
+}
+
+for (const [name, fps, loop] of SPECS) {
+  const card = document.createElement('div'); card.className = 'card';
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
+  const label = document.createElement('div'); label.className = 'name'; label.textContent = name;
+  const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = 'carregando…';
+  card.append(canvas, label, meta); document.getElementById('grid').appendChild(card);
+  const ctx = canvas.getContext('2d');
+
+  loadFrames(name).then(frames => {
+    if (!frames.length) { meta.textContent = 'SEM FRAMES'; meta.className = 'meta missing'; return; }
+    meta.textContent = `${frames.length}f @ ${fps}fps ${loop ? '(loop)' : '(once, repete p/ revisão)'}`;
+    let i = 0;
+    setInterval(() => {
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.save();
+      if (mirror.checked) { ctx.translate(256, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(frames[i % frames.length], 0, 0);
+      ctx.restore();
+      if (ground.checked) { ctx.fillStyle = '#ff0'; ctx.fillRect(0, 248, 256, 1); }
+      i++;
+    }, 1000 / fps);
+  });
+}
+</script>
+</body>
+</html>

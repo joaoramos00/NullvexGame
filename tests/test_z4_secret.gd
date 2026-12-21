@@ -9,7 +9,7 @@ func _ready() -> void:
 		await get_tree().physics_frame
 	var fail := false
 	for nm in ["Z4SecretElevator", "Z4Crack1", "Z4Crack2",
-			"Z4CollectFloorL", "Z4CollectFloorR", "Z4DualBlades"]:
+			"Z4CollectFloorL", "Z4CollectFloorR", "Z4LifeUp"]:
 		if s.get_node_or_null(nm) == null:
 			print("FAIL: faltou ", nm); fail = true
 	# Parede #2 só quebra por dentro (esquerda) — impede cheese pelo lado da pré-chefe.
@@ -24,10 +24,10 @@ func _ready() -> void:
 	var elev = s.get_node_or_null("Z4SecretElevator")
 	if elev != null and not bool(elev.get("up_only")):
 		print("FAIL: elevador deveria ser up_only"); fail = true
-	# Coletável é a Dual Blades da Zara.
-	var col = s.get_node_or_null("Z4DualBlades")
-	if col != null and String(col.get("ability_id")) != "dual_blades":
-		print("FAIL: coletável deveria ser dual_blades"); fail = true
+	# Coletável é a vida extra (1UP) do segredo.
+	var col = s.get_node_or_null("Z4LifeUp")
+	if col != null and int(col.get("collectible_type")) != Collectible.Type.LIFE_UP:
+		print("FAIL: coletável deveria ser LIFE_UP"); fail = true
 	if fail:
 		get_tree().quit(1)
 	else:

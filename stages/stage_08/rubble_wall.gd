@@ -40,10 +40,11 @@ func _ready() -> void:
 	if detector != null:
 		detector.area_entered.connect(_on_hit)
 
-func _on_hit(_area: Area2D) -> void:
+func _on_hit(area: Area2D) -> void:
 	if is_queued_for_deletion():
 		return
-	_hits += 1
+	# Terremoto carregado (Terragor) derruba o entulho de uma vez.
+	_hits += hits_required if area.get("breaks_rubble") == true else 1
 	if _hits >= hits_required:
 		wall_destroyed.emit()
 		queue_free()

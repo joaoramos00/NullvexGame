@@ -8,7 +8,7 @@ var z3debug:     bool = false   # marcadores de debug na zona 3 (?z3debug=1) —
 var hitbox_debug: bool = false  # contorno dos hitboxes de ataque de boss (?hitbox=1)
 var stage_id:    int  = -1
 var zone:        int  = -1   # spawna direto numa zona da fase (debug). -1 = início normal
-var active_char: String = "zael"
+var active_char: String = "nyxal"
 var abilities:   PackedStringArray = []   # habilidades de boss desbloqueadas no boot (?ability=galerix,ignarath)
 var _booted: bool = false
 
@@ -35,7 +35,7 @@ func _ready() -> void:
 	white_bg     = params.get("whitebg", "0") == "1"
 	z3debug      = params.get("z3debug", "0") == "1"
 	hitbox_debug = params.get("hitbox", "0") == "1"
-	active_char = params.get("char", "zael")
+	active_char = params.get("char", "nyxal")
 	if params.has("ability"):
 		abilities = params["ability"].split(",", false)
 	# zona: aceita "zone=3" e também o formato-flag "zone01"/"zone3"

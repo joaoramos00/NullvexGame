@@ -1,6 +1,6 @@
 extends Node2D
 
-const _PLAYER_PATH := "res://characters/ranged/zael.tscn"
+const _PLAYER_PATH := "res://characters/ranged/nyxal/nyxal.tscn"
 var _ENEMY_PATHS := [
     "res://characters/enemies/enemy_base.tscn",
     "res://characters/enemies/enemy_flyer.tscn",
@@ -175,7 +175,7 @@ func _draw_pose(pos: Vector2, on_floor: bool) -> void:
         draw_line(pos + Vector2(0.0, 8.0), pos + Vector2( 13.0,  3.0), c, tw)
 
 func _setup_game_manager() -> void:
-    GameManager.active_character = "zael"
+    GameManager.active_character = "nyxal"
     GameManager.max_hp = 8
     GameManager.zael_selected_shot = "single"
 

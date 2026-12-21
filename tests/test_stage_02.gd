@@ -40,7 +40,7 @@ func _test_required_nodes_exist() -> void:
 	for node_name in [
 		"PlayerSpawn", "StageController", "HUD", "PauseMenu", "GameOver", "StageComplete", "Camera2D",
 		"Z1Marker", "Z2Marker", "MB02Marker", "Z3Marker", "Z4Marker", "Cryovex",
-		"Heart", "SubTank", "ArmorZaraHelmet", "SpreadZael"
+		"Heart", "SubTank", "LifeUp", "SpreadZael"
 	]:
 		_assert(inst.get_node_or_null(node_name) != null, "%s exists" % node_name)
 	_assert(inst.get_script() != null, "stage root has custom script")
@@ -66,13 +66,13 @@ func _test_collectibles_are_configured() -> void:
 		return
 	var heart := inst.get_node_or_null("Heart") as Collectible
 	var subtank := inst.get_node_or_null("SubTank") as Collectible
-	var helmet := inst.get_node_or_null("ArmorZaraHelmet") as Collectible
+	var helmet := inst.get_node_or_null("LifeUp") as Collectible
 	var spread := inst.get_node_or_null("SpreadZael") as Collectible
 	_assert(heart != null and heart.stage_id == 2, "heart stage_id is 2")
 	_assert(subtank != null and subtank.collectible_type == Collectible.Type.SUBTANK, "subtank type configured")
 	_assert(subtank != null and subtank.subtank_index == 0, "subtank index is 0")
-	_assert(helmet != null and helmet.collectible_type == Collectible.Type.ARMOR_ZARA, "Zara helmet type configured")
-	_assert(helmet != null and helmet.armor_piece == "helmet", "Zara helmet armor_piece configured")
+	_assert(helmet != null and helmet.collectible_type == Collectible.Type.LIFE_UP, "LifeUp type configured")
+	_assert(helmet != null and helmet.stage_id == 2, "LifeUp stage_id configured")
 	_assert(spread != null and spread.collectible_type == Collectible.Type.SHOT_ZAEL, "Spread type configured")
 	_assert(spread != null and spread.ability_id == "spread", "Spread ability_id configured")
 	inst.free()

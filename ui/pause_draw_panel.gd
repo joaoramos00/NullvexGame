@@ -265,8 +265,7 @@ func _draw_power_grid(fnt: Font) -> void:
 
 			# Nome do ataque/elemento — topo do card
 			var elem: String = slot["elem"] as String
-			var elem_label: String = elem if elem != "" else \
-					("BUSTER" if GameManager.active_character == "zael" else "ESPADA")
+			var elem_label: String = elem if elem != "" else "BUSTER"
 			draw_string(fnt, Vector2(cx + _PADH, cy + _PADV + 28.0),
 					elem_label, HORIZONTAL_ALIGNMENT_LEFT, _SPLIT, 28,
 					Color(bc.r, bc.g, bc.b, 0.90))

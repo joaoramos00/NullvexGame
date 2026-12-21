@@ -1,6 +1,6 @@
 extends Node
 func _ready() -> void:
-	GameManager.set_active_character("zael")
+	GameManager.set_active_character("nyxal")
 	StageManager.current_stage_id = 1
 	var s = load("res://stages/stage_01/stage_01_scene.gd").new()
 	StageManager.current_stage_id = 1

@@ -24,7 +24,7 @@ enum State { FLY, EXPLODE, FADE }
 var dir: float = 1.0
 var speed: float = 460.0
 var damage: int = 3
-var source_id: String = "zael_solar_corona"
+var source_id: String = "luxar"
 
 var _state: State = State.FLY
 var _lifetime: float = 3.0

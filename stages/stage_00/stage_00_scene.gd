@@ -2,8 +2,7 @@
 extends Node2D
 
 const ZAEL_SCENE   := preload("res://characters/ranged/zael.tscn")
-const ZARA_SCENE   := preload("res://characters/melee/zara.tscn")
-const KAWA_SCENE   := preload("res://characters/ranged/kawagael/kawagael.tscn")
+const NYXAL_SCENE  := preload("res://characters/ranged/nyxal/nyxal.tscn")
 const _TILESET     := preload("res://stages/stage_00/Stage_00T.png")
 const _GLASS_TEX   := preload("res://stages/stage_00/stage_00_glass.png")
 const _TS          := 64  # tamanho de destino no mundo
@@ -108,7 +107,7 @@ func _ready() -> void:
 	# Guard against running without GameManager/StageManager (e.g. test opens scene directly)
 	if StageManager.current_stage_id < 0:
 		GameManager.reset()
-		GameManager.set_active_character("zael")
+		GameManager.set_active_character("nyxal")
 
 	StageManager.spawn_position = $PlayerSpawn.global_position
 	_spawn_player()
@@ -170,9 +169,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _spawn_player() -> void:
 	var scene: PackedScene
 	match GameManager.active_character:
-		"zara": scene = ZARA_SCENE
-		"kawa": scene = KAWA_SCENE
-		_:      scene = ZAEL_SCENE
+		"zael": scene = ZAEL_SCENE
+		_:      scene = NYXAL_SCENE
 	_player = scene.instantiate() as CharacterBase
 	_player.add_to_group("player")
 	_player.global_position = StageManager.get_respawn_position()

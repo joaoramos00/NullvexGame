@@ -386,7 +386,7 @@ func _build_zone3() -> void:
 	# piso2 (152px se saltar da extensão máxima).
 	_sliding_plat("Z3_Slide3", "z3", Vector2(6300.0, FLOOR_Y2 - 16.0), 1.0, 260.0)
 	_floor_seg("z3", 6760.0, _CP2_ENTRY_X, FLOOR_Y2)
-	# Extra de Zara (Garras) + coração num desvio elevado, acessível ficando na
+	# Vida extra (1UP) + coração num desvio elevado, acessível ficando na
 	# Z3_Slide1 até ela deslizar pra extensão máxima (dir +1, ~1.57s parado
 	# nela) — nesse ponto seu span [5772,5868] fica embaixo da saliência
 	# [5770,5930]: é só pular reto pra cima, 98px de ganho vertical (dentro do
@@ -395,8 +395,9 @@ func _build_zone3() -> void:
 	# Slide1 é rápida) e segue a sequência normal Slide2→Slide3.
 	_fixed_plat("Z3_ExtraLedge", "z3", 5850.0, FLOOR_Y2 - 130.0, 160.0)
 	var claws := preload("res://stages/collectible.tscn").instantiate()
-	claws.set("collectible_type", Collectible.Type.WEAPON_ZARA)
-	claws.set("ability_id", "claws")
+	claws.name = "LifeUp"
+	claws.set("collectible_type", Collectible.Type.LIFE_UP)
+	claws.set("stage_id", 5)
 	claws.global_position = Vector2(5810.0, FLOOR_Y2 - 170.0)
 	add_child(claws)
 	var heart := preload("res://stages/collectible.tscn").instantiate()

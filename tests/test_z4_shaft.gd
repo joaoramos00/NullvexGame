@@ -59,7 +59,7 @@ func _ready() -> void:
 		if s.get_node_or_null(pname) == null:
 			print("FAIL: %s ausente" % pname); fail = true
 	# Segredo: crackeadas + elevador + coletável
-	for sname2 in ["Z4Crack1", "Z4Crack2", "Z4SecretElevator", "Z4DualBlades"]:
+	for sname2 in ["Z4Crack1", "Z4Crack2", "Z4SecretElevator", "Z4LifeUp"]:
 		if s.get_node_or_null(sname2) == null:
 			print("FAIL: %s ausente" % sname2); fail = true
 	if fail: get_tree().quit(1)

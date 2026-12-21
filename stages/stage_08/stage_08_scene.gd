@@ -247,7 +247,7 @@ func _crumble_ledge(n: String, zone: String, cx: float, top_y: float, w: float =
 # center_y + h/2 deve dar FLOOR_Y). Quebra em `hits` hits de qualquer ataque
 # do jogador (HitDetector collision_mask=8 = layer "player_attack", GAME_
 # CONTEXT.md, confirmado independentemente pela Task 2 contra zael_bullet.tscn/
-# zara_hitbox.tscn — mesmo valor de cracked_wall.gd/ice_gate.gd).
+# hitbox de ataque — mesmo valor de cracked_wall.gd/ice_gate.gd).
 # rubble_wall.gd NÃO declara `class_name` (só `extends StaticBody2D`), então o
 # retorno/var local usam o tipo base StaticBody2D e as propriedades exportadas
 # custom (hits_required) são setadas via .set(), mesmo padrão de crusher.gd em
@@ -347,7 +347,7 @@ func _build_zone2() -> void:
 	c2.add_child(cs2)
 	add_child(c2)
 	_floor_seg("z2", 6000.0, 7296.0, FLOOR_Y)
-	# Armadura de Zara (Pernas, cf. tabela do CLAUDE.md p/ Fase 08) num desvio
+	# Vida extra (1UP) num desvio
 	# elevado logo após o segundo crusher — mesma altura/offset usados nas
 	# stages 06/07 (FLOOR_Y-98 = 98px acima do piso, dentro do alcance de
 	# pulo real de ~117.5px [JUMP_VELOCITY=-480/GRAVITY=980 em
@@ -356,8 +356,9 @@ func _build_zone2() -> void:
 	# (x=6136-6264), sem overlap horizontal.
 	_fixed_plat("Z2_ArmorLedge", "z2", 6600.0, FLOOR_Y - 98.0, 160.0)
 	var armor := preload("res://stages/collectible.tscn").instantiate()
-	armor.set("collectible_type", Collectible.Type.ARMOR_ZARA)
-	armor.set("armor_piece", "legs")
+	armor.name = "LifeUp"
+	armor.set("collectible_type", Collectible.Type.LIFE_UP)
+	armor.set("stage_id", 8)
 	armor.global_position = Vector2(6600.0, FLOOR_Y - 138.0)
 	add_child(armor)
 

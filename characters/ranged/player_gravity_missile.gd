@@ -19,7 +19,7 @@ const _EXPLOSION_FPS := 20.0
 var dir: float = 1.0
 var speed: float = 460.0
 var damage: int = 3
-var source_id: String = "zael_gravity_missile"
+var source_id: String = "gravitus"
 var _lifetime: float = 3.0
 
 var _exploding: bool = false

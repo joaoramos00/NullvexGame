@@ -24,7 +24,10 @@ func connect_to_player(player: CharacterBase) -> void:
 
 func connect_to_boss(boss: BossBase) -> void:
 	_boss_bar.set_hp(boss.current_hp, boss.max_hp)
-	boss.boss_aggro.connect(_show_boss_bar)
+	# Fases com vários bosses (gauntlet 09): a barra assume o boss que agrotou.
+	boss.boss_aggro.connect(func() -> void:
+		_boss_bar.set_hp(boss.current_hp, boss.max_hp)
+		_show_boss_bar())
 	boss.hp_changed.connect(_update_boss_hp)
 	boss.boss_defeated.connect(_on_boss_defeated)
 
@@ -55,9 +58,7 @@ func _update_ability(ability: String) -> void:
 	_ability_label.text = ability.to_upper()
 
 func _active_ability() -> String:
-	if GameManager.active_character == "zael":
-		return GameManager.zael_selected_shot
-	return GameManager.zara_selected_weapon
+	return GameManager.zael_selected_shot
 
 func _update_bar_height(max_hp: int) -> void:
 	var bar_h := float(max_hp) * _HP_PER_PIXEL
