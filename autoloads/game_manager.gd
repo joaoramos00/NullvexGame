@@ -48,6 +48,12 @@ const ZAEL_SHOT_ORDER: Array[String] = ["single", "spread", "rapid", "laser", "c
 const _TOUCH_SCENE := preload("res://ui/touch_controls.tscn")
 
 func _ready() -> void:
+    if OS.get_name() == "Web":
+        # O engine sobrescreve document.title com config/name assim que boota, o
+        # que trocava o "Nullvex" do shell por "NullvexGame" na aba. config/name
+        # não pode mudar (define o caminho de user://, ver project.godot), então
+        # o nome apresentado é reaplicado aqui.
+        DisplayServer.window_set_title("Nullvex")
     # Travar orientação só faz sentido em tela de toque; em desktop web o display
     # server não suporta e cuspia "Orientation not supported" no console do jogador.
     if OS.get_name() == "Web" and DisplayServer.is_touchscreen_available():
