@@ -48,7 +48,9 @@ const ZAEL_SHOT_ORDER: Array[String] = ["single", "spread", "rapid", "laser", "c
 const _TOUCH_SCENE := preload("res://ui/touch_controls.tscn")
 
 func _ready() -> void:
-    if OS.get_name() == "Web":
+    # Travar orientação só faz sentido em tela de toque; em desktop web o display
+    # server não suporta e cuspia "Orientation not supported" no console do jogador.
+    if OS.get_name() == "Web" and DisplayServer.is_touchscreen_available():
         DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
         JavaScriptBridge.eval("screen.orientation.lock('landscape-primary').catch(function(){})")
     if OS.get_name() == "Web" or DisplayServer.is_touchscreen_available():

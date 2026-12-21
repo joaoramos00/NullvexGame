@@ -15,6 +15,11 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="NullvexGame"
+# Mantido como "NullvexGame" de propósito: config/name define o caminho de
+# user:// (saves). Renomear para "Nullvex" órfãnaria o save de quem já jogou.
+# O título apresentado ao jogador vem do shell HTML (web/shell.html).
+config/version="1.0.0"
+config/description="Nullvex — jogo de plataforma e ação 2D inspirado em Mega Man X4. Jogue como Nyxal por 12 fases, derrote os 8 bosses elementais explorando a cadeia de fraquezas e enfrente o Nullvex."
 run/main_scene="res://ui/title_screen.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 

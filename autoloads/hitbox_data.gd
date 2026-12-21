@@ -8,11 +8,16 @@ var _data: Dictionary = {}
 
 func _ready() -> void:
 	_load_baked()
-	if OS.has_feature("web"):
+	# Live-reload dos hitboxes sem reexportar: conveniência de desenvolvimento.
+	# Num build de release o arquivo não é publicado, e o caminho absoluto ainda
+	# quebrava sob o subcaminho do GitHub Pages (/NullvexGame/), gerando
+	# "Error parsing URL" no console do jogador. Os dados reais já vieram do
+	# _load_baked() acima, então pular o fetch não muda nada em produção.
+	if OS.has_feature("web") and OS.is_debug_build():
 		var req := HTTPRequest.new()
 		add_child(req)
 		req.request_completed.connect(_on_live_fetch)
-		req.request("/hitbox_overrides.json")
+		req.request("hitbox_overrides.json")
 
 func _on_live_fetch(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if code != 200:

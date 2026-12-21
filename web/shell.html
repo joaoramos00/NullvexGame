@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>Nullvex</title>
+		<meta name="description" content="Nullvex — jogo de plataforma e ação 2D. Jogue como Nyxal por 12 fases e derrote os 8 bosses elementais.">
+		<meta name="theme-color" content="#14142a">
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: #e8e8f2;
+	background-color: #14142a;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+/* ── Tela de carregamento com a marca do jogo ──────────────────────────────
+   Substitui o splash padrão do Godot: o .pck tem ~82 MB, então esta é a
+   primeira impressão do jogador por dezenas de segundos. A barra é movida
+   pelo mesmo callback onProgress do shell oficial (bytes recebidos/total). */
+#status {
+	position: absolute;
+	inset: 0;
+	background-color: #14142a;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+	font-family: 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+
+#brand {
+	font-size: clamp(2.5rem, 9vw, 5.5rem);
+	font-weight: 700;
+	letter-spacing: 0.16em;
+	color: #e6394f;
+	text-shadow: 0 0 28px rgba(230, 57, 79, 0.45);
+	margin: 0;
+}
+
+#tagline {
+	font-size: clamp(0.6rem, 1.7vw, 0.85rem);
+	letter-spacing: 0.34em;
+	color: #8f8fb0;
+	margin: 0.9rem 0 0;
+	text-transform: uppercase;
+}
+
+#bar-track {
+	margin-top: 3rem;
+	width: min(60vw, 420px);
+	height: 6px;
+	background: #262645;
+	border-radius: 3px;
+	overflow: hidden;
+}
+
+#bar-fill {
+	height: 100%;
+	width: 0%;
+	background: linear-gradient(90deg, #e6394f, #ff7a5c);
+	border-radius: 3px;
+	transition: width 0.18s linear;
+}
+
+/* Sem total conhecido: faixa indo e voltando, em vez de barra parada em 0 */
+#bar-fill.indeterminate {
+	width: 35%;
+	animation: slide 1.1s ease-in-out infinite alternate;
+	transition: none;
+}
+
+@keyframes slide {
+	from { margin-left: 0; }
+	to   { margin-left: 65%; }
+}
+
+#bar-label {
+	margin-top: 0.85rem;
+	font-size: 0.75rem;
+	letter-spacing: 0.2em;
+	color: #6f6f92;
+	min-height: 1em;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 1.5rem 2rem 0;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	display: none;
+	z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#bar-fill { transition: none; }
+	#bar-fill.indeterminate { animation: none; margin-left: 32%; }
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Seu navegador não suporta a tag canvas, necessária para rodar o jogo.
+		</canvas>
+
+		<noscript>
+			Este jogo precisa de JavaScript habilitado para rodar.
+		</noscript>
+
+		<div id="status">
+			<h1 id="brand">NULLVEX</h1>
+			<p id="tagline">A força além do fim</p>
+			<div id="bar-track"><div id="bar-fill"></div></div>
+			<div id="bar-label">Carregando…</div>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusNotice = document.getElementById('status-notice');
+	const barFill = document.getElementById('bar-fill');
+	const barLabel = document.getElementById('bar-label');
+	const barTrack = document.getElementById('bar-track');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		barTrack.style.display = mode === 'progress' ? 'block' : 'none';
+		barLabel.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('Ocorreu um erro desconhecido.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Erro\nEste navegador não tem os recursos necessários para rodar o jogo:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					const pct = Math.min(100, Math.round((current / total) * 100));
+					barFill.classList.remove('indeterminate');
+					barFill.style.width = pct + '%';
+					barLabel.textContent = pct + '%';
+				} else {
+					// Servidor sem Content-Length: não dá pra calcular porcentagem.
+					barFill.classList.add('indeterminate');
+					barLabel.textContent = 'Carregando…';
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
