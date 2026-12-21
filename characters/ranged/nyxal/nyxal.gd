@@ -3,7 +3,7 @@ class_name Nyxal
 
 # Nyxal — 5º personagem jogável. Mesmo pipeline técnico
 # (loader por PNGs individuais + FSM de run), gerado via PixelLab v3 a partir
-# de referência própria do usuário (ver Referencias/NewCharacter.jpeg).
+# de referência própria do usuário (ver referencias/NewCharacter.jpeg).
 # `extends Zael` direto (não `extends Kawagael`): consts não são polimórficas
 # em GDScript, então um `_ANIMS_DIR`/`_ANIM_SPECS` sobrescrito aqui não seria
 # enxergado pelo `_setup_sprite_frames()` herdado do Kawagael — duplicar o
