@@ -4,12 +4,6 @@ extends Area2D
 # atual é baixa (~56px) → dá pra PULAR por cima. Some ao chegar na parede
 # (despawn_x) ou no fim do lifetime.
 
-const _TEX_START    := preload("res://characters/bosses/ignarath/fire_wave_start.png")
-const _TEX_BODY     := preload("res://characters/bosses/ignarath/fire_wave_body.png")
-const _TEX_END      := preload("res://characters/bosses/ignarath/fire_wave_end.png")
-const _SHEET_COLS   := 2
-const _SHEET_ROWS   := 2
-const _SHEET_FRAMES := 4
 const _TEX_GROUND_BURST  := preload("res://characters/bosses/ignarath/fx_ground_burst.png")
 const _BURST_FRAMES      := 9
 const _BURST_FPS         := 14.0
@@ -35,15 +29,8 @@ var burst_count: int = 0        # se >0, distribui esse nº de bursts por total_
 var total_distance: float = 0.0 # trajeto total esperado (chão+subida), usado com burst_count
 var _climbed: bool = false
 var _life: float = 6.0
-var _t: float = 0.0
 var _burst_spacing_eff: float = _BURST_SPACING
 var _dist_since_burst: float = 0.0
-var _start_sprite: Sprite2D = null
-var _body_line: Line2D = null
-var _body_atlas: AtlasTexture = null
-var _end_sprite: Sprite2D = null
-var _frame_w: float = 0.0
-var _frame_h: float = 0.0
 
 func _ready() -> void:
 	collision_layer = 0
@@ -54,8 +41,6 @@ func _ready() -> void:
 	rect.size = Vector2(wave_w, wave_h)
 	cs.shape = rect
 	add_child(cs)
-	_build_visual()
-	_update_visuals()
 	body_entered.connect(_on_body_entered)
 	if burst_count > 0 and total_distance > 0.0:
 		_burst_spacing_eff = total_distance / float(burst_count)
@@ -65,9 +50,6 @@ func _ready() -> void:
 	# antes de qualquer sinal visual aparecer.
 	_spawn_ground_burst()
 
-func _build_visual() -> void:
-	pass  # visual substituído por ground bursts — sprites antigos removidos
-
 func _draw() -> void:
 	if not DebugBoot.hitbox_debug:
 		return
@@ -76,7 +58,6 @@ func _draw() -> void:
 	draw_rect(Rect2(-wave_w * 0.5, -wave_h * 0.5, wave_w, wave_h), Color(1.0, 0.0, 0.0, 0.9), false, 2.0)
 
 func _physics_process(delta: float) -> void:
-	_t += delta
 	var moved: float = speed * delta
 	if vertical:
 		global_position.y -= moved
@@ -89,7 +70,6 @@ func _physics_process(delta: float) -> void:
 	if _dist_since_burst >= _burst_spacing_eff:
 		_dist_since_burst -= _burst_spacing_eff
 		_spawn_ground_burst()
-	_update_visuals()
 	_life -= delta
 	if _life <= 0.0:
 		queue_free()
@@ -149,41 +129,3 @@ func _spawn_ground_burst() -> void:
 	sp.animation_finished.connect(sp.queue_free)
 	get_parent().add_child(sp)
 	sp.play("burst")
-
-func _configure_sheet_sprite(sprite: Sprite2D, texture: Texture2D) -> void:
-	sprite.texture = texture
-	sprite.hframes = _SHEET_COLS
-	sprite.vframes = _SHEET_ROWS
-	sprite.centered = true
-
-func _update_visuals() -> void:
-	var frame := int(_t * 12.0) % _SHEET_FRAMES
-	var col := frame % _SHEET_COLS
-	var row := frame / _SHEET_COLS
-	var travel_dir := 1.0 if dir >= 0.0 else -1.0
-	var cap := minf(wave_h * 0.55, wave_w * 0.35)
-	var start_x := -travel_dir * wave_w * 0.5
-	var end_x := travel_dir * wave_w * 0.5
-	var body_start := start_x + travel_dir * cap
-	var body_end := end_x - travel_dir * cap
-	var cap_scale := maxf(0.75, wave_h / 64.0)
-	var flame := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 35.0)
-	var tint := Color(1.0, 0.4 + 0.25 * flame, 0.1, 1.0)
-
-	if _start_sprite != null:
-		_start_sprite.position = Vector2(start_x, 0.0)
-		_start_sprite.frame = frame
-		_start_sprite.scale = Vector2(cap_scale * travel_dir, cap_scale)
-		_start_sprite.modulate = tint
-
-	if _body_line != null and _body_atlas != null:
-		_body_atlas.region = Rect2(float(col) * _frame_w, float(row) * _frame_h, _frame_w, _frame_h)
-		_body_line.points = PackedVector2Array([Vector2(body_start, 0.0), Vector2(body_end, 0.0)])
-		_body_line.width = wave_h
-		_body_line.modulate = tint
-
-	if _end_sprite != null:
-		_end_sprite.position = Vector2(end_x, 0.0)
-		_end_sprite.frame = frame
-		_end_sprite.scale = Vector2(cap_scale * travel_dir, cap_scale)
-		_end_sprite.modulate = tint
