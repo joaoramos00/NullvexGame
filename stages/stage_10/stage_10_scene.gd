@@ -50,8 +50,16 @@ func _build_zone1() -> void:
 	_floor_seg("z1", 0.0, 1344.0)
 	_floor_seg("z1", 1344.0, 2240.0, FLOOR_Y - 64.0)   # degrau
 	_floor_seg("z1", 2240.0, _CP1_X)
-	_fixed_plat("Z1_Plat1", "z1", 1792.0, FLOOR_Y - 192.0)
-	_fixed_plat("Z1_Plat2", "z1", 2688.0, FLOOR_Y - 128.0, 192.0)
+	# Alturas corrigidas: as lajes do _fixed_plat daqui têm 64px de espessura, então a
+	# passagem embaixo de uma laje a H px do piso é H-64 — e o player tem 80px. Passar
+	# por baixo exige H >= 144; subir em cima exige H <= 118 (o pulo levanta 117,6px).
+	# Entre 118 e 144 a laje não é nem passagem nem plataforma: é parede.
+	# A Plat1 estava em FLOOR_Y-192, mas fica sobre o DEGRAU (FLOOR_Y-64), então valia
+	# 128 efetivos e barrava o corredor da Z1 (medido: BOT_STUCK:walk_to@1707, cabeça em
+	# 656 contra a face de baixo em 672). A Plat2 estava em FLOOR_Y-128 sobre o piso
+	# normal: mesmos 128. Agora as duas deixam 128px de passagem.
+	_fixed_plat("Z1_Plat1", "z1", 1792.0, FLOOR_Y - 256.0)
+	_fixed_plat("Z1_Plat2", "z1", 2688.0, FLOOR_Y - 192.0, 192.0)
 	_ceil_segs.append([0.0, _CP1_X, FLOOR_Y - 512.0, "z1"])
 
 func _build_zone2() -> void:
@@ -59,8 +67,15 @@ func _build_zone2() -> void:
 	_floor_seg("z2", x0, 5376.0)
 	_floor_seg("z2", 5504.0, 6400.0)          # abismo 5376-5504 (128px)
 	_floor_seg("z2", 6528.0, _CP2_X)          # abismo 6400-6528
-	_fixed_plat("Z2_Plat1", "z2", 5440.0, FLOOR_Y - 160.0)
-	_fixed_plat("Z2_Plat2", "z2", 6464.0, FLOOR_Y - 160.0)
+	# As duas lajes ficam sobre a BOCA dos abismos, então elas precisam ser DEGRAU, não
+	# cobertura: a 160px do piso (topo 640, face de baixo 704) o abismo virava armadilha
+	# fechada — andar não dá (é vão), pular atravessa não (o pulo sobe 118px e bate na
+	# face de baixo depois de 16px), dash chega ~15px curto da borda oposta, e quem cai
+	# não sai, porque a própria laje tampa a saída do wall jump e as paredes do poço só
+	# têm 192px. A 96px (topo 704) o pé do pulo chega a 682 e sobe nela: piso → laje →
+	# piso do outro lado. Ver a regra das lajes na Z1 acima.
+	_fixed_plat("Z2_Plat1", "z2", 5440.0, FLOOR_Y - 96.0)
+	_fixed_plat("Z2_Plat2", "z2", 6464.0, FLOOR_Y - 96.0)
 	_fixed_plat("Z2_High", "z2", 5952.0, FLOOR_Y - 256.0, 192.0)
 	_ceil_segs.append([x0, _CP2_X, FLOOR_Y - 512.0, "z2"])
 

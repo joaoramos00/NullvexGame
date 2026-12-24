@@ -78,7 +78,14 @@ func _make_corridor(name_prefix: String, entry_x: float, zone: String, checkpoin
 	corr.wall_r_size = Vector2(64.0, _CORR_INTERIOR + 64.0)
 	corr.entry_x = entry_x
 	corr.exit_x = exit_x
-	corr.entry_manual = manual
+	# entry_manual sob o bot: a porta de entrada de um corredor manual só abre via
+	# open_entry(), que a stage_09 chama quando o boss anterior cai. O bot não tem input
+	# de attack em lugar nenhum do autopilot (ver tests/bot/stage_bot.gd), então ele é
+	# estruturalmente incapaz de derrubar um boss — e como esses corredores estão no
+	# caminho OBRIGATÓRIO do gauntlet, sem esse bypass o bot travaria na primeira porta
+	# e as 8 salas nunca seriam verificadas. Mesma saída da rubble_wall.gd e da
+	# ice_gate.gd, pelo mesmo motivo. Fora do bot nada muda.
+	corr.entry_manual = manual and not DebugBoot.bot_enabled
 	corr.save_checkpoint = true
 	corr.heal_on_entry = false
 	corr.checkpoint_index = checkpoint_index
@@ -123,10 +130,19 @@ func _spawn_zone(zone: int, table: Dictionary) -> void:
 
 # ── Sala do boss (porta aberta + trigger, padrão B como stages 02-08) ────────
 
-func _build_boss_room(boss: BossBase, zone: String, left: float, right: float) -> void:
+# seal_right=false pra sala que TEM continuação pela direita (as 7 primeiras do
+# gauntlet). A parede da direita aqui nasceu do padrão das fases 02-08, onde a arena
+# ENCERRA a fase e ela é o fim do mundo; no gauntlet, com altura cheia (de 288 até o
+# piso em 800), ela selava a sala e o corredor seguinte ficava atrás dela — abrir a
+# porta não adiantava, porque a porta fica 34px ANTES da parede. Medido com o bot:
+# BOT_STUCK:walk_to@2027 encostado na Ignarath_BossWallR [2048,2112], com a porta já
+# aberta. Nenhum jogador passava da primeira sala.
+func _build_boss_room(boss: BossBase, zone: String, left: float, right: float,
+		seal_right: bool = true) -> void:
 	_floor_seg(zone, left, right)
 	var wall_h := _BOSS_INTERIOR + 64.0
-	_solid_block(zone, "%s_BossWallR" % boss.name, right + 32.0, FLOOR_Y - wall_h * 0.5, 64.0, wall_h)
+	if seal_right:
+		_solid_block(zone, "%s_BossWallR" % boss.name, right + 32.0, FLOOR_Y - wall_h * 0.5, 64.0, wall_h)
 	var lintel_h := _BOSS_INTERIOR - _BOSS_DOOR_H
 	_solid_block(zone, "%s_BossWallLTop" % boss.name, left + 32.0,
 			FLOOR_Y - _BOSS_DOOR_H - lintel_h * 0.5, 64.0, lintel_h)
@@ -136,9 +152,17 @@ func _build_boss_room(boss: BossBase, zone: String, left: float, right: float) -
 	boss.arena_left = left + 64.0
 	boss.arena_right = right - 64.0
 	boss.arena_floor = FLOOR_Y
+	# O boss é resolvido na hora, pelo nome, sem capturar o nó: com `--noenemies=1` (bot)
+	# ele é liberado no _ready e a captura pendurada fazia o engine cuspir
+	# "Nonexistent function 'aggro' in base 'Nil'" ao entrar na sala. Mesmo caso já
+	# corrigido nas fases 02-08 (commits 722ef2a e a4cc7c7).
+	var boss_name := String(boss.name)
 	_make_zone_trigger("%s_RoomTrigger" % boss.name,
 			Rect2(left + 160.0, FLOOR_Y - 300.0, right - left - 320.0, 300.0),
-			func() -> void: boss.aggro())
+			func() -> void:
+				var b := get_node_or_null(NodePath(boss_name))
+				if b:
+					b.call("aggro"))
 
 # ── Teto ─────────────────────────────────────────────────────────────────────
 
