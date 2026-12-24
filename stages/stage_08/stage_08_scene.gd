@@ -487,8 +487,13 @@ func _build_boss_arena() -> void:
 		trig.add_child(cs)
 		add_child(trig)
 		trig.body_entered.connect(func(b: Node) -> void:
-			if b is CharacterBase:
-				terragor.call("aggro"))
+			# O boss é resolvido na hora, sem capturar o nó: com `--noenemies=1` (bot) o
+			# `stage_scene._ready()` libera o boss, e a captura pendurada fazia o engine
+			# cuspir "Lambda capture at index 0 was freed" + erro de script ao entrar na
+			# sala. Mesmo caso do stage_02 (commit 722ef2a).
+			var boss := get_node_or_null("Terragor")
+			if b is CharacterBase and boss:
+				boss.call("aggro"))
 		# $HUD.connect_to_boss já é chamado pelo loop genérico de stage_scene.gd::
 		# _ready() (roda ANTES de _build_boss_arena, pra qualquer BossBase filho
 		# já presente na .tscn) — não duplicar aqui (mesmo caso já resolvido nas
