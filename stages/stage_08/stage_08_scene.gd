@@ -461,6 +461,17 @@ func _build_zone4() -> void:
 # também não lê). Setado mesmo assim por convenção do projeto (Global
 # Constraints do plano — bug real da Stage 06 foi omitir os 3 campos por
 # completo, não usar um valor "errado" de arena_floor).
+# Debug ?zone=N: spawna o player no início de uma zona (padrão das fases 01-07).
+func _zone_spawn(zone: int) -> Vector2:
+	match zone:
+		1: return Vector2(200.0, 720.0)       # Z1 — antes das saliências que desmoronam
+		2: return Vector2(4160.0, 720.0)      # Z2 — depois do CP1, antes dos esmagadores
+		3: return Vector2(7360.0, 720.0)      # Z3 — antes da parede de entulho
+		4: return Vector2(11460.0, 720.0)     # Z4 — saída do CP2
+		5: return Vector2(12620.0, 720.0)     # arena do boss
+		_: return Vector2.ZERO
+	return Vector2.ZERO
+
 func _build_boss_arena() -> void:
 	_floor_seg("boss", _BOSS_L, _BOSS_R, FLOOR_Y)
 	_solid_block("boss", "Boss_WallR", _BOSS_R + 32.0, FLOOR_Y - 256.0, 64.0, 512.0)

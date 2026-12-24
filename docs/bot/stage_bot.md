@@ -13,7 +13,7 @@ godot4 --headless --path . -- --stage=03 --bot=1 --noenemies=1 --zone=2 # começ
 
 `--zone=N` pareia o spawn da cena (`_zone_spawn(N)`) com o marcador
 `{"t":"zone","n":N}` do caminho — é assim que se calibra um trecho sem refazer a fase
-toda. Fases verificadas ponta a ponta: **00, 01, 02, 03, 04, 05**.
+toda. Fases verificadas ponta a ponta: **00 a 08** (todas as elementais).
 
 ## Segmentos
 
@@ -101,6 +101,23 @@ num ponto difícil — corta a iteração de minutos pra segundos:
 | 01 | 11 · 12 | base do shaft da Z4 · topo da Z4Foot5 |
 | 04 | 6 | pé da torre do SubTank (Z2) |
 | 05 | 1-5 | Z1 · base do shaft · topo/Z3 · Z4 · arena |
+| 06 · 07 · 08 | 1-5 | uma por zona + arena |
+
+## Meça primeiro, depois escreva o caminho
+
+As fases 06, 07 e 08 passaram **de primeira**, sem uma única calibração, porque o
+caminho foi escrito a partir da saída da sonda em vez de da leitura do `_build_zoneN`.
+As 03, 04 e 05 custaram de 4 a 12 execuções cada por terem sido escritas ao contrário.
+A sonda roda em segundos; cada execução de fase custa minutos.
+
+Duas ressalvas ao ler a sonda:
+
+- ela roda **sem** `--bot=1`, então tudo que é condicionado ao bot aparece no estado de
+  jogo normal: o `Z3_Gate` da fase 07 sai `SOLID` (no bot ele nasce aberto) e a
+  `Z3_RubbleWall` da fase 08 aparece (no bot ela se apaga em `_ready`). Confira os
+  guards do script da fase antes de concluir que algo bloqueia.
+- vão é **ponta a ponta**, não de centro a centro: `x a..b` da primeira peça até `x a..b`
+  da seguinte. A maioria dos enganos de calibração veio de comparar centros.
 
 ## Sonda de geometria
 
