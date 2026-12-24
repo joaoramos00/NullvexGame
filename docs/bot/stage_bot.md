@@ -13,7 +13,7 @@ godot4 --headless --path . -- --stage=03 --bot=1 --noenemies=1 --zone=2 # começ
 
 `--zone=N` pareia o spawn da cena (`_zone_spawn(N)`) com o marcador
 `{"t":"zone","n":N}` do caminho — é assim que se calibra um trecho sem refazer a fase
-toda. Fases verificadas ponta a ponta: **00, 01, 02, 03**.
+toda. Fases verificadas ponta a ponta: **00, 01, 02, 03, 04**.
 
 ## Segmentos
 
@@ -25,18 +25,30 @@ toda. Fases verificadas ponta a ponta: **00, 01, 02, 03**.
 | `climb_to` | sobe uma parede por wall-jump | `side`, `leap`, `dash`, `dash_launch`, `plain_above`, `exit_x` |
 | `wall_cross` | sobe uma face e chuta pra outra | `to`, `kick_on`, `regrab_y`, `climb_plain`, `face_y`, `at_y`, `land_y` |
 | `board` | embarca numa plataforma móvel | `plat`, `from_x`, `ride`, `min_dx`, `max_dx`, `toward` |
+| `rides` | marcador: mantém vivas as mecânicas de montar (ver abaixo) | — |
 | `drop` · `wait` · `screenshot` · `zone` | descer, esperar, print de marco, marcador de zona | |
 
 Todo segmento aceita `patience` (segundos até declarar `BOT_STUCK`). As opções de
 `climb_to`/`wall_cross` e o porquê de cada uma estão em `docs/stage_01/shaft_z4.md`.
 
-## Plataformas móveis
+## Mecânicas que o player MONTA
 
-`moving_platform.gd` **congela** as plataformas durante o run do bot — o padrão valida o
-layout, não o timing. Numa fase cujo abismo só se cruza montado isso a torna
-intransponível (na 03 o vão de 1000px vira um salto de 440px, e o alcance de um
-dash-jump subindo 48px é 398px). Por isso o bot liga `DebugBoot.bot_movplats` sozinho
-quando o caminho da fase tem algum segmento `board`; aí elas andam.
+Por padrão as cenas **congelam** o que se move durante o run do bot — valida o layout,
+não o timing. Mas o que o player **monta pra atravessar** não pode ficar parado: numa
+fase cujo abismo só se cruza com aquilo, congelar torna a fase intransponível (na 03 o
+vão de 1000px vira um salto de 440px; na 04 os vãos da Z2 têm 560px, contra os ~450px de
+alcance de um dash-jump). Por isso o bot liga `DebugBoot.bot_rides` sozinho quando o
+caminho tem segmento `board` ou o marcador `{"t": "rides"}`, e aí ficam vivas:
+
+| mecânica | arquivo | papel |
+|---|---|---|
+| plataforma móvel | `stages/stage_01/moving_platform.gd` | montar (fase 03) |
+| câmara de empuxo | `stages/stage_04/lift_zone.gd` | flutuar sobre o vão e subir a torre (fase 04) |
+
+**Perigo continua parado**: esmagador, poço de gravidade, trilho elétrico, raio. O bot
+verifica travessia, não timing de dano — e perigo parado mantém o run determinístico.
+Dentro de uma câmara de empuxo (força 700 contra gravidade 980) a queda fica em 280
+px/s²: o mesmo pulo sobe 411px e fica 3,4s no ar, cobrindo ~686px na horizontal.
 
 Com elas andando, embarcar é uma **janela de lançamento**, e ela se calcula:
 
@@ -60,3 +72,31 @@ Erros que isso evita, todos medidos na fase 03:
 
 O desembarque pra terra firme usa `dash_to` + `leap` + `min_x` (espera PARADO a
 plataforma levar o player até o x, porque andar rumo ao alvo o derrubaria pela beirada).
+
+## Três armadilhas que custaram caro
+
+**O alvo do `climb_to` precisa de folga.** Ele fecha com `y <= alvo`, e em pé num topo de
+480 o player fica em `398.0001`. Com `"y": 398.0` o segmento NUNCA fecha: o bot segue
+pressionando a direção da parede, desce do outro lado e vai andando até morrer longe
+dali (medido na torre da fase 04: `died@8270,1860`). Use o `y` em pé **mais ~20px**.
+
+**Subir não é chegar.** Dentro de uma câmara de empuxo o player sobe agarrado na parede
+(o empuxo vence o wall slide) e limpa o topo — mas o controle aéreo continua empurrando
+e ele passa por cima do alvo inteiro, pousando do outro lado. `exit_x` no centro do alvo
+resolve: acima do alvo o bot anda rumo a esse x em vez de seguir colado na parede.
+
+**O dash tira o player do chão.** O dash desliga a gravidade; dentro do empuxo isso basta
+pra `is_on_floor()` virar false. O `leap` do `dash_to` ficava aninhado nessa condição,
+então o dash-jump não saía e o player cruzava o vão só com o dash — caindo (medido:
+`vx=720`, `jumped=false`, `died@6205,1851`). Hoje o `leap` dispara por velocidade +
+`jump_x`, sem exigir chão, igual ao `jump_x` do `jump_to`; o coyote time cobre.
+
+## Spawns de debug por zona
+
+Cada cena implementa `_zone_spawn(N)`. Além das zonas reais, vale criar spawn de debug
+num ponto difícil — corta a iteração de minutos pra segundos:
+
+| fase | zona | onde |
+|---|---|---|
+| 01 | 11 · 12 | base do shaft da Z4 · topo da Z4Foot5 |
+| 04 | 6 | pé da torre do SubTank (Z2) |

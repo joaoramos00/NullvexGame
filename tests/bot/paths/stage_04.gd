@@ -1,0 +1,96 @@
+# tests/bot/paths/stage_04.gd — segmentos do caminho da fase 04 (Gravitus, gravidade).
+# Fase horizontal: piso em y800 (em pé = 718) de x0 a x21400, 4 zonas ligadas por
+# corredores (CP1 9600–10400, CP2 15200–16000, CP3 19200–20000) e arena do boss
+# 20000–21400. Z1 poço de gravidade + vão pulável · Z2 câmaras de empuxo sobre dois
+# abismos de 560px e a torre do SubTank · Z3 esmagadores + poços-refúgio · Z4
+# singularidade com pouso central, ilha e vão final.
+# O marcador {"t":"rides"} mantém as câmaras de empuxo VIVAS no run (sem elas os vãos
+# da Z2 não têm travessia: 560px contra ~450px de dash-jump). Esmagador e poço de
+# gravidade seguem parados — perigo não entra na conta da travessia.
+# Marcadores {"t":"zone","n":N} permitem ?zone=N começar no trecho.
+extends RefCounted
+
+func path() -> Array:
+	return [
+		{"t": "rides"},
+		{"t": "zone", "n": 1},
+		{"t": "screenshot", "label": "00_spawn"},
+		# Ilha Z1_FP1 (1200–1904, plat 1392–1712 topo 736): degrau de 64px, auto-hop.
+		{"t": "walk_to", "x": 1550.0},
+		{"t": "screenshot", "label": "01_z1_ilha"},
+		{"t": "walk_to", "x": 2050.0},
+		# Poço 2900–3100 com catch em 896 (entrada da alcova secreta, gate do Voltrix —
+		# o bot não tem habilidade, então só atravessa por cima do teto da alcova, que é
+		# piso normal em 3100–3400).
+		{"t": "walk_to", "x": 3300.0, "land": true, "patience": 20.0},
+		{"t": "screenshot", "label": "02_z1_alcova"},
+		# Vão mortal 4200–4380 (180px) com o Z1_Well1 por cima (parado no bot).
+		{"t": "walk_to", "x": 4150.0, "land": true},
+		{"t": "jump_to", "x": 4500.0, "jump_x": 4170.0},
+		{"t": "screenshot", "label": "03_z1_vao"},
+		{"t": "walk_to", "x": 4700.0},
+		{"t": "zone", "n": 2},
+		# Abismo mortal 5600–6160 (560px): só se cruza DENTRO da Z2_Lift1 (x5500–6260,
+		# y300–800), e com DASH. O empuxo 700 contra a gravidade 980 deixa a queda em
+		# 280 px/s², mas o teto da Z2 (face em 416) corta a subida em 302px e o voo rende
+		# só ~480px na horizontal a 200 px/s — menos que o vão (medido: apex em y416,
+		# queda no vão em x6075, died@6201,1858). Com dash-jump (460 px/s) o mesmo tempo
+		# de ar vira ~1100px e o pouso cai em ~6540, no meio do piso 6160–7800.
+		{"t": "walk_to", "x": 5560.0, "land": true, "no_hop": true},
+		{"t": "dash_to", "x": 6600.0, "leap": true, "jump_x": 5570.0, "patience": 25.0},
+		{"t": "screenshot", "label": "04_z2_flutua1"},
+		# Torre do SubTank (x7100–7228, topo 480) BLOQUEIA o piso. Por cima no empuxo não
+		# dá: o teto baixo (416) só abre em 7040, deixando 40px de faixa pra ganhar os
+		# 320px de altura — o arco passa 7px abaixo do topo. Mas a torre é StaticBody2D
+		# agarrável (sem no_wall_grab), então sobe por wall-jump, e o teto ali é 320
+		# (face 288), de sobra. O empuxo da Z2_Lift2 ainda ajuda a subida.
+		{"t": "zone", "n": 6},                                            # ?zone=6 = pé da torre
+		{"t": "walk_to", "x": 7060.0, "land": true},
+		# 420 e não 398 (a altura exata em pé no topo): o climb_to fecha com `y <= alvo`,
+		# e em pé lá o player fica em 398.0001 — sem folga ele nunca fecha, segue andando
+		# pra direita, desce da torre e cai no abismo seguinte (medido: died@8270,1860).
+		# exit_x = meio da torre: sem ele o player sobe agarrado (o empuxo o faz SUBIR na
+		# parede, não escorregar) e limpa o topo, mas o controle aéreo segue empurrando
+		# pra direita e ele passa por cima da torre inteira, pousa do outro lado e sai
+		# andando até cair no abismo seguinte (medido: apex em x7177/y329, pouso em 7357,
+		# died@8270,1860). Com exit_x ele volta pro centro e pousa em cima.
+		# Alvo 420 e não 398 (a altura exata em pé no topo): o climb_to fecha com
+		# `y <= alvo` e em pé lá o player fica em 398.0001.
+		{"t": "climb_to", "y": 420.0, "side": "right", "exit_x": 7164.0, "patience": 25.0},
+		{"t": "screenshot", "label": "05_z2_torre"},
+		{"t": "walk_to", "x": 7700.0, "land": true, "patience": 20.0},
+		# Segundo abismo 7800–8360 (560px), Z2_Lift3 (x7700–8460) — mesmo dash-jump.
+		{"t": "walk_to", "x": 7760.0, "land": true, "no_hop": true},
+		{"t": "dash_to", "x": 8800.0, "leap": true, "jump_x": 7770.0, "patience": 25.0},
+		{"t": "screenshot", "label": "06_z2_flutua2"},
+		{"t": "walk_to", "x": 9500.0, "patience": 20.0},
+		{"t": "screenshot", "label": "07_z2_fim"},
+		{"t": "zone", "n": 3},
+		# Esmagadores parados no teto (y448–544, embutidos) — não obstruem.
+		{"t": "walk_to", "x": 11300.0, "patience": 20.0},
+		{"t": "walk_to", "x": 12100.0, "land": true, "patience": 15.0},   # poço 11700–11900
+		{"t": "screenshot", "label": "08_z3_poco1"},
+		{"t": "walk_to", "x": 13500.0, "patience": 20.0},
+		{"t": "walk_to", "x": 14300.0, "land": true, "patience": 15.0},   # poço 13900–14100
+		{"t": "walk_to", "x": 15100.0, "patience": 20.0},
+		{"t": "screenshot", "label": "09_z3_fim"},
+		{"t": "zone", "n": 4},
+		# Vão 16800–17160 (360px) com a Z4_MidPlat no meio (16916–17044, topo 800 = nível
+		# do piso): dois saltos de 116px, com o Z4_Well1 por cima (parado).
+		{"t": "walk_to", "x": 16760.0, "land": true, "no_hop": true},
+		{"t": "jump_to", "x": 16980.0, "jump_x": 16770.0},
+		{"t": "screenshot", "label": "10_z4_midplat"},
+		{"t": "jump_to", "x": 17250.0, "jump_x": 17020.0},
+		{"t": "walk_to", "x": 17900.0, "patience": 20.0},                 # ilha Z4_FP1
+		{"t": "screenshot", "label": "11_z4_ilha"},
+		{"t": "walk_to", "x": 18450.0, "land": true, "patience": 15.0},
+		# Vão mortal 18510–18690 (180px).
+		{"t": "jump_to", "x": 18800.0, "jump_x": 18480.0},
+		{"t": "screenshot", "label": "12_z4_vao"},
+		{"t": "walk_to", "x": 19150.0, "patience": 15.0},
+		{"t": "walk_to", "x": 20100.0, "patience": 25.0},                 # corredor do CP3
+		{"t": "zone", "n": 5},
+		{"t": "walk_to", "x": 20700.0, "patience": 15.0},
+		{"t": "wait", "seconds": 1.5},
+		{"t": "screenshot", "label": "13_boss"},
+	]

@@ -15,9 +15,9 @@ func _ready() -> void:
 	sync_to_physics = true
 
 func _physics_process(delta: float) -> void:
-	if DebugBoot.bot_enabled and not DebugBoot.bot_movplats:
+	if DebugBoot.bot_enabled and not DebugBoot.bot_rides:
 		return   # debug do bot: plataformas paradas (valida o layout, não o timing).
-		         # O bot liga bot_movplats quando o caminho tem "board" — fase cujo
+		         # O bot liga bot_rides quando o caminho tem "board"/"rides" — fase cujo
 		         # abismo só se cruza montado precisa delas andando.
 	var half := move_distance * 0.5
 	var step := _dir * speed * delta

@@ -590,5 +590,6 @@ func _zone_spawn(zone: int) -> Vector2:
 		3: return Vector2(10500.0, 720.0)
 		4: return Vector2(16100.0, 720.0)
 		5: return Vector2(20100.0, 720.0)   # arena do boss
+		6: return Vector2(7050.0, 720.0)    # DEBUG: pé da torre do SubTank (Z2) — calibrar a subida
 		_: return Vector2.ZERO
 	return Vector2.ZERO
