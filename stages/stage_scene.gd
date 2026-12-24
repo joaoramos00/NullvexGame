@@ -54,11 +54,19 @@ func _ready() -> void:
 	# No modo bot, câmera mais afastada p/ enxergar o layout ao calibrar o caminho.
 	$Camera2D.zoom = Vector2(1.3, 1.3) if DebugBoot.bot_enabled else Vector2(2.0, 2.0)
 	AudioManager.play_bgm(AudioLibrary.get_stage_bgm(StageManager.current_stage_id))
-	_apply_kill_plane()
+	# Deferido de propósito: as subclasses constroem a geometria da fase DEPOIS de
+	# `super._ready()` (stage_02 só cria o Poço de Gelo em `_build_zone4()`), então
+	# medir aqui enxergaria apenas o que veio da .tscn. Era por isso que o fundo do
+	# Poço de Gelo (base em y2080, checkpoint 3 em y1952) ficava ABAIXO do kill_y
+	# calculado — 1760 — e matava quem descesse. O deferido roda ao fim do frame,
+	# com a fase inteira montada.
+	_apply_kill_plane.call_deferred()
 	_load_zone_data()
 	queue_redraw()
 
 func _apply_kill_plane() -> void:
+	if not is_instance_valid(_player):
+		return
 	# The kill plane must sit below the level's lowest floor. A fixed value would
 	# kill the player on legitimately low platforms (e.g. the vertical shaft in
 	# stage 01, whose ShaftP3 at y=1700 fell below the old hardcoded KILL_Y=1500).

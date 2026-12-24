@@ -10,7 +10,7 @@ extends Area2D
 @export var inactive_time: float = 2.0   # dormente
 @export var warn_time:     float = 1.0   # turbina acelerando (aviso)
 @export var rise_time:     float = 0.45  # subida do jato (do zero ao topo)
-@export var damage:        int   = 20
+@export var damage:        int   = 6
 @export var start_delay:   float = 0.0   # encadeia gêiseres
 @export var turbine_offset: Vector2 = Vector2.ZERO  # ajuste fino visual da turbina (por gêiser)
 

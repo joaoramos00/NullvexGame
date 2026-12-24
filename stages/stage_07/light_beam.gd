@@ -12,7 +12,7 @@ class_name LightBeam
 
 @export var points: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(400.0, 0.0)]
 @export var active: bool = true
-@export var damage: int = 10
+@export var damage: int = 3
 @export var beam_width: float = 12.0
 @export var beam_color: Color = Color(1.0, 0.95, 0.6, 0.85)
 

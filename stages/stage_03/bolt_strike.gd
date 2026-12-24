@@ -9,7 +9,7 @@ extends Area2D
 @export var warn_time: float = 0.7
 @export var strike_time: float = 0.25
 @export var phase_offset: float = 0.0
-@export var damage: int = 20
+@export var damage: int = 6
 
 var _t: float = 0.0
 var _tick: float = 0.0
