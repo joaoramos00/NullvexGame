@@ -323,9 +323,18 @@ const _Z2_SHAFT_BOTTOM := FLOOR_Y
 const _Z2_ARMOR_ALCOVE_Y := 0.0
 
 func _build_zone2() -> void:
-	# Paredes do shaft (chão até o topo, 32px de folga acima do topo pra fechar com a Z3).
-	var shaft_h := _Z2_SHAFT_BOTTOM - _Z2_SHAFT_TOP + 64.0
-	var shaft_cy := (_Z2_SHAFT_BOTTOM + _Z2_SHAFT_TOP) * 0.5
+	# Piso da base do shaft. Sem ele o interior do shaft ([4064,4448] em y800) era vão
+	# aberto até o kill plane (y1500): quem entrasse pelo corredor caía direto, e o
+	# updraft não segura ninguém parado (empuxo 700 < gravidade 980 = 280px/s² pra
+	# baixo). Achado pelo bot: died@4256,1602.
+	_floor_seg("z2", _Z2_SHAFT_L, _Z2_SHAFT_R, FLOOR_Y)
+	# Parede ESQUERDA do shaft: começa na linha do teto do corredor (y608), não no chão.
+	# Descendo até y832 ela tapava a porta de saída do CP1 — o vão livre do corredor é
+	# y[608,800] em x~4032, exatamente onde a parede ficava — e a zona 2 virava
+	# inalcançável (o corredor terminava em parede). Mesma ideia da Z2_WallR, que para
+	# em y-672 justamente pra não tapar a saída pra Z3.
+	var shaft_h := 608.0 - _Z2_SHAFT_TOP - 32.0
+	var shaft_cy := (608.0 + _Z2_SHAFT_TOP - 32.0) * 0.5
 	_solid_block("z2", "Z2_WallL", _Z2_SHAFT_L, shaft_cy, 64.0, shaft_h)
 	# Z2_WallR fica mais curta que Z2_WallL: ela só precisa conter o jogador
 	# durante a subida (do fundo do shaft até perto do topo), mas NÃO pode
@@ -393,17 +402,26 @@ func _build_zone3() -> void:
 	# teto de ~118px de altura de pulo). Pra continuar, desce de volta pra
 	# Z3_Slide2 (ainda perto do repouso [6002,6098], já que a extensão da
 	# Slide1 é rápida) e segue a sequência normal Slide2→Slide3.
-	_fixed_plat("Z3_ExtraLedge", "z3", 5850.0, FLOOR_Y2 - 130.0, 160.0)
+	# A laje fica ACIMA do corredor de pulo (topo -1088, face de baixo -1056), não a
+	# 66px do topo da plataforma como antes (-930..-898). Medido: em pé na Slide1 (topo
+	# -832) a cabeça do player nasce em -912, ou seja DENTRO da faixa da laje antiga —
+	# e como a deslizante anda sozinha enquanto alguém está em cima, quem ficava parado
+	# era carregado pra baixo dela e espremido pra fora, no abismo (bot: o player
+	# terminava em y-776, 138px abaixo da altura de pé). Não havia altura que
+	# resolvesse com a laje no corredor: o player tem 80px, o pulo sobe 118px e a laje
+	# tem 32px — 6px de folga total entre "caber embaixo" e "alcançar o topo". No apex
+	# a cabeça chega a -1030, então a face de baixo precisa ficar acima disso.
+	_fixed_plat("Z3_ExtraLedge", "z3", 5850.0, FLOOR_Y2 - 288.0, 160.0)
 	var claws := preload("res://stages/collectible.tscn").instantiate()
 	claws.name = "LifeUp"
 	claws.set("collectible_type", Collectible.Type.LIFE_UP)
 	claws.set("stage_id", 5)
-	claws.global_position = Vector2(5810.0, FLOOR_Y2 - 170.0)
+	claws.global_position = Vector2(5810.0, FLOOR_Y2 - 200.0)
 	add_child(claws)
 	var heart := preload("res://stages/collectible.tscn").instantiate()
 	heart.set("collectible_type", Collectible.Type.HEART)
 	heart.set("stage_id", 5)
-	heart.global_position = Vector2(5890.0, FLOOR_Y2 - 170.0)
+	heart.global_position = Vector2(5890.0, FLOOR_Y2 - 200.0)
 	add_child(heart)
 
 # ── Zona 4 — Corredor final com canhões de vento ─────────────────────────────
@@ -414,6 +432,17 @@ func _build_zone4() -> void:
 # ── Sala do boss (Galerix) ────────────────────────────────────────────────────
 # Padrão B (porta aberta + trigger, skill new-boss-room): arena aberta,
 # aggro por Area2D de entrada — não por distância.
+
+# Debug ?zone=N: spawna o player no início de uma zona (padrão das fases 01-04).
+func _zone_spawn(zone: int) -> Vector2:
+	match zone:
+		1: return Vector2(200.0, 720.0)      # Z1 — piso baixo (y800)
+		2: return Vector2(4256.0, 720.0)     # base do shaft de updraft (entre as paredes)
+		3: return Vector2(4900.0, -882.0)    # topo do shaft / início da Z3 (piso y-800)
+		4: return Vector2(8950.0, -882.0)    # Z4, saída do CP2
+		5: return Vector2(10340.0, -882.0)   # arena do boss
+		_: return Vector2.ZERO
+	return Vector2.ZERO
 
 func _build_boss_arena() -> void:
 	_floor_seg("boss", _BOSS_L, _BOSS_R, FLOOR_Y2)
