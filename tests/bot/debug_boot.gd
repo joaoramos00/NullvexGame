@@ -6,6 +6,12 @@ var no_enemies:  bool = false
 var white_bg:    bool = false   # fundo branco de debug (?whitebg=1) — só pra visualizar tiles
 var z3debug:     bool = false   # marcadores de debug na zona 3 (?z3debug=1) — bordas de pisos/curso da plataforma
 var hitbox_debug: bool = false  # contorno dos hitboxes de ataque de boss (?hitbox=1)
+# Plataformas móveis ANDAM durante o run do bot. O padrão é congelá-las (valida o
+# layout, não o timing — ver moving_platform.gd), mas numa fase onde o abismo só se
+# cruza montado nelas isso torna a fase intransponível: na 03 o vão de 1000px vira
+# um salto de 440px e o alcance máximo de um dash-jump subindo 48px é 398px. O bot
+# liga este flag sozinho quando o caminho da fase tem segmento "board".
+var bot_movplats: bool = false
 var stage_id:    int  = -1
 var zone:        int  = -1   # spawna direto numa zona da fase (debug). -1 = início normal
 var active_char: String = "nyxal"

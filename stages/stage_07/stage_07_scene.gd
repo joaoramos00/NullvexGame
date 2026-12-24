@@ -464,8 +464,13 @@ func _build_boss_arena() -> void:
 		trig.add_child(cs)
 		add_child(trig)
 		trig.body_entered.connect(func(b: Node) -> void:
-			if b is CharacterBase:
-				luxar.call("aggro"))
+			# O boss é resolvido na hora, sem capturar o nó: com `--noenemies=1` (bot) o
+			# `stage_scene._ready()` libera o boss, e a captura pendurada fazia o engine
+			# cuspir "Lambda capture at index 0 was freed" + erro de script ao entrar na
+			# sala. Mesmo caso do stage_02 (commit 722ef2a).
+			var boss := get_node_or_null("Luxar")
+			if b is CharacterBase and boss:
+				boss.call("aggro"))
 		# NÃO chamar $HUD.connect_to_boss(luxar) aqui: Luxar já existe como
 		# filho direto da cena (.tscn, Task 8, visible=false) ANTES de
 		# super._ready() rodar — o loop genérico de stage_scene.gd::_ready()

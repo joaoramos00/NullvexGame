@@ -27,6 +27,7 @@ var _on_wall_prev: bool = false   # wall_cross: detecção de borda do agarre
 var _grab_n: int = 0             # wall_cross: nº do agarre atual (1-based)
 var _cross_airborne: bool = false  # wall_cross: já soltou da parede de lançamento
 var _cross_kicked: bool = false  # wall_cross: o dash-kick de travessia já saiu
+var _board_px: float = INF       # board: x da plataforma no frame anterior (direção dela)
 var _node_cache: Dictionary = {}  # nós da cena (plataformas móveis) por nome
 var _done: bool = false
 
@@ -57,7 +58,14 @@ func _load_path() -> Array:
 	if not ResourceLoader.exists(path):
 		return []
 	var inst: Object = (load(path) as GDScript).new()
-	return inst.path() if inst.has_method("path") else []
+	var segs: Array = inst.path() if inst.has_method("path") else []
+	# Caminho com "board" = a fase se atravessa MONTADO numa plataforma móvel, então
+	# elas precisam andar durante o run (o padrão é congelá-las — ver moving_platform.gd).
+	for s: Dictionary in segs:
+		if str(s.get("t", "")) == "board":
+			DebugBoot.bot_movplats = true
+			break
+	return segs
 
 func _physics_process(delta: float) -> void:
 	if _done or _player == null:
@@ -109,6 +117,7 @@ func _advance() -> void:
 	_last_dist = INF
 	_seg_jumped = false
 	_cross_kicked = false
+	_board_px = INF
 	_on_wall_prev = false
 	_grab_n = 0
 	_cross_airborne = false
@@ -142,6 +151,14 @@ func _do_dash_to(seg: Dictionary) -> bool:
 	var dx := tx - _player.global_position.x
 	if _player.is_on_floor() and absf(dx) < TOL:
 		return true
+	# min_x: ao sair de uma plataforma móvel HORIZONTAL rumo a uma estática, só age
+	# quando ela já levou o player até esse x — antes disso ESPERA PARADO, porque andar
+	# rumo ao alvo o faria cair pela beirada da móvel (160px de largura). É o análogo do
+	# max_y no eixo x.
+	var mnx_v: Variant = seg.get("min_x", null)
+	if _player.is_on_floor() and mnx_v != null and _player.global_position.x < float(mnx_v):
+		_release_dirs()
+		return false
 	_press_dir(signf(dx))
 	if _player.is_on_floor():
 		_tap_dash()
@@ -168,6 +185,14 @@ func _do_jump_to(seg: Dictionary) -> bool:
 	# não cair da móvel estreita).
 	var my_v: Variant = seg.get("max_y", null)
 	if _player.is_on_floor() and my_v != null and _player.global_position.y > float(my_v):
+		_release_dirs()
+		return false
+	# min_x: ao sair de uma plataforma móvel HORIZONTAL rumo a uma estática, só age
+	# quando ela já levou o player até esse x — antes disso ESPERA PARADO, porque andar
+	# rumo ao alvo o faria cair pela beirada da móvel (160px de largura). É o análogo do
+	# max_y no eixo x.
+	var mnx_v: Variant = seg.get("min_x", null)
+	if _player.is_on_floor() and mnx_v != null and _player.global_position.x < float(mnx_v):
 		_release_dirs()
 		return false
 	# No ar e já perto do x-alvo: cai RETO (sem ficar trocando de lado / oscilando ao
@@ -214,12 +239,43 @@ func _do_board(seg: Dictionary) -> bool:
 	var plat_top := py - 16.0          # ShapeShaftPlat tem 32 de altura
 	var feet := _player.global_position.y + 44.0
 	var catchable := plat_top >= feet - 28.0 and plat_top <= feet + 110.0
+	# max_dx: plataforma que anda na HORIZONTAL (fase 03) fica sempre na altura certa,
+	# então a janela não é de altura e sim de distância — sem isso o bot pula assim que
+	# tem velocidade, mesmo com a plataforma no extremo oposto do trilho, e cai no vão.
+	# Espera ela chegar a no máximo max_dx px do player.
+	# max_dx/min_dx/toward: janela de LANÇAMENTO pra plataforma que anda na horizontal.
+	# A altura está sempre certa (o topo dela fica no nível do piso), então o que decide
+	# é onde ela vai ESTAR quando o player pousar — o pulo simples cobre ~196px em
+	# 0,98s e a plataforma anda 108px nesse tempo. Daí:
+	#   max_dx — perto o bastante pro arco alcançar (lançar com ela longe = cai no vão:
+	#            medido, died@7778,1726 saindo com dx 221 da Z2_Mov3);
+	#   min_dx — longe o bastante pra não pousar ANTES da beirada dela;
+	#   toward — só lança com ela VINDO na direção do player; vindo ao contrário, ela
+	#            foge 108px durante o voo e o pouso erra a beirada esquerda.
+	var mdx: Variant = seg.get("max_dx", null)
+	if mdx != null and absf(dx) > float(mdx):
+		catchable = false
+	var mndx: Variant = seg.get("min_dx", null)
+	if mndx != null and absf(dx) < float(mndx):
+		catchable = false
+	if bool(seg.get("toward", false)):
+		var moving_toward: bool = _board_px != INF \
+				and signf(dx) * (px - _board_px) < 0.0
+		if not moving_toward:
+			catchable = false
+	_board_px = px
 	# from_x: x onde esperar (beirada da plataforma atual). Sem ele, usa 180px do alvo.
 	var fx_v: Variant = seg.get("from_x", null)
 	var wait_x: float = float(fx_v) if fx_v != null else (px - signf(dx) * 180.0)
 	var at_edge: bool = absf(_player.global_position.x - wait_x) < 24.0 \
 		or (signf(dx) > 0.0 and _player.global_position.x >= wait_x) \
 		or (signf(dx) < 0.0 and _player.global_position.x <= wait_x)
+	# ride=true: o segmento começa com o player JÁ EM CIMA de outra plataforma móvel
+	# (pulo de uma pra outra). Aí não existe "pista": sem isso o bot corre atrás do
+	# wait_x — que acompanha a plataforma-alvo — e anda pra fora da que o carrega.
+	# Medido: died@6256,1736, a beirada direita da Z2_Mov1.
+	if bool(seg.get("ride", false)):
+		at_edge = true
 	if not _player.is_on_floor():
 		_press_dir(signf(dx))          # no ar: segue rumo à plataforma
 	elif not at_edge:
