@@ -13,7 +13,7 @@ godot4 --headless --path . -- --stage=03 --bot=1 --noenemies=1 --zone=2 # começ
 
 `--zone=N` pareia o spawn da cena (`_zone_spawn(N)`) com o marcador
 `{"t":"zone","n":N}` do caminho — é assim que se calibra um trecho sem refazer a fase
-toda. Fases verificadas ponta a ponta: **00 a 08** (todas as elementais).
+toda. Fases verificadas ponta a ponta: **00 a 11** (o jogo inteiro).
 
 ## Segmentos
 
@@ -102,6 +102,35 @@ num ponto difícil — corta a iteração de minutos pra segundos:
 | 04 | 6 | pé da torre do SubTank (Z2) |
 | 05 | 1-5 | Z1 · base do shaft · topo/Z3 · Z4 · arena |
 | 06 · 07 · 08 | 1-5 | uma por zona + arena |
+| 09 | 1-8 | uma por sala do gauntlet |
+| 10 · 11 | 1-3 / 1-2 | uma por zona |
+
+> `?zone=N` só pula o caminho se o arquivo de path tiver o marcador
+> `{"t": "zone", "n": N}` correspondente. Sem ele a cena spawna o player na zona N mas o
+> bot começa do primeiro segmento — e vai andar de volta pro começo da fase.
+
+## A regra das lajes
+
+Vale pra toda laje sólida pendurada sobre uma passagem, e decidiu seis trechos nesta
+bateria. Com o player de 80px e o pulo de 117,6px, uma laje de espessura E a H px acima
+do piso:
+
+| | condição | com E=32 (fases 01-08) | com E=64 (finais 09-11) |
+|---|---|---|---|
+| passa por baixo andando | H ≥ 80 + E | H ≥ 112 | H ≥ 144 |
+| sobe em cima pulando | H ≤ 118 | H ≤ 118 | H ≤ 118 |
+
+As duas faixas **nunca se tocam** com E=64 e quase não se tocam com E=32: entre 118 e
+144 a laje não é nem passagem nem plataforma, é **parede**. Foi o que travou a Z1 da
+fase 10 (lajes a 128px) e o que transformou os abismos da Z2 da 10 e da Z1 da 11 em
+armadilha fechada — laje a 160px *sobre a boca* do poço: andar não dá (é vão), pular
+bate na face de baixo depois de 16px, dash chega ~15px curto da borda oposta, e quem cai
+não sai porque a própria laje tampa a saída do wall jump. Todas foram para 96px
+(degrau) ou para fora do corredor de pulo.
+
+E a laje de prêmio da fase 05, sobre plataforma deslizante, mostrou o caso pior: lá o
+player nem escolhe, a plataforma o CARREGA pra debaixo da laje e ele é espremido pra
+fora. Laje baixa sobre piso é obstáculo; sobre mecânica que carrega, é armadilha.
 
 ## Meça primeiro, depois escreva o caminho
 

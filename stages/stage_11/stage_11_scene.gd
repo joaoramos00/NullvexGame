@@ -22,7 +22,11 @@ func _ready() -> void:
 	_make_corridor("CP1", _CP1_X, "z1", 1)
 	_floor_seg("z1", 0.0, 640.0)
 	_floor_seg("z1", 768.0, _CP1_X)            # abismo 640-768
-	_fixed_plat("Z1_Plat", "z1", 704.0, FLOOR_Y - 160.0)
+	# DEGRAU (96px) e não cobertura (160px): a laje fica sobre a boca do abismo, e a
+	# 160px do piso o abismo virava armadilha fechada — mesma correção e mesma aritmética
+	# da fase 10 (laje de 64px: passar por baixo exige >=144px do piso, subir em cima
+	# exige <=118px; entre os dois não é nem passagem nem plataforma).
+	_fixed_plat("Z1_Plat", "z1", 704.0, FLOOR_Y - 96.0)
 	_ceil_segs.append([0.0, _CP1_X, FLOOR_Y - 512.0, "z1"])
 	_build_boss_room($NullvexTrue as BossBase, "z1", _BOSS_L, _BOSS_R)
 	_fixed_plat("Arena_PlatL", "z1", _BOSS_L + 448.0, FLOOR_Y - 192.0, 256.0)

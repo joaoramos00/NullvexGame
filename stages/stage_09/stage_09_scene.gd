@@ -32,7 +32,9 @@ func _ready() -> void:
 		boss.stage_id = -1        # não conclui a fase de origem nem dá habilidade
 		boss.ability_id = ""
 		var left := _room_left(i)
-		_build_boss_room(boss, zone, left, left + _ROOM_W)
+		# seal_right só na ÚLTIMA sala: nas outras a parede da direita selaria a saída
+		# pro corredor seguinte (ver _build_boss_room na final_stage_base).
+		_build_boss_room(boss, zone, left, left + _ROOM_W, i == _BOSS_ORDER.size() - 1)
 		boss.boss_defeated.connect(func(_ab: String) -> void: _on_boss_defeated(i))
 		if i < _BOSS_ORDER.size() - 1:
 			_corridors.append(_make_corridor("CP%d" % (i + 1), left + _ROOM_W, zone, i + 1, true))
