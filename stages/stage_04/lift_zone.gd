@@ -25,8 +25,10 @@ func _ready() -> void:
 		_bodies.erase(b))
 
 func _physics_process(delta: float) -> void:
-	if DebugBoot.bot_enabled:
-		return
+	if DebugBoot.bot_enabled and not DebugBoot.bot_rides:
+		return   # ver moving_platform.gd: mecânica que o player MONTA fica viva quando
+		         # o caminho do bot pede (segmento "rides"), senão os vãos de 560px da
+		         # Z2 não têm travessia nenhuma.
 	_t += delta
 	queue_redraw()
 	for b in _bodies:

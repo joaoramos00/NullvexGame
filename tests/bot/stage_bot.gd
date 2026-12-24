@@ -13,6 +13,7 @@ const DASH_HOLD := 0.08
 # que projeta 256px e não dá pra passar), lê a escada de agarres impressa e escolhe o
 # índice. Ver docs/stage_01/shaft_z4.md.
 const DBG_GRABS := false
+const DBG_SEGS := false        # imprime cada troca de segmento (ver _advance)
 
 var _player: CharacterBody2D = null
 var _path: Array = []
@@ -59,11 +60,13 @@ func _load_path() -> Array:
 		return []
 	var inst: Object = (load(path) as GDScript).new()
 	var segs: Array = inst.path() if inst.has_method("path") else []
-	# Caminho com "board" = a fase se atravessa MONTADO numa plataforma móvel, então
-	# elas precisam andar durante o run (o padrão é congelá-las — ver moving_platform.gd).
+	# "board" (plataforma móvel) ou "rides" (marcador explícito, p/ câmara de empuxo e
+	# afins) = a fase se atravessa MONTADO em algo, então essas mecânicas precisam ficar
+	# vivas durante o run — o padrão é congelá-las (ver moving_platform.gd, lift_zone.gd).
 	for s: Dictionary in segs:
-		if str(s.get("t", "")) == "board":
-			DebugBoot.bot_movplats = true
+		var st := str(s.get("t", ""))
+		if st == "board" or st == "rides":
+			DebugBoot.bot_rides = true
 			break
 	return segs
 
@@ -111,6 +114,12 @@ func _physics_process(delta: float) -> void:
 		_advance()
 
 func _advance() -> void:
+	# DBG_SEGS=true: imprime cada troca de segmento com a posição em que o anterior
+	# fechou. É o primeiro lugar pra olhar quando o bot "pula" um trecho do caminho —
+	# foi assim que apareceu o climb_to da torre da fase 04 que nunca fechava.
+	if DBG_SEGS and _idx < _path.size() and _player != null:
+		var sg: Dictionary = _path[_idx]
+		print("DBG_SEG #%d %s -> p=%d,%d" % [_idx, str(sg.get("t","")), int(_player.global_position.x), int(_player.global_position.y)])
 	_idx += 1
 	_seg_time = 0.0
 	_stuck_timer = 0.0
@@ -162,16 +171,21 @@ func _do_dash_to(seg: Dictionary) -> bool:
 	_press_dir(signf(dx))
 	if _player.is_on_floor():
 		_tap_dash()
-		# leap=true: dash-jump uma vez p/ cruzar vãos largos. Sem jump_x, dispara assim
-		# que o dash pega velocidade (>400). Com jump_x, espera chegar na beirada (p/
-		# fossos largos, o lançamento precisa ser no fim da pista pra alcançar o outro lado).
-		if bool(seg.get("leap", false)) and not _seg_jumped and absf(_player.velocity.x) > 300.0:
-			var jx: Variant = seg.get("jump_x", null)
-			var ready: bool = (jx == null and absf(_player.velocity.x) > 400.0) \
-				or (jx != null and _player.global_position.x >= float(jx))
-			if ready:
-				_tap_jump()
-				_seg_jumped = true
+	# leap=true: dash-jump uma vez p/ cruzar vãos largos. Sem jump_x, dispara assim
+	# que o dash pega velocidade (>400). Com jump_x, espera chegar na beirada (p/
+	# fossos largos, o lançamento precisa ser no fim da pista pra alcançar o outro lado).
+	# NÃO exige on_floor (mesma razão do jump_x no _do_jump_to): o dash desliga a
+	# gravidade, e dentro de uma câmara de empuxo isso basta pra TIRAR o player do chão —
+	# com a checagem presa ao on_floor o pulo nunca saía e ele cruzava o vão só com o
+	# dash, caindo (medido na fase 04: vx=720, jumped=false, died@6205,1851). O coyote
+	# time de 0.12s cobre o pulo fora do chão.
+	if bool(seg.get("leap", false)) and not _seg_jumped and absf(_player.velocity.x) > 300.0:
+		var jx: Variant = seg.get("jump_x", null)
+		var ready: bool = (jx == null and absf(_player.velocity.x) > 400.0) \
+			or (jx != null and _player.global_position.x >= float(jx))
+		if ready:
+			_tap_jump()
+			_seg_jumped = true
 	return false
 
 func _do_jump_to(seg: Dictionary) -> bool:
@@ -322,6 +336,8 @@ func _do_climb_to(seg: Dictionary) -> bool:
 	# Só na parede: no chão, com `dash` sozinho, o dash vira dash de solo e engole o
 	# pulo — pra sair do chão com velocidade é o `dash_launch` abaixo.
 	var dash := bool(seg.get("dash", false))
+	if DBG_SEGS and Engine.get_physics_frames() % 6 == 0:
+		print("DBG_CL p=%d,%d vy=%d w=%s f=%s" % [int(_player.global_position.x), int(_player.global_position.y), int(_player.velocity.y), str(_player.is_on_wall()), str(_player.is_on_floor())])
 	if DBG_GRABS:
 		var ow: bool = _player.is_on_wall() and not _player.is_on_floor()
 		if ow != _on_wall_prev:
