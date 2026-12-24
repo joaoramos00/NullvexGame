@@ -13,7 +13,7 @@ godot4 --headless --path . -- --stage=03 --bot=1 --noenemies=1 --zone=2 # começ
 
 `--zone=N` pareia o spawn da cena (`_zone_spawn(N)`) com o marcador
 `{"t":"zone","n":N}` do caminho — é assim que se calibra um trecho sem refazer a fase
-toda. Fases verificadas ponta a ponta: **00, 01, 02, 03, 04**.
+toda. Fases verificadas ponta a ponta: **00, 01, 02, 03, 04, 05**.
 
 ## Segmentos
 
@@ -100,3 +100,36 @@ num ponto difícil — corta a iteração de minutos pra segundos:
 |---|---|---|
 | 01 | 11 · 12 | base do shaft da Z4 · topo da Z4Foot5 |
 | 04 | 6 | pé da torre do SubTank (Z2) |
+| 05 | 1-5 | Z1 · base do shaft · topo/Z3 · Z4 · arena |
+
+## Sonda de geometria
+
+```bash
+godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=05 --x=5500,6900
+```
+
+Despeja os retângulos de colisão reais da fase, ordenados por x
+(`x a..b  y c..d  SOLID|AREA  nome`). É o que responde as perguntas que matam um
+caminho de bot e que ler o `_build_zoneN` não responde: **tem piso aqui?** a parede
+tapa a porta? qual o **vão real** entre duas plataformas (ponta a ponta, não de centro
+a centro)? a laje passa na altura da cabeça? Use antes de calibrar, não depois de
+morrer três vezes. Na fase 05 ela achou um shaft sem piso, uma porta selada e uma
+saliência dentro do corredor de pulo.
+
+## Alturas do player (todas medidas, não deduzidas)
+
+Cápsula de raio 20 e altura 80, nó deslocado (0,42): o corpo ocupa `y+2 .. y+82`. Em pé
+num piso de topo T, `global_position.y = T - 82` e a **cabeça fica em T-80**.
+
+| | |
+|---|---|
+| pulo simples | 196px de alcance, 118px de altura, 0,98s de voo |
+| dash-jump | 460 px/s → ~450px de alcance (mesma altura) |
+| wall jump | sobe 127px (sem jump cut) |
+| dentro de câmara de empuxo (700 vs 980) | queda líquida 280 px/s²: wall jump sobe ~446px |
+
+Daí sai a regra que condenou a saliência do 1UP da fase 05: **uma laje sólida só deixa
+passar um pulo se a face de baixo dela estiver acima de `topo_do_piso - 198`** (118 de
+subida + 80 de corpo). Com 80px de corpo, 118px de pulo e uma laje de 32px sobram 6px
+entre "caber embaixo em pé" e "alcançar o topo dela" — ou seja, laje baixa em cima de
+plataforma é sempre armadilha.

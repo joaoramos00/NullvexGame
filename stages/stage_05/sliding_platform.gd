@@ -36,8 +36,11 @@ func _ready() -> void:
 		_occupied = _rider_count > 0)
 
 func _physics_process(delta: float) -> void:
-	if DebugBoot.bot_enabled:
-		return   # bot: plataforma parada, valida o layout sem depender do timing
+	if DebugBoot.bot_enabled and not DebugBoot.bot_rides:
+		return   # ver moving_platform.gd: mecânica que o player MONTA fica viva quando o
+		         # caminho do bot pede (segmento "rides"). Parada, os vãos da Z3 viram
+		         # 354px e 412px no lugar dos 134px/152px que o projeto previu, porque o
+		         # projeto conta com a extensão das deslizantes.
 	if _occupied:
 		_settle_timer = 0.0
 		var step: float = minf(slide_speed * delta, slide_distance - _offset)
