@@ -8,7 +8,7 @@ extends AnimatableBody2D
 @export var hold_time: float = 0.8
 @export var fall_speed: float = 900.0
 @export var rise_speed: float = 120.0
-@export var damage: int = 15
+@export var damage: int = 4
 
 var _phase := 0        # 0 espera / 1 queda / 2 pausa / 3 subida
 var _timer := 0.0
