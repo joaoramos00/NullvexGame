@@ -1801,4 +1801,5 @@ func _zone_spawn(zone: int) -> Vector2:
 		9: return Vector2(17180, 2120)   # DEBUG: corredor de entrada (sob a tampa do segredo)
 		10: return Vector2(17392, 2120)  # DEBUG: vão de entrada do shaft (deve cair no piso, vão aberto)
 		11: return Vector2(17500, 2120)  # DEBUG: interior do shaft, base (paredes dos 2 lados)
+		12: return Vector2(17840, 10)    # DEBUG: topo da Z4Foot5 (y 14 em pé) — calibrar a reta final
 		_: return Vector2.ZERO           # zona 1 = início normal
