@@ -76,14 +76,29 @@ func path() -> Array:
 		#   saliências Foot1 L topo 160 · Foot2 R topo -160 · Foot3 R topo -416 (64px)
 		#   crumbles 10880-11008 topos 224 e -96 (sólidos sob o bot)
 		#   boca     11104-11200, de -992 a -576; tampa Shaft_TopCap1 10688-11104 (base -576)
-		# Sem espinho (decisão 7): o que mata aqui é a queda. Os trilhos presos aos baffles
-		# (Rail1 10816-11008, Rail2 10880-11072) doem 3 e cobrem só a metade EXTERNA.
+		# Sem espinho instant-kill: é a "decisão 7" do desenho do plano 16 — na fase 03 os
+		# perigos DOEM e não matam, então o elemento letal da subida é a queda. Os trilhos
+		# presos aos baffles (Rail1 10816-11008, Rail2 10880-11072) tiram 3 e cobrem só a
+		# metade EXTERNA do baffle; o canto junto à parede é pouso seguro.
+		# Vocabulário usado neste trecho (ver tests/bot/stage_bot.gd):
+		#   no_hop   — desliga o auto-hop do walk_to (que pula ao mesmo tempo encostado na
+		#              parede e no chão). Sem ele, encostar na face da parede vira pulo
+		#              infinito e o player escorrega de onde precisa ficar parado.
+		#   leap     — no climb_to: autoriza o pulo a sair DO CHÃO mesmo sem estar
+		#              encostado na parede (o padrão só pula quando já está colado nela).
+		#              É o que lança o player de um ponto afastado rumo a uma face solta.
+		#   patience — segundos parado antes de declarar BOT_STUCK. Default STUCK_TIMEOUT,
+		#              4.0s; os segmentos da subida pedem mais porque o arco é longo.
 		# IMPORTANTE pro gabarito das outras seis fases: o dash-kick NÃO cruza os 512px do
 		# interior. Medido aqui, cada travessia anda ~190px e GANHA ~80px de altura
 		# (11179,344 → 10990,269 · 10708,30 → 10897,-50) — ou seja ela monta a BORDA do
 		# baffle oposto, que fica a 192px da parede. É por isso que o vão livre de 192 é a
 		# medida que faz a subida fechar.
-		{"t": "walk_to", "x": 11190.0, "land": true, "no_hop": true},   # encosta na face x11200
+		{"t": "walk_to", "x": 11190.0, "land": true, "no_hop": true, "patience": 20.0},
+		# ↑ encosta na face x11200. O alvo é 10px ALÉM da face de propósito: a cápsula do
+		# player tem raio 20, então o motor o trava em x11179 (borda direita em 11199) e o
+		# walk_to fecha pela TOL de 24px. patience 20 porque são ~790px de caminhada desde
+		# a entrada da zona, com dois raios (Bolt1 em 10976-11024) no meio.
 		# Face DIREITA (livre do piso 992 até a base da Plat2, 96) → Plat1 (L, topo 352).
 		# Subir colado além da Plat2 é impossível: ela projeta 320px e nenhum chute limpa
 		# isso. Escada de agarres medida nesta face: 709 · 475 · 344; o agarre #3 (344) é o
@@ -105,26 +120,60 @@ func path() -> Array:
 		# A saída é parar ANTES da sombra da Foot2 e lançar do chão (`leap`): de 11090 o
 		# pulo sobe livre (a coluna 11008-11104 é vazia de 32 a -576) e, segurando direita,
 		# o player agarra a FACE esquerda da Foot2 em 11116,-111. Daí pra cima é trepa-trepa
-		# com dash (o chute afasta 120px e limpa os 64 das saliências): -241 face direita da
-		# Plat3 · -287 parede · -412 face da Foot3 · -530 parede, e o wall slide deposita o
-		# player no topo da Foot3. O `no_hop` do walk_to é o que impede ele de pular e
-		# escorregar pra sombra da Foot2 antes do lançamento.
+		# com dash (o chute afasta 120px e limpa os 64px de projeção das saliências).
+		# Sequência medida frame a frame, porque um dos contatos NÃO é degrau:
+		#   -111 face esquerda da Foot2 → chute com dash (sai em -167, 460 px/s pra ESQUERDA)
+		#   -241 RASPÃO, não degrau: 2 frames tocando o canto inferior direito da Plat3
+		#        (ela tem 64px de espessura, -288..-224; a cápsula do player ocupa
+		#        -239..-159, então só os 15px de cima dela encostam, e de raspão). Nenhum
+		#        wall jump sai daí — vy segue caindo por gravidade (-320 → -303 → -287).
+		#        O que o toque faz é MATAR a deriva pra esquerda; o air-control então
+		#        reaplica os 460 px/s do dash na direção segurada (direita) e devolve o
+		#        player aos 172px até a parede. Mexer na espessura da Plat3 muda isto.
+		#   -287 parede direita — AQUI sai o wall jump de verdade (vy vai a -500)
+		#   -412 face esquerda da Foot3 · -530 parede direita
+		#   e o wall slide deposita o player no topo da Foot3 (-498), onde o alvo fecha.
+		# O `no_hop` do walk_to é o que impede ele de pular e escorregar pra sombra da
+		# Foot2 antes do lançamento.
 		{"t": "walk_to", "x": 11090.0, "land": true, "no_hop": true},
 		{"t": "climb_to", "y": -498.0, "side": "right", "dash": true, "leap": true, "patience": 30.0},
 		{"t": "screenshot", "label": "11_z3_foot3"},
-		# Foot3 → topo (y-992 em ambas as paredes de lá → em pé -1074). Chaminé de 96px: a
-		# subida alterna a face direita (11179) e a face direita da Mouth_Wall_L (11124) em
-		# degraus de 132 — -788 · -920 · -1052. SEM dash de propósito: o chute com dash
-		# afasta 120px, maior que o canal, e bate na tampa do shaft (base -576).
-		# O último chute sai de -1052 e passa de -992, onde as duas paredes acabam: o player
-		# voa por cima da parede obrigatória (é a travessia) e cai na calha do outro lado,
-		# onde agarra a face esquerda da Z3_ShaftChuteR (11456) e sobe por ela até o topo
-		# dela — mesma altura -992 da parede, e é lá que o alvo fecha (medido: 11500,-1074).
-		{"t": "climb_to", "y": -1074.0, "side": "right", "patience": 30.0},
+		# Foot3 → topo da parede obrigatória (Mouth_Wall_R, 11200-11264, topo -992 → em pé
+		# -1074). Chaminé de 96px (boca 11104-11200), subida alternando as duas faces.
+		# SEM dash de propósito: o chute com dash afasta 120px, mais que o canal de 96, e
+		# bate na tampa do shaft (Shaft_TopCap1, 10688-11104, base -576).
+		# Escada COMPLETA, medida frame a frame — nenhum degrau passa dos 160px do
+		# WALL_GRAB_MAX_RISE, e os dois lados se intercalam:
+		#   -506 → -657  um único CONTATO contínuo com a face direita (151px). Saindo do
+		#                topo da Foot3 o player nunca solta a parede: o bot repete o pulo
+		#                durante a subida (vy volta a -463 em -562) e no fim ele fica preso
+		#                em -657 com vy=0 por 5 frames — é o teto de 160px do wall grab.
+		#   -665         chute (vy -500) que finalmente solta a parede, 50px pra esquerda
+		#   -739  face direita da Mouth_Wall_L (x11124)   (+74 desde o chute)
+		#   -788  face direita (x11179)  (+49)   ·  -870  Mouth_Wall_L  (+82)
+		#   -920  face direita           (+50)   ·  -1002 Mouth_Wall_L  (+82)
+		#   -1052 face direita           (+50)
+		# Ou seja: 132px por PAR esquerda+direita, não por degrau. Listar só os agarres da
+		# face direita (-788 · -920 · -1052) dá a impressão falsa de um salto de 258px.
+		# O último chute sai de -1052 e passa de -992, onde as duas paredes acabam, e o
+		# player voa por cima da parede obrigatória — é a travessia.
+		# `exit_x` É OBRIGATÓRIO AQUI, e é a parte do gabarito mais fácil de copiar errado:
+		# passando de -992 o player está mais alto que o topo da parede e ainda indo pra
+		# direita, então sem exit_x ele passa batido pelos 64px do topo, cai na calha e só
+		# fecha o alvo porque a face esquerda da Z3_ShaftChuteR (11456) por acaso é
+		# agarrável e tem o topo na mesma altura -992 (medido: fechava em 11500,-1074).
+		# Isso é coincidência da geometria desta fase, não posição garantida. Com
+		# exit_x = 11232 (centro do topo da parede, 11200-11264) o climb_to larga a parede
+		# assim que cruza o alvo e anda para lá: fecha em 11231,-1074, EM CIMA da parede.
+		# Numa fase nova sem calha logo à direita não existe nem a coincidência — o player
+		# cairia até o piso e o segmento estolaria. Copie o exit_x junto, apontando para o
+		# centro do topo da parede obrigatória daquela fase.
+		{"t": "climb_to", "y": -1074.0, "side": "right", "exit_x": 11232.0, "patience": 30.0},
 		{"t": "screenshot", "label": "12_z3_topo"},
-		# Descida pela calha 11264-11456 de volta ao piso y800 (1874px de queda, sem dano):
-		# é a única saída do topo pro lado de avanço. Andando pra esquerda o player larga a
-		# borda da ChuteR e despenca ali dentro.
+		# Descida pela calha 11264-11456 (fechada à direita pela Z3_ShaftChuteR) de volta ao
+		# piso y800: 1874px de queda, sem dano — é a única saída do topo pro lado de avanço.
+		# Do topo da parede (11231) andar pra direita já larga a borda em 11264 e despenca
+		# na calha; o alvo 11360 é o meio dela, longe das duas faces.
 		{"t": "walk_to", "x": 11360.0, "land": true, "patience": 20.0},
 		{"t": "screenshot", "label": "13_z3_calha"},
 		{"t": "walk_to", "x": 12300.0, "land": true, "patience": 15.0},  # poço 11900–12100
