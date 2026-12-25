@@ -27,8 +27,18 @@ collectible_type = 2
 armor_piece = "torso"
 
 [node name="LifeUp" parent="." instance=ExtResource("4_col")]
-position = Vector2(16450, 620)
+position = Vector2(3280, 1000)
 collectible_type = 6
+stage_id = 3
+
+[node name="AmmoGate" parent="." instance=ExtResource("4_col")]
+position = Vector2(2780, 740)
+collectible_type = 7
+stage_id = 3
+
+[node name="AmmoShaft" parent="." instance=ExtResource("4_col")]
+position = Vector2(10500, 740)
+collectible_type = 7
 stage_id = 3
 
 [node name="Voltrix" parent="." instance=ExtResource("9_boss")]

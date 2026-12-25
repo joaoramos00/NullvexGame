@@ -10,6 +10,7 @@ extends "res://stages/stage_scene.gd"
 
 const _SHOCK_RAIL := preload("res://stages/stage_03/shock_rail.gd")
 const _BOLT := preload("res://stages/stage_03/bolt_strike.gd")
+const _COVER := preload("res://stages/secret_cover.gd")
 const _MOVPLAT := preload("res://stages/stage_01/moving_platform.gd")
 const _ARC := {
 	"guard":   preload("res://characters/enemies/stage_03/enemy_volt_guard.tscn"),
@@ -421,12 +422,51 @@ func _bolt(n: String, x: float, surface_y: float, phase: float = 0.0, height: fl
 
 # Z1 — condutores: trilhos eletrificados pulsantes no piso (ensino: 1 isolado,
 # depois 2 alternados) + ilha elevada.
+# ALCOVA do 1UP sob o piso 3100–3400, selada por AbilityGate de Terragor (a
+# fraqueza do Voltrix). Só guarda o prêmio: o caminho (piso topo 800) segue
+# inteiro por cima, então o portão nunca tranca a progressão.
+# Interior x 3164–3336, chão topo 1056, teto 800–864; degrau de escape topo 960.
+func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String, required: String) -> void:
+	_floor_seg(zone, x_in, x_end, FLOOR_Y, 1)                        # teto da alcova (800..864)
+	_floor_seg(zone, x_in, x_end, FLOOR_Y + 256.0)                   # chão (top 1056)
+	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y + 64.0, 3)         # selo direito
+	_floor_seg(zone, x_in + 64.0, x_in + 128.0, FLOOR_Y + 160.0, 1)  # degrau de escape (top 960)
+	var gate := AbilityGate.new()
+	gate.name = gate_name
+	gate.required_ability = required
+	gate.collision_layer = 1
+	gate.collision_mask = 0
+	gate.size = Vector2(64.0, 192.0)
+	gate.position = Vector2(x_in + 32.0, FLOOR_Y + 160.0)
+	var det := Area2D.new()
+	det.name = "HitDetector"
+	var dcs := CollisionShape2D.new()
+	dcs.name = "CollisionShape2D"
+	var dsh := RectangleShape2D.new()
+	dsh.size = Vector2(192.0, 192.0)
+	dcs.shape = dsh
+	det.add_child(dcs)
+	gate.add_child(det)
+	gate.set_meta("lava_override", _zone_tile_path(zone))
+	add_child(gate)
+	var cover: Node2D = _COVER.new()
+	cover.name = gate_name + "Cover"
+	cover.set("tex", _cached_override_tex(_zone_tile_path(zone)))
+	cover.z_index = 7
+	cover.set("rects", [Rect2(x_in + 64.0, FLOOR_Y + 64.0, x_end - x_in - 128.0, 192.0)])
+	add_child(cover)
+	gate.gate_destroyed.connect(func():
+		if is_instance_valid(cover):
+			cover.queue_free())
+
 func _build_zone1() -> void:
 	_floor_seg("Z1", 0.0, 1200.0, FLOOR_Y)
 	_fp("Z1_FP1", "z1", 1200.0, 3, 5, 3)         # 1200–1904, plat 1392–1712 topo 736
 	_floor_seg("Z1", 1904.0, 2600.0, FLOOR_Y)
 	_shock_rail("Z1_Rail1", 2260.0, FLOOR_Y, 320.0)
-	_recoverable_pit("Z1", 2600.0, 3400.0, 2900.0, 3100.0)
+	_floor_seg("Z1", 2600.0, 2900.0, FLOOR_Y)
+	_floor_seg("Z1", 2900.0, 3100.0, FLOOR_Y + 96.0)     # catch do poço (entrada da alcova)
+	_secret_alcove("z1", 3100.0, 3400.0, "Z1_TerragorGate", "terragor")
 	_floor_seg("Z1", 3400.0, 4800.0, FLOOR_Y)
 	_shock_rail("Z1_Rail2", 3760.0, FLOOR_Y, 320.0, 0.0)
 	_shock_rail("Z1_Rail3", 4360.0, FLOOR_Y, 320.0, 1.65)   # alternado com o Rail2
