@@ -63,7 +63,11 @@ const SHAFT_PLAT_DEPTH := 320.0                             # vão livre 512-320
 const SHAFT_WALL_X := 11200.0                               # face esquerda da parede obrigatória
 const SHAFT_WALL_W := 64.0
 const SHAFT_CHUTE_X := 11456.0                              # parede direita da calha de descida
-const SHAFT_CEIL_GAP := Vector2(10688.0, 11520.0)           # vão aberto em _CEIL03_SEGS
+# Vão aberto no teto da zona. Vive aqui e é LIDO por `_CEIL03_SEGS` — o número
+# não é redigitado lá. (Não confundir com `ShaftSection.ceiling_gap`, que é o vão
+# da tampa do próprio shaft: lá vale o default, a boca.)
+const SHAFT_CEIL_GAP_L := 10688.0   # = SHAFT_RECT.position.x
+const SHAFT_CEIL_GAP_R := 11520.0   # = face direita da Z3_ShaftChuteR
 const SHAFT_RESPAWN := Vector2(10560.0, 768.0)              # Review Focus 1: lado de ENTRADA
 # [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64); cadência 320 (a da
 # fase 01 é ~448, e "sete escadas iguais" é anti-objetivo). Espinhos SEMPRE false.
@@ -103,7 +107,7 @@ const Z2_ENEMIES := {
 }
 const Z3_ENEMIES := {
 	"guard":  [Vector2(10600, 760), Vector2(13450, 760)],
-	"relay":  [Vector2(10560, 560), Vector2(12700, 540)],   # 1º era 11200 = dentro da parede do shaft
+	"relay":  [Vector2(11700, 560), Vector2(12700, 540)],   # 1º era 11200 (dentro da parede do shaft); 10560 ficava em cima do respawn
 	"kite":   [Vector2(14800, 560)],
 	"jumper": [Vector2(12500, 760)],
 	"coil":   [Vector2(14500, 760)],
@@ -474,6 +478,15 @@ func _build_zone3_shaft() -> void:
 	# pousa sobre a LINHA de colisão do teto (SegmentShape2D em y416).
 	_solid_block("z3", "Z3_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
 		SHAFT_WALL_W, 1440.0)
+	# Borda esquerda da tampa do shaft. Sem ela, um overshoot comum na saída da
+	# boca cai em Mouth_Wall_L (-992), depois no teto da tampa (-608, de 10688 a
+	# 11104) e, andando à esquerda, desce no topo da Shaft_Wall_L (-576) e despenca
+	# sobre a LINHA de colisão do teto (y416) — o player fica em pé dentro da rocha
+	# desenhada, do lado de ENTRADA. Esta torre espelha a Mouth_Wall_L: a tampa
+	# vira bolso em U entre duas paredes agarráveis de 384px, de onde se sobe de
+	# volta por wall jump. Fecha o caso sem mexer na colisão do teto da fase.
+	_solid_block("z3", "Z3_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
+		-784.0, SHAFT_WALL_W, 416.0)
 	var shaft := ShaftSection.new()
 	shaft.name = "Z3Shaft"
 	shaft.tileset = _cached_override_tex(_zone_tile_path("z3"))
@@ -567,11 +580,11 @@ const _CEIL03_SEGS := {
 		[7232.0, 9600.0, 448.0],
 	],
 	"Z3": [
-		# Vão da subida obrigatória: 10688–11520 (ver SHAFT_CEIL_GAP). A tabela é
-		# colisão E fonte do desenho por marching-squares, então tirar as linhas
-		# daqui é o que abre o teto de verdade, arte inclusa.
-		[10400.0, 10688.0, 448.0],
-		[11520.0, 12736.0, 448.0],
+		# Vão da subida obrigatória (SHAFT_CEIL_GAP_L/R). A tabela é colisão E
+		# fonte do desenho por marching-squares, então tirar as linhas daqui é o
+		# que abre o teto de verdade, arte inclusa.
+		[10400.0, SHAFT_CEIL_GAP_L, 448.0],
+		[SHAFT_CEIL_GAP_R, 12736.0, 448.0],
 		[12736.0, 13376.0, 384.0],  # degrau do Coração
 		[13376.0, 15200.0, 448.0],
 	],

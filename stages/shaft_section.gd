@@ -92,6 +92,8 @@ signal player_reached_top
 
 var _player: CharacterBase = null
 var _reached_top: bool = false
+var _crumble_bodies: Array[StaticBody2D] = []   # índice espelha `crumbles`
+var _crumble_gone: Array[bool] = []
 
 # ─── Faces e limites derivados ────────────────────────────────────────────────
 
@@ -121,16 +123,28 @@ func effective_ceiling_gap() -> Vector2:
 
 func setup(player: CharacterBase) -> void:
 	_player = player
+	_crumble_bodies.clear()
+	_crumble_gone.clear()
 	_build_collision()
 	_build_areas()
-	# O crumble some e volta em tempo de jogo (skip_base_draw do crumbling_ledge):
-	# sem redesenhar por frame, o tile ficaria visível sobre o vazio. Só paga o
-	# custo quem tem crumble.
 	set_process(not crumbles.is_empty())
 	queue_redraw()
 
+# O crumble some e volta em tempo de jogo (skip_base_draw do crumbling_ledge), e
+# o tile tem de sumir junto. Redesenhar o shaft inteiro por frame só para isso
+# custaria paredes+preenchimento+baffles a 60Hz em sete fases: aqui o frame só
+# compara os metas (nós em cache, sem get_node) e o queue_redraw sai apenas na
+# MUDANÇA de estado — umas poucas vezes por ciclo de desmoronamento.
 func _process(_delta: float) -> void:
-	queue_redraw()
+	var dirty := false
+	for i in _crumble_bodies.size():
+		var body := _crumble_bodies[i]
+		var gone: bool = is_instance_valid(body) and body.has_meta("skip_base_draw")
+		if gone != _crumble_gone[i]:
+			_crumble_gone[i] = gone
+			dirty = true
+	if dirty:
+		queue_redraw()
 
 func _build_collision() -> void:
 	_build_side_walls()
@@ -255,6 +269,8 @@ func _add_crumble(n: String, cx: float, top_y: float, w: float) -> void:
 			body.call("touched"))
 	body.add_child(det)
 	add_child(body)
+	_crumble_bodies.append(body)
+	_crumble_gone.append(false)
 
 # ─── Primitivas ───────────────────────────────────────────────────────────────
 
@@ -380,10 +396,10 @@ func _draw_ceiling_cap() -> void:
 # que lá o `platform_override` basta.) O `skip_base_draw` que o crumbling_ledge
 # liga ao desmoronar é respeitado aqui, igual ao passe da stage.
 func _draw_crumbles() -> void:
-	for c in crumbles:
-		var body := get_node_or_null(c[0]) as StaticBody2D
-		if body != null and body.has_meta("skip_base_draw"):
+	for i in crumbles.size():
+		if i < _crumble_gone.size() and _crumble_gone[i]:
 			continue
+		var c: Array = crumbles[i]
 		_draw_crumble_tiles(c[1], c[2], c[3])
 
 # Uma fileira de crosta (32px de colisão, arte de 64 começando 32px acima — a

@@ -225,6 +225,7 @@ func _ready() -> void:
 	_test_setup_keeps_climb_walls_grabbable()
 	_test_offset_mouth_and_explicit_ceiling_gap()
 	_test_projection_model_matches_built_geometry()
+	_test_respawn_on_entry_side()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -438,3 +439,35 @@ func _test_projection_model_matches_built_geometry() -> void:
 		print("PASS: modelo do gate bate com a geometria construída (%d projeções)" % checked)
 	remove_child(shaft)
 	shaft.free()
+
+
+# ─── Armadilha do respawn (Review Focus 1) ────────────────────────────────────
+# A parede da subida é OBRIGATÓRIA: renascer do lado de SAÍDA deixaria o player
+# sem como avançar nem como morrer de novo. Num rollout de sete fases isto vale
+# mais que a checagem de vão — é a única invariante da subida que hoje só se
+# conferia na mão, e um corredor que ande 1000px à direita a quebra em silêncio.
+# [nome, respawn_x, wall_x (face de ENTRADA da parede)]
+func _respawn_subjects() -> Array:
+	return [
+		["stage_03 CP1", (_STAGE_03._CP1_EXIT_X as float) + 128.0, _STAGE_03.SHAFT_WALL_X],
+		["stage_03 topo do shaft", (_STAGE_03.SHAFT_RESPAWN as Vector2).x, _STAGE_03.SHAFT_WALL_X],
+	]
+
+func _test_respawn_on_entry_side() -> void:
+	var subjects := _respawn_subjects()
+	if subjects.is_empty():
+		_fail("respawn: lista de sujeitos vazia — a checagem passaria à toa")
+		return
+	var ok := true
+	for subj: Array in subjects:
+		var respawn_x: float = subj[1]
+		var wall_x: float = subj[2]
+		if respawn_x >= wall_x:
+			_fail("respawn: %s renasce em x%.0f, do lado de SAÍDA da parede x%.0f"
+				% [subj[0], respawn_x, wall_x])
+			ok = false
+		else:
+			print("PASS: %s renasce em x%.0f, %.0fpx à ENTRADA da parede x%.0f"
+				% [subj[0], respawn_x, wall_x - respawn_x, wall_x])
+	if ok:
+		print("PASS: todo respawn cai do lado de entrada da parede obrigatória")
