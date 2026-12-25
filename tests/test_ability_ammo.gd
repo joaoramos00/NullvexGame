@@ -41,8 +41,15 @@ func test_pickup_com_municao_cheia_nao_estoura() -> void:
     GameManager.reset()
     GameManager.unlock_ability("cryovex")
     GameManager.selected_boss_ability = "cryovex"
+    # Gasta 1 -> 14; o pickup deve parar exatamente no teto (15), sem passar.
+    GameManager.use_ability_ammo("cryovex", 1)
+    assert(GameManager.get_ability_ammo("cryovex") == 14)
     var c := _spawn(Collectible.Type.ABILITY_AMMO)
     c._on_body_entered(_spawn_player())
+    assert(GameManager.get_ability_ammo("cryovex") == 15)
+    # Segundo pickup com munição cheia continua em 15.
+    var c2 := _spawn(Collectible.Type.ABILITY_AMMO)
+    c2._on_body_entered(_spawn_player())
     assert(GameManager.get_ability_ammo("cryovex") == 15)
     print("PASS: pickup_com_municao_cheia_nao_estoura")
 
@@ -57,8 +64,14 @@ func test_pickup_sem_habilidade_nao_cria_chave() -> void:
 func test_pickup_reaparece() -> void:
     GameManager.reset()
     GameManager.unlock_ability("cryovex")
+    GameManager.selected_boss_ability = "cryovex"
     var c := _spawn(Collectible.Type.ABILITY_AMMO)
-    assert(not c.is_queued_for_deletion())
+    c._on_body_entered(_spawn_player())
+    assert(c.is_queued_for_deletion())
+    assert(not c._already_collected())
+    # Nova entrada na fase: instância nova não é descartada.
+    var c2 := _spawn(Collectible.Type.ABILITY_AMMO)
+    assert(not c2.is_queued_for_deletion())
     print("PASS: pickup_reaparece")
 
 func _spawn(type: Collectible.Type, props: Dictionary = {}) -> Collectible:
