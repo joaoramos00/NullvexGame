@@ -33,6 +33,7 @@ const _SAMPLE_STEP := 32.0
 func _subjects() -> Array:
 	return [
 		{"name": "stage_01_z4", "shaft": _stage_01_shaft()},
+		{"name": "stage_03_z3", "shaft": _stage_03_shaft()},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -69,6 +70,24 @@ func _stage_01_shaft() -> ShaftSection:
 		["Z4Crumble2", 17648.0, -420.0, 128.0],
 	]
 	s.crumble_delay = 0.35
+	return s
+
+# Fase 03: a subida nasce das constantes `SHAFT_*` da própria fase, lidas do
+# script. Ao contrário da fixture da fase 01 (sintética, pois lá os valores vivem
+# dentro do código de desenho da stage), aqui redigitar os números deixaria o gate
+# aprovando um layout diferente do que a fase monta — exatamente o modo de falha
+# que este gate existe para impedir.
+const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
+
+func _stage_03_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = _STAGE_03.SHAFT_RECT
+	s.mouth_rect = _STAGE_03.SHAFT_MOUTH
+	s.plat_depth = _STAGE_03.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_03.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_03.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_03.SHAFT_CRUMBLES
 	return s
 
 # ─── API do gate ──────────────────────────────────────────────────────────────
