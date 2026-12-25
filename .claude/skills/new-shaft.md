@@ -187,9 +187,17 @@ qualquer habilidade. O prêmio é o opcional da fase MOVIDO para trás do portã
 existe, 1UP onde não) — nunca armadura nem tiro. Piloto: `_secret_alcove` em
 `stage_03_scene.gd:429` (1UP atrás de Terragor).
 
-**`_secret_alcove` NÃO é um helper compartilhado:** cada fase tem a SUA cópia (a 04 tem uma cópia
-idêntica em `stage_04_scene.gd:360`). Para uma fase nova, copie de `stage_03_scene.gd:429` — o
-plano 17 pode extraí-la, mas hoje não existe versão central. Mantenha as cópias em sincronia.
+**`_secret_alcove` NÃO é um helper compartilhado:** cada fase tem a SUA cópia, e hoje não existe
+versão central (o Plano 17 pode extraí-la). A GEOMETRIA da alcova é a mesma nas fases 03
+(`stage_03_scene.gd:429`) e 04 (`stage_04_scene.gd:360`), mas o SCRIPT do portão não:
+- fase 03: `AbilityGate.new()` (`stages/ability_gate.gd`) com `gate.size` — a peça deste plano,
+  coberta por testes de física com projéteis reais das oito habilidades;
+- fase 04 (e o portão da fase 02): `set_script(_GATE)` com
+  `const _GATE := preload("res://stages/stage_02/ice_gate.gd")`, o gate genérico antigo, sem
+  `size` (shape inline). É pré-existente e NÃO é padrão a copiar.
+**Fase nova: copie a alcova de `stage_03_scene.gd:429` e use `AbilityGate`.** Não copie a da 04: você
+herdaria o script antigo. Migrar a fase 04 (e o `ice_gate` da 02) é decisão do Plano 17, com
+verificação própria; as duas cópias já divergem, não há sincronia a manter.
 
 ### Padrão da alcova (valores medidos; tops 800/864/928)
 
