@@ -95,12 +95,22 @@ O projeto tem **duas convenções de sucesso**; não procure só por `ALL TESTS 
    (`test_crumbling_ledge`, `test_z4_*`, `test_touch_controls`...) só imprimem `PASS: <nome>`.
    `test_stage_09/10/11` não imprimem sumário algum.
 
-Critério único e confiável: **exit code 0 e nenhuma linha `FAIL:`**; o marcador de sucesso confirma.
+Critério **exit code 0 e nenhuma linha `FAIL:`** só vale para teste que SAI com código próprio ao
+falhar (padrão `_fail` + `print("FAIL: ...")` + `get_tree().quit(1)` de `tests/test_shaft_dims.gd` e
+`tests/test_shaft_camera.gd`). Teste que afirma com `assert()` não tem esse critério — ver abaixo.
 
 - Exit code ≠ 0 ou linha `FAIL:` → FAIL
-- `SCRIPT ERROR: Assertion failed` solto, com exit 0 e PASS no fim, é caminho negativo do próprio
-  teste (pré-existente em `test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`,
-  `test_stage_bot`, `test_stage_controller`, `test_zael`) — não é FAIL.
+- `SCRIPT ERROR: Assertion failed` **nunca** é ruído a ignorar. Um `assert()` que falha dentro de uma
+  função de teste NÃO interrompe `_ready`: o resto daquele caso é pulado em silêncio, os casos
+  seguintes podem nem rodar, e o marcador final ainda sai com exit 0. "Exit 0 + PASS no fim + um
+  Assertion failed" é justamente a assinatura de um teste quebrado (aconteceu em
+  `test_ability_gate` e `test_ability_ammo`, desde convertidos para o padrão `FAIL:`).
+  - Assertion failed que o próprio teste PROVOCA num caminho negativo declarado (pré-existente em
+    `test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`, `test_stage_bot`,
+    `test_stage_controller`, `test_zael`) — não é FAIL. Confira a linha citada: tem de ser o assert
+    do código sob teste reagindo a entrada inválida de propósito, não uma asserção do teste.
+  - Assertion failed em qualquer outro lugar → tratar como FAIL mesmo com exit 0, e converter o
+    teste para o padrão `_fail`/`FAIL:`/`quit(1)` antes de confiar no resultado.
 
 ## Formato de Reporte
 
