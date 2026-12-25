@@ -12,8 +12,10 @@
 #    queira pressão de tempo monta a sua própria por cima deste envelope.
 #  · Piso de entrada / escada de acesso — geometria de conexão, varia por fase.
 #    A stage monta o fundo do envelope (ver Z4ShaftEntry na fase 01).
-#  · Desenho, áreas de câmera e detecção de topo — próxima tarefa; os sinais já
-#    ficam declarados aqui para a interface não mudar depois.
+#  · Teto da fase: a peça só expõe `ceiling_gap`; quem desenha e abre o vão na
+#    própria tabela `_CEILxx_SEGS` é a stage. A peça desenha SÓ o shaft.
+#  · Chamar set_shaft_mode na câmera: a peça emite `shaft_mode_requested` e a
+#    stage liga o sinal ao CameraController.
 class_name ShaftSection
 extends Node2D
 
@@ -33,6 +35,11 @@ const STRIP_D       := 32.0    # profundidade da tira (escala nativa 1x)
 const STRIP_INSET   := 32.0    # meio tile de recuo no canto EXTERNO do baffle
 const STRIP_DROP    := 57.0    # base embutida na rocha (offset de playtest)
 const CRUMBLE_T     := 32.0    # espessura do crumble
+const _TS           := 64.0    # tile no mundo
+const _SRC          := 32.0    # tile no PNG
+const CAM_MARGIN_X  := 126.0   # área de câmera excede o envelope (700 vs 448 na fase 01)
+const TOP_BAND_H    := 64.0    # faixa do detector de topo, no alto da boca
+const FILL_OUTSIDE  := 320.0   # rocha de preenchimento fora das paredes externas
 
 # ─── Visual ───────────────────────────────────────────────────────────────────
 @export var tileset:   Texture2D  ## rocha do shaft (paredes, baffles, saliências)
@@ -79,6 +86,8 @@ signal checkpoint_triggered(respawn: Vector2, index: int)
 signal player_reached_top
 
 var _player: CharacterBase = null
+var _cam_count: int = 0
+var _reached_top: bool = false
 
 # ─── Faces e limites derivados ────────────────────────────────────────────────
 
@@ -109,6 +118,7 @@ func effective_ceiling_gap() -> Vector2:
 func setup(player: CharacterBase) -> void:
 	_player = player
 	_build_collision()
+	_build_areas()
 	queue_redraw()
 
 func _build_collision() -> void:
@@ -267,3 +277,199 @@ func _add_kill_area(n: String, center: Vector2, size: Vector2) -> Area2D:
 			(b as CharacterBase).kill())
 	add_child(hurt)
 	return hurt
+
+# ─── Câmera e topo ────────────────────────────────────────────────────────────
+
+func _top_y() -> float:
+	return mouth_rect.position.y if mouth_rect.size.y > 0.0 else shaft_rect.position.y
+
+func _build_areas() -> void:
+	# Área de modo-shaft: envelope inteiro (boca + corpo) com folga lateral.
+	var top := _top_y()
+	var cam_rect := Rect2(shaft_rect.position.x - CAM_MARGIN_X, top,
+		shaft_rect.size.x + CAM_MARGIN_X * 2.0, shaft_rect.end.y - top)
+	var cam := _add_player_area("Shaft_CamArea", cam_rect)
+	cam.body_entered.connect(_on_cam_entered)
+	cam.body_exited.connect(_on_cam_exited)
+	# Detector de topo: faixa no alto da boca.
+	var top_rect := Rect2(mouth_rect.position.x if mouth_rect.size.y > 0.0 else shaft_rect.position.x,
+		top, mouth_rect.size.x if mouth_rect.size.y > 0.0 else shaft_rect.size.x, TOP_BAND_H)
+	var topa := _add_player_area("Shaft_TopArea", top_rect)
+	topa.body_entered.connect(_on_top_entered)
+
+func _add_player_area(n: String, r: Rect2) -> Area2D:
+	var a := Area2D.new()
+	a.name = n
+	a.collision_layer = 0
+	a.collision_mask  = 2
+	a.position = r.get_center()
+	a.add_child(_shape(r.size))
+	add_child(a)
+	return a
+
+# Contador (não bool): entrar/sair com o player na fronteira (ou áreas que se
+# sobrepõem) não pode desligar o modo shaft enquanto ainda há overlap.
+func _on_cam_entered(body: Node2D) -> void:
+	if body != _player or _player == null:
+		return
+	_cam_count += 1
+	if _cam_count == 1:
+		shaft_mode_requested.emit(true)
+
+func _on_cam_exited(body: Node2D) -> void:
+	if body != _player or _player == null:
+		return
+	if _cam_count == 0:
+		return
+	_cam_count -= 1
+	if _cam_count == 0:
+		shaft_mode_requested.emit(false)
+
+func _on_top_entered(body: Node2D) -> void:
+	if body != _player or _player == null or _reached_top:
+		return
+	_reached_top = true
+	player_reached_top.emit()
+
+# ─── Desenho (só o shaft; o teto é da stage) ──────────────────────────────────
+# Mesma arte e junções da fase 01 (_draw_z4_*), com paredes na face real do
+# envelope: coluna de face a cavalo da colisão, miolo (2,1) por trás.
+
+func _draw() -> void:
+	if tileset == null:
+		return
+	_draw_outside_fill()
+	_draw_walls()
+	for f in footholds:
+		_draw_foothold(f[1], f[2], f[3], f[4])
+	for bf in wall_plats:
+		_draw_wall_plat(bf[1], bf[2])
+
+func _draw_outside_fill() -> void:
+	var top := _top_y()
+	var h := shaft_rect.end.y - top
+	_fill_rect(Rect2(shaft_rect.end.x + WALL_T, top, FILL_OUTSIDE, h))
+	_fill_rect(Rect2(shaft_rect.position.x - WALL_T - FILL_OUTSIDE, top, FILL_OUTSIDE, h))
+
+func _fill_rect(rect: Rect2) -> void:
+	var y := rect.position.y
+	while y < rect.end.y:
+		var dh := minf(_TS, rect.end.y - y)
+		var x := rect.position.x
+		while x < rect.end.x:
+			var dw := minf(_TS, rect.end.x - x)
+			draw_texture_rect_region(tileset, Rect2(x, y, dw, dh),
+				Rect2(2.0 * _SRC, 1.0 * _SRC, _SRC * dw / _TS, _SRC * dh / _TS))
+			x += _TS
+		y += _TS
+
+func _draw_walls() -> void:
+	var xl := shaft_rect.position.x
+	var xr := shaft_rect.end.x
+	var l_aligned := is_equal_approx(mouth_rect.position.x, xl)
+	var l_top: float = _top_y() if l_aligned else shaft_rect.position.y
+	_draw_wall_face(xl, l_top, shaft_rect.end.y, "L")
+	_draw_wall_face(xr, shaft_rect.position.y, shaft_rect.end.y, "R")
+	if mouth_rect.size.y > 0.0:
+		_draw_wall_face(mouth_rect.end.x, mouth_rect.position.y, shaft_rect.position.y, "R")
+		if not l_aligned:
+			_draw_wall_face(mouth_rect.position.x, mouth_rect.position.y,
+				shaft_rect.position.y, "L")
+
+func _draw_wall_face(face_x: float, y0: float, y1: float, side: String) -> void:
+	var face_src := Rect2(3.0 * _SRC, 2.0 * _SRC, _SRC, _SRC) if side == "L" \
+			else Rect2(1.0 * _SRC, 0.0, _SRC, _SRC)
+	var fx: float = face_x - 32.0
+	var slice_x: float = face_x - _TS if side == "L" else face_x + 32.0
+	# Células no grid global de 64, com clip nas pontas: junções (topos ≡ 32 mod 64)
+	# caem exatas na grade.
+	var yc: float = floorf(y0 / _TS) * _TS
+	while yc < y1:
+		var seg_top: float = maxf(yc, y0)
+		var seg_bot: float = minf(yc + _TS, y1)
+		if seg_bot > seg_top:
+			var v0: float = (seg_top - yc) / _TS * _SRC
+			var sh: float = (seg_bot - seg_top) / _TS * _SRC
+			draw_texture_rect_region(tileset, Rect2(fx, seg_top, _TS, seg_bot - seg_top),
+				Rect2(face_src.position + Vector2(0.0, v0), Vector2(_SRC, sh)))
+			draw_texture_rect_region(tileset, Rect2(slice_x, seg_top, 32.0, seg_bot - seg_top),
+				Rect2(2.0 * _SRC + 8.0, 1.0 * _SRC + v0, _SRC * 0.5, sh))
+		yc += _TS
+
+# Junção côncava substituindo o tile de face: esq (2,0)/(3,1); dir (1,1)/(2,2).
+func _draw_wall_junction(face_x: float, side: String, top: float, bottom: float) -> void:
+	var fx: float = face_x - 32.0
+	var t_src := Vector2(2.0 * _SRC, 0.0) if side == "L" else Vector2(1.0 * _SRC, 1.0 * _SRC)
+	var b_src := Vector2(3.0 * _SRC, 1.0 * _SRC) if side == "L" else Vector2(2.0 * _SRC, 2.0 * _SRC)
+	draw_texture_rect_region(tileset, Rect2(fx, top - 32.0, _TS, _TS), Rect2(t_src, Vector2(_SRC, _SRC)))
+	draw_texture_rect_region(tileset, Rect2(fx, bottom - 32.0, _TS, _TS), Rect2(b_src, Vector2(_SRC, _SRC)))
+
+func _draw_foothold(wall_x: float, cy: float, side: String, h: float) -> void:
+	var x: float = wall_x if side == "L" else wall_x - FOOTHOLD_D
+	var top: float = cy - h * 0.5
+	_draw_foothold_tiles(Rect2(x, top, FOOTHOLD_D, h), side)
+	_draw_wall_junction(wall_x, side, top, top + h)
+
+# Nub de 1 tile em grade de meia-célula (32 mundo = 16 src), compondo quadrantes.
+func _draw_foothold_tiles(rect: Rect2, side: String) -> void:
+	var hs := 32.0
+	var q  := 16.0
+	var rows := int(round(rect.size.y / hs))
+	var s_fill := Vector2(2 * 32 + 8, 1 * 32 + 8)
+	var s_top_w: Vector2; var s_top_c: Vector2; var s_face: Vector2
+	var s_bot_w: Vector2; var s_bot_c: Vector2
+	if side == "L":
+		s_top_w = Vector2(3 * 32, 16);  s_top_c = Vector2(0, 16)
+		s_face  = Vector2(3 * 32, 2 * 32 + 8)
+		s_bot_w = Vector2(1 * 32, 2 * 32);  s_bot_c = Vector2(3 * 32, 3 * 32)
+	else:
+		s_top_w = Vector2(3 * 32 + 16, 16);  s_top_c = Vector2(1 * 32 + 16, 3 * 32 + 16)
+		s_face  = Vector2(1 * 32 + 16, 8)
+		s_bot_w = Vector2(1 * 32 + 16, 2 * 32);  s_bot_c = Vector2(16, 2 * 32)
+	var wall_col := 0 if side == "L" else 1
+	for r in rows:
+		for c in 2:
+			var src: Vector2
+			if r == 0:
+				src = s_top_w if c == wall_col else s_top_c
+			elif r == rows - 1:
+				src = s_bot_w if c == wall_col else s_bot_c
+			else:
+				src = s_fill if c == wall_col else s_face
+			draw_texture_rect_region(tileset,
+				Rect2(rect.position.x + c * hs, rect.position.y + r * hs, hs, hs),
+				Rect2(src, Vector2(q, q)))
+
+# Baffle preso à parede: 2 fileiras de arte (A crosta, B fundo) com ponta
+# arredondada só no lado externo; junção côncava na coluna de face.
+func _draw_wall_plat(side: String, top: float) -> void:
+	var xl := shaft_rect.position.x
+	var xr := shaft_rect.end.x
+	var x0: float = xl if side == "L" else xr - plat_depth
+	var cols := int(plat_depth / _TS)
+	for row in 2:
+		var dy: float = top - _SRC + row * _TS
+		var straight := Vector2(3.0 * _SRC, 0.0) if row == 0 else Vector2(1.0 * _SRC, 2.0 * _SRC)
+		var cap: Vector2
+		if side == "L":
+			cap = Vector2(0.0, 0.0) if row == 0 else Vector2(3.0 * _SRC, 3.0 * _SRC)
+		else:
+			cap = Vector2(1.0 * _SRC, 3.0 * _SRC) if row == 0 else Vector2(0.0, 2.0 * _SRC)
+		for c in cols:
+			var dx: float = x0 + c * _TS
+			var outer: bool = (c == cols - 1) if side == "L" else (c == 0)
+			if not outer:
+				draw_texture_rect_region(tileset, Rect2(dx, dy, _TS, _TS),
+					Rect2(straight, Vector2(_SRC, _SRC)))
+				continue
+			if side == "L":
+				draw_texture_rect_region(tileset, Rect2(dx, dy, _TS * 0.5, _TS),
+					Rect2(straight + Vector2(_SRC * 0.5, 0.0), Vector2(_SRC * 0.5, _SRC)))
+				draw_texture_rect_region(tileset, Rect2(dx + _TS * 0.5, dy, _TS * 0.5, _TS),
+					Rect2(cap, Vector2(_SRC * 0.5, _SRC)))
+			else:
+				draw_texture_rect_region(tileset, Rect2(dx - _TS * 0.5, dy, _TS, _TS),
+					Rect2(cap, Vector2(_SRC, _SRC)))
+				draw_texture_rect_region(tileset, Rect2(dx + _TS * 0.5, dy, _TS * 0.5, _TS),
+					Rect2(straight, Vector2(_SRC * 0.5, _SRC)))
+	_draw_wall_junction(xl if side == "L" else xr, side, top, top + PLAT_T)
