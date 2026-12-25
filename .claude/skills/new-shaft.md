@@ -29,6 +29,7 @@ shaft.plat_depth = SHAFT_PLAT_DEPTH
 shaft.wall_plats = SHAFT_WALL_PLATS   # [nome, "L"/"R", top_y, espinhos_embaixo?]
 shaft.footholds  = SHAFT_FOOTHOLDS    # [nome, wall_x, cy, "L"/"R", h]
 shaft.spikes     = []                 # só se a fase tiver instant-kill (a 03 não tem)
+shaft.spike_tex  = preload("res://stages/stage_01/spikes.png")   # OBRIGATÓRIO se houver espinhos
 shaft.crumbles   = SHAFT_CRUMBLES     # [nome, cx, top_y, w]
 shaft.shaft_mode_requested.connect(_on_shaft_mode)   # -> _cam_ctrl.set_shaft_mode()
 shaft.player_reached_top.connect(_on_shaft_topped)   # grava respawn do lado de ENTRADA
@@ -107,12 +108,40 @@ parede. O gate de dimensões falha se um topo sair da grade.
 - Vão livre no lado oposto do baffle = `interior − plat_depth` ≥ **192** (alcance de pulo).
   Passo de wall-grab ≤ 160 (`WALL_GRAB_MAX_RISE`, conta a partir do apoio de partida).
 
+### Múltiplos de tamanho que o DESENHO exige (não só a grade)
+
+Os `_draw_*` escolhem as células por divisão inteira do tamanho. Tamanho fora do múltiplo some
+com a última fileira/coluna de arte — a colisão fica, a rocha não: "plataforma que acaba no nada".
+
+| Campo | Múltiplo | Quem conta |
+|---|---|---|
+| `plat_depth` | **64** | `_draw_wall_plat` (`cols = plat_depth / 64`) |
+| `crumbles[].w` | **64** | `_draw_crumble_tiles` (`cols = round(w / 64)`) |
+| `footholds[].h` | **32** | `_draw_foothold_tiles` (grade de meia-célula, `rows = round(h / 32)`) |
+
+`tests/test_shaft_dims.gd` (`_check_tile_multiples`) reprova os três.
+
+### Espinhos: arte junto da colisão, sempre
+
+`spikes` e `espinhos_embaixo?` montam `Area2D` de kill instantâneo. Sem `spike_tex` o kill fica
+**invisível** — `setup()` dá `push_error` e o gate de dimensões cobra o `Sprite2D` `<nome>Vis`
+(espinho de face) e `<nome>SpikesVis` (tira sob baffle). Se a fase não tem instant-kill, passe
+`spikes = []` e não ligue `espinhos_embaixo?`.
+
+### O teto tem de ter saída
+
+`mouth_rect` vazio **e** `ceiling_gap == Vector2.ZERO` ⇒ `_build_ceiling` tampa o shaft inteiro:
+subida sem saída. Uma fase que saia de LADO (não pela boca) precisa de `ceiling_gap` explícito.
+`ceiling_gap_error()` devolve o texto do problema (`""` = ok); `setup()` grita e o gate reprova.
+
 ### Gate de dimensões (`tests/test_shaft_dims.gd`)
 
 Acrescente a fase à lista de `_subjects()` (uma função `_stage_NN_shaft()` que lê as constantes
-`SHAFT_*` da cena) e à de `_respawn_subjects()` (`[nome, respawn_x, wall_x]`). Ele checa vão
-livre ≥ 192, grade, `wall_x` batendo com a face, e que **todo respawn cai do lado de entrada** da
-parede obrigatória (senão morrer no topo renasce onde não há como voltar a morrer/avançar).
+`SHAFT_*` da cena) e à de `_respawn_subjects()`
+(`[nome, respawn_x, wall_x, climb_x]` — `climb_x` é um X DENTRO da subida, e é dele que o teste
+deriva o lado de entrada; nunca assuma entrada pela esquerda). Ele checa vão livre ≥ 192, grade,
+múltiplos de tile, vão de teto, `wall_x` batendo com a face, e que **todo respawn cai do lado de
+entrada** da parede obrigatória (senão morrer no topo renasce onde não há como voltar a morrer/avançar).
 `save_checkpoint(SHAFT_RESPAWN, 1)` em `player_reached_top` (com guarda `checkpoint_index <= 1`).
 
 ```bash

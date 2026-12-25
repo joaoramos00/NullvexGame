@@ -21,7 +21,7 @@ func path() -> Array:
 		{"t": "walk_to", "x": 2050.0},
 		# Poço 2900–3100 com catch em 864 (entrada da alcova secreta, gate do Voltrix —
 		# o bot não tem habilidade, então só atravessa por cima do teto da alcova, que é
-		# piso normal em 3100–3400).
+		# piso normal em 3164–3400).
 		# O portao some sob o bot, abrindo a coluna 3100-3164 (chao 928): pula de 3080 por cima dela.
 		{"t": "walk_to", "x": 2980.0, "land": true},
 		{"t": "jump_to", "x": 3300.0, "jump_x": 3080.0},

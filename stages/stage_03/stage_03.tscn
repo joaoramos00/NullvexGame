@@ -34,12 +34,10 @@ stage_id = 3
 [node name="AmmoGate" parent="." instance=ExtResource("4_col")]
 position = Vector2(2780, 740)
 collectible_type = 7
-stage_id = 3
 
 [node name="AmmoShaft" parent="." instance=ExtResource("4_col")]
 position = Vector2(10500, 740)
 collectible_type = 7
-stage_id = 3
 
 [node name="Voltrix" parent="." instance=ExtResource("9_boss")]
 position = Vector2(20700, 700)

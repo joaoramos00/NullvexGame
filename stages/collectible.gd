@@ -14,6 +14,9 @@ const COLORS := {
 }
 
 @export var collectible_type: Type = Type.HEART
+## Chave de "já coletado" por fase. IGNORADO por ABILITY_AMMO (o único não
+## permanente: reaparece a cada entrada, sem registro por fase) — não o preencha
+## nas .tscn desse tipo, lê como se o pickup fosse por fase e não é.
 @export var stage_id: int = 0
 @export var subtank_index: int = 0
 @export var armor_piece: String = ""

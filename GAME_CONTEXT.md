@@ -59,11 +59,15 @@ shaft.plat_depth                            # vão livre = interior - plat_depth
 shaft.wall_plats  # [nome, "L"|"R", top_y, espinhos_embaixo?]
 shaft.footholds   # [nome, wall_x, cy, "L"|"R", h]
 shaft.spikes      # [nome, wall_x, cy, "L"|"R", h]  (instant-kill; só se a fase mata)
+shaft.spike_tex   # OBRIGATÓRIO se houver spikes ou espinhos_embaixo (setup() grita se null)
 shaft.crumbles    # [nome, cx, top_y, w]
 shaft.ceiling_gap # Vector2; ZERO = deriva da boca
 shaft.shaft_mode_requested(active)          # -> CameraController.set_shaft_mode
 shaft.player_reached_top                    # -> StageManager.save_checkpoint(respawn de ENTRADA, 1)
-shaft.camera_lock_requested(center, zoom) / shaft.checkpoint_triggered(respawn, idx)
+# (só esses dois sinais: ao contrário do CorridorSection, a peça NÃO emite
+#  camera_lock_requested nem checkpoint_triggered — a câmera é modo, e o
+#  checkpoint do topo é decisão da fase)
+shaft.ceiling_gap_error() -> String          # "" = ok; texto = o teto selaria a subida
 shaft.setup(player)                         # chamar DEPOIS de add_child e de preencher os @export
 ShaftSection.spike_depth(side) / strip_band(top_y)   # estáticos, usados pelo gate de dimensões
 
