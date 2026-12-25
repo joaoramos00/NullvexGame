@@ -63,10 +63,11 @@ Endpoint imagem genérica (Pixflux): `POST https://api.pixellab.ai/v1/generate-i
 | Plan 13 ✅ | Inimigos nas fases — EnemyBase (grunt) + EnemyFlyer em stages 01-08 (4 grunts + 1 flyer por fase) |
 | Plan 14 ✅ | Polimento — contact damage (ContactZone Area2D), hit flash (branco 0.1s), death_effect.tscn (círculo expansivo), flicker de invencibilidade do player |
 | Plan 15 ✅ | Audio — AudioLibrary autoload (null streams), play_bgm nas 3 cenas base, play_sfx em jump/shoot/attack/damage/death/collectible |
+| Plan 16 ✅ | Verticalidade e portões (piloto fase 03) — `ShaftSection`, `AbilityGate`, munição de habilidade; fase 04 só ganhou a alcova do portão. Rollout nas fases 02, 04-08 = Plano 17 (pendente) |
 
 ### Planos Pendentes
 
-Nenhum plano pendente. Desenvolvimento principal concluído.
+Plano 17 — rollout de shaft + portão nas fases 02, 04, 05, 06, 07 e 08 (e decidir se o `ice_gate` migra para o `AbilityGate`), usando a skill `new-shaft`. Desenvolvimento principal concluído.
 
 ---
 
@@ -85,6 +86,10 @@ Nenhum plano pendente. Desenvolvimento principal concluído.
 - **Grupo `"no_wall_grab"`** — qualquer `StaticBody2D` nesse grupo se torna parede lisa: bloqueia o player (colisão normal), mas desativa wall grab, wall jump e cap de queda (gravidade plena). O `character_base.gd` detecta via `get_slide_collision()` a cada frame. Para ativar: `body.add_to_group("no_wall_grab")`. O `CorridorSection` já aplica isso ao vidro lateral automaticamente.
 - **Painel imgdebug — aba "Plataformas"** (`ui/img_debug.gd`, classe `_PlatformView`): visualizadores de layout via marching-squares (`_fp_tile`). Modos: `platform`, `room` (sala vista por dentro), `floor_platform` (piso + plataforma elevada + piso), e **`floor_platform_hole`** = botão **"Piso+Buraco"** (piso + plataforma elevada + **abismo** de um lado). O botão **"Espelhar"** alterna `mirror_hole` (false = buraco à direita, true = à esquerda). O penhasco sai automático do `_fp_tile` ao vazar as colunas do lado do buraco em `_fp_solid` (helper `_fp_hole_dir()` → +1/-1/0). Para pedir: "modo Piso+Buraco" / "layout piso+plataforma+buraco".
 - **Saliência agarrável (foothold)** — parede curta agarrável (sem `no_wall_grab`) que projeta 1 tile pra dentro do shaft; mecânica = wall-grab padrão. Helper `_z4_foothold` (stage 01) + modo "Saliência" na aba "Plataformas" do imgdebug. Ver skill `new-foothold`.
+- **ShaftSection** (`stages/shaft_section.gd`) — Node2D reutilizável: subida vertical OBRIGATÓRIA por wall-jump (zigue-zague de baffles + saliências, espinhos e crumbles opcionais). Tabelas `@export` no formato das `_Z4_*` da fase 01; emite `shaft_mode_requested`, `checkpoint_triggered`, `player_reached_top` (a fase grava o respawn do lado de ENTRADA da parede). A fase monta a parede obrigatória, o teto (`_CEILxx_SEGS`) e a descida; `outside_fill` = 0 se o shaft sobe em céu aberto. Regras: topos ≡ 32 (mod 64), vão livre ≥ 192, regra das lajes. Gate: `tests/test_shaft_dims.gd`. Piloto: fase 03 (`SHAFT_*` em `stage_03_scene.gd`). Skill `new-shaft`.
+- **AbilityGate** (`stages/ability_gate.gd`) — StaticBody2D com `required_ability`; só abre com o projétil daquela habilidade de boss (`source_id`) e habilidade desbloqueada; some sob `DebugBoot.bot_enabled` (o bot nunca entra numa alcova: defeito de geometria lá dentro só se acha medindo). Esconde o opcional da fase, nunca saída/checkpoint/arena. Padrão `_secret_alcove` (fases 03 e 04). O `ice_gate` da fase 02 segue separado.
+- **Munição de habilidade** — `GameManager.refill_all_ability_ammo()` na entrada de cada fase (`stage_scene.gd`) é o que garante que o portão abre; `Collectible.Type.ABILITY_AMMO` (7, reaparece a cada entrada) recarrega só `selected_boss_ability`, então é conveniência, não rede de segurança.
+- **Teto de colisão = `SegmentShape2D`** (`_CEILxx_SEGS`) — pisável por cima; pode deixar o player em pé dentro de rocha desenhada no topo de um shaft. Limitação conhecida nas 7 fases, fora do Plano 16 (a cura é colisão retangular no teto).
 
 ---
 
@@ -126,6 +131,8 @@ Só a Nyxal é jogável (usa o savedata do Zael: `zael_armor`, `zael_shot_types`
 | 07 | Luxar | Pernas | — | ✓ | ✓ | — |
 | 08 | Terragor | — | Cannon | ✓ | ✓ | ✓ |
 
+**Munição (`Collectible.Type.ABILITY_AMMO`):** colectável não permanente (reaparece a cada entrada) que recarrega só a habilidade selecionada; a recarga garantida é a da entrada na fase. Portões de habilidade (`AbilityGate`) guardam o 1UP/sub-tank da fase — ver `new-shaft`.
+
 Efeitos (em `characters/ranged/zael.gd`): Capacete = seta-radar pro colectável mais próximo (grupo `"collectible"`); Torso = −50% dano; Braços = +1 nível de carga (Rapid: 8 direções com ↑/↓); Pernas = 2º pulo no ar → anda no ar 0.6s; armadura completa = Nova Buster (`pierce = -1`). Tiros: `Zael.SHOT_SPECS`; troca no Stage Select (ENTER no canto SHOTS).
 
 **Habilidades de boss carregadas** (`characters/ranged/player_charged.gd`, `Zael._use_charged_ability`): exigem Braços; segurar Z até a carga máxima (1.2s) e soltar; custa 3 de munição (toque = versão normal, custa 1). Ignarath = investida de chamas invulnerável · Cryovex = bloco de gelo (plataforma 4s) · Voltrix = raio em todo inimigo visível · Gravitus = buraco negro (puxa inimigos, anula projéteis) · Galerix = tornado + super pulo · Umbraex = leque de 8 kunais · Luxar = escudo de 3 orbes (6s, anula projéteis) · Terragor = ondas de pedra pelo chão (derrubam entulho de uma vez).
@@ -165,6 +172,7 @@ Cadeia: `Gravitus→Galerix→Ignarath→Cryovex→Terragor→Voltrix→Umbraex�
 
 - **Design spec:** `docs/superpowers/specs/2026-05-19-megaman-inspired-game-design.md`
 - **Plano 01:** `docs/superpowers/plans/2026-05-19-plan-01-foundation.md`
+- **Design verticalidade e portões:** `docs/superpowers/specs/2026-12-25-x-verticalidade-e-portoes-design.md`
 - **Template corredor:** `docs/corredor_template.md`
 - **Corredor Stage 00 (Corr1):** `docs/stage_00/corredor.md`
 
@@ -189,6 +197,7 @@ Skills locais em `.claude/skills/`. Invocar dizendo "use a skill X" ou `/X`.
 | `new-boss-room` | Criar/corrigir a sala/arena de um boss ou miniboss (destino de um corredor) — regra de múltiplos de 64px, padrão selado (stage_00) vs porta aberta+trigger (stage_01) |
 | `new-foothold` | Criar saliência agarrável (foothold) num shaft — parede curta que projeta 1 tile, com modo "Saliência" no imgdebug |
 | `new-wall-element` | Elemento preso à parede de shaft: plataforma, obstáculo ou espinhos (na face da parede / sob a plataforma) — grupo "Parede" no imgdebug |
+| `new-shaft` | Subida vertical obrigatória (`ShaftSection`) e/ou portão de habilidade (`AbilityGate`) numa fase: grade, regra das lajes, gate de dimensões, sonda de geometria, caminho de bot (armadilha da sombra, `exit_x`, `patience`), soft-lock da alcova |
 | `new-imgdebug-tile-mode` | Criar novo modo de referência visual composto na aba Plataformas do imgdebug (ex: piso+parede, teto+parede+piso) — marching-squares via `_fp_tile_for`/extensão, `mirror_hole`, wiring de UI |
 | `floor-tile-draw-offset` | Regra do offset `-32px` e FILL vs BOTTOM tile ao escrever um `_draw_*` manual de piso/teto fora de `_draw_platform_tiles` — evita bug "personagem flutua acima do piso" |
 | `run-tests` | Rodar testes headless do Godot, reportar PASS/FAIL |

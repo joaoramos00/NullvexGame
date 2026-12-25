@@ -49,6 +49,42 @@ GameManager.save_game()
 GameManager.load_game()
 ```
 
+### Peças reutilizáveis de fase (Plano 16)
+```gdscript
+# ShaftSection (stages/shaft_section.gd) — subida obrigatória por wall-jump
+var shaft := ShaftSection.new()
+shaft.tileset / shaft.outside_fill          # textura; 0 = céu aberto, 320 = cavado em rocha
+shaft.shaft_rect / shaft.mouth_rect         # Rect2 do corpo e da boca (faces x = position.x / end.x)
+shaft.plat_depth                            # vão livre = interior - plat_depth (>= 192)
+shaft.wall_plats  # [nome, "L"|"R", top_y, espinhos_embaixo?]
+shaft.footholds   # [nome, wall_x, cy, "L"|"R", h]
+shaft.spikes      # [nome, wall_x, cy, "L"|"R", h]  (instant-kill; só se a fase mata)
+shaft.crumbles    # [nome, cx, top_y, w]
+shaft.ceiling_gap # Vector2; ZERO = deriva da boca
+shaft.shaft_mode_requested(active)          # -> CameraController.set_shaft_mode
+shaft.player_reached_top                    # -> StageManager.save_checkpoint(respawn de ENTRADA, 1)
+shaft.camera_lock_requested(center, zoom) / shaft.checkpoint_triggered(respawn, idx)
+shaft.setup(player)                         # chamar DEPOIS de add_child e de preencher os @export
+ShaftSection.spike_depth(side) / strip_band(top_y)   # estáticos, usados pelo gate de dimensões
+
+# AbilityGate (stages/ability_gate.gd) — StaticBody2D, layer 1, HitDetector (Area2D) mask 8
+var g := AbilityGate.new()
+g.required_ability = "terragor"   # id do boss; só o projétil com source_id igual abre
+g.size = Vector2(64, 64)
+g.gate_destroyed                  # sinal
+g.try_destroy(source_id) -> bool  # exige habilidade desbloqueada
+# some (queue_free) sob DebugBoot.bot_enabled
+```
+
+### Munição de habilidade
+```gdscript
+GameManager.boss_ability_ammo[id]            # int por habilidade
+GameManager.refill_ability_ammo(id)          # enche uma (ABILITY_MAX_AMMO, default 10)
+GameManager.refill_all_ability_ammo()        # enche as DESBLOQUEADAS; chamado em stage_scene._ready
+Collectible.Type.ABILITY_AMMO                # 7; reaparece a cada entrada; recarrega só selected_boss_ability
+```
+A garantia de que o portão abre é a recarga na entrada da fase, não o pickup.
+
 ### StageManager
 ```gdscript
 StageManager.current_stage_id         # int (-1 = nenhuma)
@@ -282,7 +318,7 @@ script = ExtResource("1")
 "D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_xxx.tscn
 ```
 
-**Saída esperada:** última linha deve ser `ALL TESTS PASSED` e exit code 0.
+**Saída esperada:** exit code 0, nenhuma linha `FAIL:` e o marcador de sucesso do teste. O projeto tem DUAS convenções: a maioria imprime `ALL TESTS PASSED`; outros imprimem a sua (`test_game_manager` termina em `=== All GameManager tests passed ===`, `test_stage_bot` em `N passed, 0 failed`, vários só `PASS: <nome>`). Ver skill `run-tests`.
 
 ---
 
@@ -305,5 +341,8 @@ script = ExtResource("1")
 - `take_damage` do enemy aceita `(amount: int, _source: String = "")` — passar 2 args é OK
 - `body_entered` em Area2D não dispara para overlaps pré-existentes ao spawn → usar `get_overlapping_bodies()` como fallback
 - `params.exclude` em PhysicsRayQueryParameters2D exige `Array[RID]` tipado — não passar Array genérico
+- Teto de colisão das fases é `SegmentShape2D` — pisável por cima (limitação conhecida, ver CLAUDE.md)
+- `AbilityGate` some sob `DebugBoot.bot_enabled`: o bot nunca testa o interior de uma alcova — confira a saída por geometria
+- `patience` de segmento do bot = segundos PARADO, não orçamento; subir não conserta passo impossível
 - Testes usam `extends Node`, NÃO `extends SceneTree` — SceneTree não carrega autoloads
 - Export web: caminho correto é `export/web/index.html`, não `.godot/exported/`
