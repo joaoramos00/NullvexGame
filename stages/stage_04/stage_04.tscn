@@ -32,7 +32,7 @@ collectible_type = 6
 stage_id = 4
 
 [node name="RapidZael" parent="." instance=ExtResource("4_col")]
-position = Vector2(3270, 1010)
+position = Vector2(3250, 872)
 collectible_type = 4
 ability_id = "rapid"
 

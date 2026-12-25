@@ -19,8 +19,10 @@ func path() -> Array:
 		{"t": "screenshot", "label": "01_z1_ilha"},
 		{"t": "walk_to", "x": 2050.0},
 		{"t": "walk_to", "x": 2700.0},                 # atravessa o Z1_Rail1 (2100–2420)
-		# Poço recuperável 2900–3100 (fundo 896): cai e sobe pelo auto-hop (96px < 117).
-		{"t": "walk_to", "x": 3300.0, "land": true, "patience": 15.0},
+		# Poço recuperável 2900–3100 (fundo 864): cai e sobe pelo auto-hop (64px < 117).
+		# O portao some sob o bot, abrindo a coluna 3100-3164 (chao 928): pula de 3080 por cima dela.
+		{"t": "walk_to", "x": 2980.0, "land": true},
+		{"t": "jump_to", "x": 3300.0, "jump_x": 3080.0},
 		{"t": "screenshot", "label": "02_z1_poco"},
 		{"t": "walk_to", "x": 4700.0, "patience": 20.0},  # Rail2 (3600–3920) + Rail3 (4200–4520)
 		{"t": "screenshot", "label": "03_z1_fim"},

@@ -19,10 +19,12 @@ func path() -> Array:
 		{"t": "walk_to", "x": 1550.0},
 		{"t": "screenshot", "label": "01_z1_ilha"},
 		{"t": "walk_to", "x": 2050.0},
-		# Poço 2900–3100 com catch em 896 (entrada da alcova secreta, gate do Voltrix —
+		# Poço 2900–3100 com catch em 864 (entrada da alcova secreta, gate do Voltrix —
 		# o bot não tem habilidade, então só atravessa por cima do teto da alcova, que é
 		# piso normal em 3100–3400).
-		{"t": "walk_to", "x": 3300.0, "land": true, "patience": 20.0},
+		# O portao some sob o bot, abrindo a coluna 3100-3164 (chao 928): pula de 3080 por cima dela.
+		{"t": "walk_to", "x": 2980.0, "land": true},
+		{"t": "jump_to", "x": 3300.0, "jump_x": 3080.0},
 		{"t": "screenshot", "label": "02_z1_alcova"},
 		# Vão mortal 4200–4380 (180px) com o Z1_Well1 por cima (parado no bot).
 		{"t": "walk_to", "x": 4150.0, "land": true},

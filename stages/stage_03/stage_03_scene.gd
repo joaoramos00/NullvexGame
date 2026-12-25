@@ -425,19 +425,22 @@ func _bolt(n: String, x: float, surface_y: float, phase: float = 0.0, height: fl
 # ALCOVA do 1UP sob o piso 3100–3400, selada por AbilityGate de Terragor (a
 # fraqueza do Voltrix). Só guarda o prêmio: o caminho (piso topo 800) segue
 # inteiro por cima, então o portão nunca tranca a progressão.
-# Interior x 3164–3336, chão topo 1056, teto 800–864; degrau de escape topo 960.
+# Interior x 3164–3336 (vão 96), chão topo 928, teto fino 800–832; coluna do portão 3100–3164 aberta.
 func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String, required: String) -> void:
-	_floor_seg(zone, x_in, x_end, FLOOR_Y, 1)                        # teto da alcova (800..864)
-	_floor_seg(zone, x_in, x_end, FLOOR_Y + 256.0)                   # chão (top 1056)
-	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y + 64.0, 3)         # selo direito
-	_floor_seg(zone, x_in + 64.0, x_in + 128.0, FLOOR_Y + 160.0, 1)  # degrau de escape (top 960)
+	# Teto fino (800..832) começando em x_in+64: a coluna do portão fica ABERTA em cima,
+	# senão o vão de saída (pit topo 864 vs teto 800..864) mede 32px < corpo de 80px.
+	# Interior x_in+64..x_end-64, chão topo 928, vão livre 96. Saída: da coluna (pé 928)
+	# o pulo de 117.6 chega a 810 e passa o topo do poço (864). Topo do gate = 864 (rente ao poço).
+	_solid_block(zone, "%s_Roof" % gate_name, (x_in + 64.0 + x_end) * 0.5, FLOOR_Y + 16.0, x_end - x_in - 64.0, 32.0)
+	_floor_seg(zone, x_in, x_end, FLOOR_Y + 128.0, 1)                # chão da alcova (top 928)
+	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y, 3)                # selo direito (800..992)
 	var gate := AbilityGate.new()
 	gate.name = gate_name
 	gate.required_ability = required
 	gate.collision_layer = 1
 	gate.collision_mask = 0
-	gate.size = Vector2(64.0, 192.0)
-	gate.position = Vector2(x_in + 32.0, FLOOR_Y + 160.0)
+	gate.size = Vector2(64.0, 64.0)
+	gate.position = Vector2(x_in + 32.0, FLOOR_Y + 96.0)
 	var det := Area2D.new()
 	det.name = "HitDetector"
 	var dcs := CollisionShape2D.new()
@@ -453,7 +456,7 @@ func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String, 
 	cover.name = gate_name + "Cover"
 	cover.set("tex", _cached_override_tex(_zone_tile_path(zone)))
 	cover.z_index = 7
-	cover.set("rects", [Rect2(x_in + 64.0, FLOOR_Y + 64.0, x_end - x_in - 128.0, 192.0)])
+	cover.set("rects", [Rect2(x_in + 64.0, FLOOR_Y + 32.0, x_end - x_in - 128.0, 96.0)])
 	add_child(cover)
 	gate.gate_destroyed.connect(func():
 		if is_instance_valid(cover):
@@ -465,7 +468,7 @@ func _build_zone1() -> void:
 	_floor_seg("Z1", 1904.0, 2600.0, FLOOR_Y)
 	_shock_rail("Z1_Rail1", 2260.0, FLOOR_Y, 320.0)
 	_floor_seg("Z1", 2600.0, 2900.0, FLOOR_Y)
-	_floor_seg("Z1", 2900.0, 3100.0, FLOOR_Y + 96.0)     # catch do poço (entrada da alcova)
+	_floor_seg("Z1", 2900.0, 3100.0, FLOOR_Y + 64.0)     # catch do poço, topo 864 (entrada da alcova)
 	_secret_alcove("z1", 3100.0, 3400.0, "Z1_TerragorGate", "terragor")
 	_floor_seg("Z1", 3400.0, 4800.0, FLOOR_Y)
 	_shock_rail("Z1_Rail2", 3760.0, FLOOR_Y, 320.0, 0.0)

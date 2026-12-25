@@ -27,7 +27,7 @@ collectible_type = 2
 armor_piece = "torso"
 
 [node name="LifeUp" parent="." instance=ExtResource("4_col")]
-position = Vector2(3280, 1000)
+position = Vector2(3250, 872)
 collectible_type = 6
 stage_id = 3
 
