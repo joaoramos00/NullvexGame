@@ -8,11 +8,12 @@
 #
 # Player limitante = Zael (caixa 40×80). Pulo: altura 118, alcance 196 (→192 no
 # grid). O gate mede o vão livre horizontal nas faixas de y COM projeção, cada
-# projeção com a própria profundidade: saliências 64px, espinhos 24px na parede L
-# / 29px na R (embeds assimétricos de playtest — o kill Area2D é mais largo, mas
-# isso não bloqueia passagem), baffles e tiras de espinho sob baffle `plat_depth`
-# (a tira conta da parede até a borda interna, pois o corredor de montaria junto à
-# parede não é passagem).
+# projeção com a própria profundidade, SEMPRE derivada das constantes de
+# `ShaftSection`: saliências `FOOTHOLD_D`, espinhos `spike_depth(side)` (embeds
+# assimétricos de playtest — o kill Area2D é mais largo, mas isso não bloqueia
+# passagem), baffles e tiras de espinho sob baffle `plat_depth` (a tira conta da
+# parede até a borda interna, pois o corredor de montaria junto à parede não é
+# passagem).
 # Crumbles e plataformas avulsas ficam FORA do gate: são pousos transitórios no
 # meio do vão (cai-se pelos dois lados; o modelo "vão a partir de uma parede" não
 # os representa). Passo vertical ≤118 e folga ≥80 seguem checagem manual.
@@ -21,9 +22,10 @@ extends Node
 const MIN_CLEAR_H := 192.0   # vão livre onde há projeção (= alcance de pulo no grid)
 const MIN_PASS_W  := 96.0    # largura de passagem (player 40 + folga)
 
-const _SAMPLE_STEP   := 32.0
-const _SPIKE_DEPTH_L := 24.0
-const _SPIKE_DEPTH_R := 29.0
+const _SAMPLE_STEP := 32.0
+# NENHUMA dimensão de elemento é redigitada aqui: profundidades e faixas saem de
+# `ShaftSection` (`spike_depth`, `strip_band`, `FOOTHOLD_D`, `PLAT_T`). O gate
+# validando números que a peça não constrói mais é exatamente a falha a evitar.
 
 # ─── Sujeitos ─────────────────────────────────────────────────────────────────
 # Fases novas: acrescente `{"name": ..., "shaft": <ShaftSection montado>}` aqui.
@@ -74,8 +76,25 @@ func _stage_01_shaft() -> ShaftSection:
 ## Devolve as violações de `shaft`; vazio = ok.
 func check(shaft: ShaftSection) -> Array[String]:
 	var out: Array[String] = []
+	out.append_array(_check_wall_x(shaft))
 	out.append_array(_check_grid(shaft))
 	out.append_array(_check_clearance(shaft))
+	return out
+
+# `wall_x` nas tabelas de saliências e espinhos é redundante com `shaft_rect` +
+# `side`. A redundância é deliberada (deixa colar as linhas da fase 01 sem
+# reescrever), mas um campo redundante que ninguém confere é PIOR que campo
+# nenhum: um typo, ou um `shaft_rect` redimensionado sem atualizar as linhas,
+# faria `_check_clearance` descartar a projeção em silêncio — e a peça ainda
+# assim construiria a geometria a partir desse `wall_x` errado.
+func _check_wall_x(shaft: ShaftSection) -> Array[String]:
+	var out: Array[String] = []
+	for table: Array in [shaft.footholds, shaft.spikes]:
+		for row in table:
+			var expected := shaft.wall_face_x(row[3])
+			if not is_equal_approx(row[1], expected):
+				out.append("wall_x: %s tem wall_x %.0f, mas a face %s do envelope é %.0f"
+					% [row[0], row[1], row[3], expected])
 	return out
 
 # Topos SEMPRE ≡ 32 (mod 64): as células de junção caem exatas no grid da parede.
@@ -150,23 +169,29 @@ func _check_clearance(shaft: ShaftSection) -> Array[String]:
 				% [worst_clear, MIN_CLEAR_H, yt, yb, worst_y])
 	return out
 
-# Projeções: [wall_x, cy, h, side, depth]
+# Projeções: [wall_x, cy, h, side, depth, nó] — todas derivadas de `ShaftSection`.
+# O índice 5 é o nome do nó que a peça constrói para aquela projeção: é por ele
+# que `_test_projection_model_matches_built_geometry` confere o MODELO contra a
+# geometria de verdade (ver nota lá).
 func _projections(shaft: ShaftSection) -> Array:
 	var projs: Array = []
 	for f in shaft.footholds:
-		projs.append([f[1], f[2], f[4], f[3], ShaftSection.FOOTHOLD_D])
+		projs.append([f[1], f[2], f[4], f[3], ShaftSection.FOOTHOLD_D, f[0]])
 	for sp in shaft.spikes:
-		var depth: float = _SPIKE_DEPTH_L if sp[3] == "L" else _SPIKE_DEPTH_R
-		projs.append([sp[1], sp[2], sp[4], sp[3], depth])
+		projs.append([sp[1], sp[2], sp[4], sp[3], ShaftSection.spike_depth(sp[3]), sp[0]])
 	for bf in shaft.wall_plats:
 		var wall_x: float = shaft.wall_face_x(bf[1])
-		# baffle: 64px de espessura (colisão [top, top+64])
+		# baffle: colisão [top, top + PLAT_T]
 		projs.append([wall_x, bf[2] + ShaftSection.PLAT_T * 0.5, ShaftSection.PLAT_T,
-			bf[1], shaft.plat_depth])
+			bf[1], shaft.plat_depth, bf[0]])
 		if bf[3]:
-			# tira de espinhos sob a plat: 64px com base 1/4 tile embutida na
-			# rocha (kill top+48..top+112)
-			projs.append([wall_x, bf[2] + 80.0, 64.0, bf[1], shaft.plat_depth])
+			# Tira de espinhos sob a plat: kill em [top + STRIP_DROP, +STRIP_D]
+			# (hoje top+57..top+89). Profundidade = plat_depth: a tira conta da
+			# parede até a borda interna, pois o corredor de montaria junto à
+			# parede não é passagem.
+			var band := ShaftSection.strip_band(bf[2])
+			projs.append([wall_x, band.x, band.y, bf[1], shaft.plat_depth,
+				"%sSpikesHurt" % bf[0]])
 	return projs
 
 # ─── Testes ───────────────────────────────────────────────────────────────────
@@ -177,6 +202,10 @@ func _ready() -> void:
 	_test_subjects_clean()
 	_test_closed_gap_is_caught()
 	_test_off_grid_top_is_caught()
+	_test_wall_x_mismatch_is_caught()
+	_test_setup_keeps_climb_walls_grabbable()
+	_test_offset_mouth_and_explicit_ceiling_gap()
+	_test_projection_model_matches_built_geometry()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -196,6 +225,11 @@ func _test_subjects_clean() -> void:
 		var shaft: ShaftSection = subj["shaft"]
 		if shaft.wall_plats.is_empty() or shaft.footholds.is_empty():
 			_fail("%s: tabelas do shaft vazias (layout não carregou?)" % subj["name"])
+			continue
+		# Sem isto o teste positivo passa à toa: zero projeções ⇒ nada a medir ⇒
+		# `check()` vazio. Uma regressão que esvaziasse as tabelas leria como PASS.
+		if _projections(shaft).is_empty():
+			_fail("%s: nenhuma projeção medida (regressão de tabela?)" % subj["name"])
 			continue
 		var v := check(shaft)
 		if not v.is_empty():
@@ -241,4 +275,147 @@ func _test_off_grid_top_is_caught() -> void:
 		print("PASS: topo fora do grid ⇒ 1 violação de grade (%s)" % v[0])
 	else:
 		_fail("topo fora do grid: esperava 1 violação de grade, veio %s" % str(v))
+	shaft.free()
+
+# wall_x que não bate com a face do envelope ⇒ violação (e não descarte silencioso).
+func _test_wall_x_mismatch_is_caught() -> void:
+	var shaft := _stage_01_shaft()
+	var foots: Array = shaft.footholds.duplicate(true)
+	foots[0][1] = (foots[0][1] as float) + 64.0   # face direita "errada"
+	shaft.footholds = foots
+	var v := check(shaft)
+	var hits := 0
+	for msg: String in v:
+		if msg.begins_with("wall_x:"):
+			hits += 1
+	if v.size() == 1 and hits == 1:
+		print("PASS: wall_x fora da face ⇒ 1 violação de wall_x (%s)" % v[0])
+	else:
+		_fail("wall_x fora da face: esperava 1 violação de wall_x, veio %s" % str(v))
+	shaft.free()
+
+# ─── Testes estruturais: o que setup() realmente monta ────────────────────────
+# A INVARIANTE central da peça: as paredes de escalada NUNCA entram em
+# "no_wall_grab" (isso desligaria wall grab/wall jump e cap de queda, matando a
+# razão de ser do shaft). Só teto e blocos de espinho entram.
+
+const _CLIMB_WALLS := ["Shaft_Wall_L", "Shaft_Wall_R", "Mouth_Wall_R"]
+
+func _test_setup_keeps_climb_walls_grabbable() -> void:
+	var shaft := _stage_01_shaft()
+	add_child(shaft)
+	shaft.setup(null)
+	var ok := true
+	for n: String in _CLIMB_WALLS:
+		var body := shaft.get_node_or_null(n) as StaticBody2D
+		if body == null:
+			_fail("setup(): %s não foi montada" % n); ok = false; continue
+		if body.is_in_group("no_wall_grab"):
+			_fail("setup(): %s entrou em no_wall_grab — wall jump desligado" % n); ok = false
+	# Geometria das paredes, conferida contra o shaft Z4 da fase 01.
+	ok = _expect_body(shaft, "Shaft_Wall_R", Vector2(17904.0, 786.0), Vector2(64.0, 2844.0)) and ok
+	ok = _expect_body(shaft, "Mouth_Wall_R", Vector2(17552.0, -831.0), Vector2(64.0, 390.0)) and ok
+	# Parede esquerda alinhada à boca: uma peça só, de -1026 a 2208, sem degrau.
+	ok = _expect_body(shaft, "Shaft_Wall_L", Vector2(17392.0, 591.0), Vector2(64.0, 3234.0)) and ok
+	# Teto: boca alinhada à esquerda ⇒ UMA tampa, cobrindo [17520, 17872].
+	ok = _expect_body(shaft, "Shaft_TopCap1", Vector2(17696.0, -652.0), Vector2(352.0, 32.0)) and ok
+	if shaft.get_node_or_null("Shaft_TopCap2") != null:
+		_fail("setup(): tampa extra com a boca alinhada à esquerda"); ok = false
+	# O teto SIM entra em no_wall_grab (é teto, não superfície de escalada).
+	var cap := shaft.get_node_or_null("Shaft_TopCap1") as StaticBody2D
+	if cap != null and not cap.is_in_group("no_wall_grab"):
+		_fail("setup(): Shaft_TopCap1 deveria estar em no_wall_grab"); ok = false
+	# Blocos sólidos de espinho idem, e cada um com a sua Area2D de kill.
+	for sp in shaft.spikes:
+		var body := shaft.get_node_or_null(sp[0]) as StaticBody2D
+		if body == null or not body.is_in_group("no_wall_grab"):
+			_fail("setup(): espinho %s ausente ou fora de no_wall_grab" % sp[0]); ok = false
+		if shaft.get_node_or_null("%sHurt" % sp[0]) == null:
+			_fail("setup(): espinho %s sem Area2D de kill" % sp[0]); ok = false
+	if ok:
+		print("PASS: setup() — paredes de escalada agarráveis, teto/espinhos em no_wall_grab")
+	remove_child(shaft)
+	shaft.free()
+
+# Boca deslocada (não alinhada à esquerda) + ceiling_gap explícito: os dois ramos
+# que a fase 01 nunca exercita.
+func _test_offset_mouth_and_explicit_ceiling_gap() -> void:
+	var shaft := _stage_01_shaft()
+	shaft.mouth_rect  = Rect2(17600.0, -1026.0, 96.0, 390.0)   # boca no meio
+	shaft.ceiling_gap = Vector2(17600.0, 17696.0)              # vão sob a boca
+	add_child(shaft)
+	shaft.setup(null)
+	var ok := true
+	# Boca não alinhada ⇒ parede esquerda PRÓPRIA da boca, e a do corpo para no topo.
+	ok = _expect_body(shaft, "Mouth_Wall_L", Vector2(17568.0, -831.0), Vector2(64.0, 390.0)) and ok
+	ok = _expect_body(shaft, "Mouth_Wall_R", Vector2(17728.0, -831.0), Vector2(64.0, 390.0)) and ok
+	ok = _expect_body(shaft, "Shaft_Wall_L", Vector2(17392.0, 786.0), Vector2(64.0, 2844.0)) and ok
+	# Vão no meio do teto ⇒ DUAS tampas: [17424,17600] e [17696,17872].
+	ok = _expect_body(shaft, "Shaft_TopCap1", Vector2(17512.0, -652.0), Vector2(176.0, 32.0)) and ok
+	ok = _expect_body(shaft, "Shaft_TopCap2", Vector2(17784.0, -652.0), Vector2(176.0, 32.0)) and ok
+	for n: String in ["Mouth_Wall_L", "Mouth_Wall_R", "Shaft_Wall_L"]:
+		var body := shaft.get_node_or_null(n) as StaticBody2D
+		if body != null and body.is_in_group("no_wall_grab"):
+			_fail("boca deslocada: %s entrou em no_wall_grab" % n); ok = false
+	if ok:
+		print("PASS: boca deslocada + ceiling_gap explícito ⇒ 2 paredes de boca e 2 tampas")
+	remove_child(shaft)
+	shaft.free()
+
+func _expect_body(shaft: ShaftSection, n: String, pos: Vector2, size: Vector2) -> bool:
+	var body := shaft.get_node_or_null(n) as StaticBody2D
+	if body == null:
+		_fail("setup(): %s não foi montada" % n)
+		return false
+	var cs := body.get_child(0) as CollisionShape2D
+	var got: Vector2 = (cs.shape as RectangleShape2D).size
+	if not body.position.is_equal_approx(pos) or not got.is_equal_approx(size):
+		_fail("setup(): %s em %s tam %s, esperado %s tam %s" % [n, body.position, got, pos, size])
+		return false
+	return true
+
+# Derivar as profundidades das constantes de `ShaftSection` impede que o gate e a
+# peça divirjam quando uma constante muda — mas por si só não prova que o MODELO
+# do gate descreve a geometria que `setup()` constrói. Este teste fecha isso:
+# para cada projeção, mede o nó real (avanço a partir da face da parede e faixa de
+# y ocupada) e exige que bata com o que `_projections` afirma. Se alguém voltar a
+# cravar números no gate — ou mudar como a peça monta um elemento — isto quebra.
+# A tira sob o baffle é a única medida só em y: ela é estreita em x de propósito
+# (recuo externo + zona de montaria), e o gate a modela conservadoramente com a
+# profundidade do baffle.
+func _test_projection_model_matches_built_geometry() -> void:
+	var shaft := _stage_01_shaft()
+	add_child(shaft)
+	shaft.setup(null)
+	var ok := true
+	var checked := 0
+	for p in _projections(shaft):
+		var node_name: String = p[5]
+		var node := shaft.get_node_or_null(node_name) as CollisionObject2D
+		if node == null:
+			_fail("modelo: projeção de %s não tem nó construído" % node_name); ok = false; continue
+		var size: Vector2 = ((node.get_child(0) as CollisionShape2D).shape as RectangleShape2D).size
+		# Faixa de y: a mesma dos dois lados.
+		var want_lo: float = (p[1] as float) - (p[2] as float) * 0.5
+		var want_hi: float = (p[1] as float) + (p[2] as float) * 0.5
+		var got_lo := node.position.y - size.y * 0.5
+		var got_hi := node.position.y + size.y * 0.5
+		if not (is_equal_approx(want_lo, got_lo) and is_equal_approx(want_hi, got_hi)):
+			_fail("modelo: %s ocupa y[%.0f..%.0f], gate modela y[%.0f..%.0f]"
+				% [node_name, got_lo, got_hi, want_lo, want_hi]); ok = false
+		# Avanço real a partir da face da parede (a tira é exceção declarada).
+		if not node_name.ends_with("SpikesHurt"):
+			var face: float = p[0]
+			var got_depth: float = (node.position.x + size.x * 0.5) - face if p[3] == "L" \
+					else face - (node.position.x - size.x * 0.5)
+			if not is_equal_approx(got_depth, p[4] as float):
+				_fail("modelo: %s avança %.0fpx da face, gate modela %.0fpx"
+					% [node_name, got_depth, p[4]]); ok = false
+		checked += 1
+	if checked != _projections(shaft).size():
+		_fail("modelo: só %d de %d projeções conferidas" % [checked, _projections(shaft).size()])
+		ok = false
+	if ok:
+		print("PASS: modelo do gate bate com a geometria construída (%d projeções)" % checked)
+	remove_child(shaft)
 	shaft.free()

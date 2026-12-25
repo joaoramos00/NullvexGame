@@ -85,6 +85,19 @@ var _player: CharacterBase = null
 func wall_face_x(side: String) -> float:
 	return shaft_rect.position.x if side == "L" else shaft_rect.end.x
 
+## Quanto um espinho de face do lado `side` avança pra DENTRO do shaft a partir da
+## face da parede. Fonte única: o bloco de SPIKE_W é centrado em `wall_x ∓ embed`,
+## logo ele projeta `embed + SPIKE_W/2`. O gate de dimensões deriva daqui — se os
+## embeds mudarem, a checagem acompanha sozinha.
+static func spike_depth(side: String) -> float:
+	var embed: float = SPIKE_EMBED_L if side == "L" else SPIKE_EMBED_R
+	return embed + SPIKE_W * 0.5
+
+## Faixa de y ocupada pela tira de espinhos sob o baffle de topo `top_y`:
+## [top_y + STRIP_DROP, top_y + STRIP_DROP + STRIP_D]. Devolve (cy, h) para o gate.
+static func strip_band(top_y: float) -> Vector2:
+	return Vector2(top_y + STRIP_DROP + STRIP_D * 0.5, STRIP_D)
+
 ## Vão do teto efetivo (x inicial, x final), já resolvendo o default pela boca.
 func effective_ceiling_gap() -> Vector2:
 	if ceiling_gap != Vector2.ZERO:
