@@ -23,7 +23,7 @@ var _ray_floor: RayCast2D = null
 var _ray_wall: RayCast2D = null
 
 func _ready() -> void:
-	collision_layer = 0
+	collision_layer = 8  # projéteis do player — sem isso o HitDetector do AbilityGate (mask=8) nunca detecta a onda
 	collision_mask = 4  # enemy layer
 	var cs := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
