@@ -86,7 +86,6 @@ signal checkpoint_triggered(respawn: Vector2, index: int)
 signal player_reached_top
 
 var _player: CharacterBase = null
-var _cam_count: int = 0
 var _reached_top: bool = false
 
 # ─── Faces e limites derivados ────────────────────────────────────────────────
@@ -307,22 +306,17 @@ func _add_player_area(n: String, r: Rect2) -> Area2D:
 	add_child(a)
 	return a
 
-# Contador (não bool): entrar/sair com o player na fronteira (ou áreas que se
-# sobrepõem) não pode desligar o modo shaft enquanto ainda há overlap.
+# Plain enter/exit pair: a single CamArea cannot re-enter without exiting. (Stage
+# 01 counts only because TWO overlapping areas share one handler; this piece has one.)
 func _on_cam_entered(body: Node2D) -> void:
-	if body != _player or _player == null:
-		return
-	_cam_count += 1
-	if _cam_count == 1:
+	if body == _player and _player != null:
 		shaft_mode_requested.emit(true)
 
+# Leaving the shaft also re-arms the top signal, so a death mid-climb followed by
+# a respawn below the top (which exits the area) lets the next climb fire again.
 func _on_cam_exited(body: Node2D) -> void:
-	if body != _player or _player == null:
-		return
-	if _cam_count == 0:
-		return
-	_cam_count -= 1
-	if _cam_count == 0:
+	if body == _player and _player != null:
+		_reached_top = false
 		shaft_mode_requested.emit(false)
 
 func _on_top_entered(body: Node2D) -> void:
