@@ -44,6 +44,11 @@ const FILL_OUTSIDE  := 320.0   # rocha de preenchimento fora das paredes externa
 # ─── Visual ───────────────────────────────────────────────────────────────────
 @export var tileset:   Texture2D  ## rocha do shaft (paredes, baffles, saliências)
 @export var spike_tex: Texture2D  ## PNG dos espinhos (tips apontando pra cima)
+## Rocha de preenchimento desenhada FORA de cada parede externa. `FILL_OUTSIDE`
+## (fase 01) serve a um shaft cavado numa massa de rocha. Shaft que atravessa o
+## teto e sobe em céu aberto (fase 03) põe 0: ali fora não há rocha, e pintá-la
+## cobriria a descida do outro lado com pedra que não existe na colisão.
+@export var outside_fill: float = FILL_OUTSIDE
 
 # ─── Envelope ─────────────────────────────────────────────────────────────────
 ## Corpo do shaft em coordenadas de mundo. Equivale à linha 0 de `_SHAFT_SEGS`
@@ -118,6 +123,13 @@ func setup(player: CharacterBase) -> void:
 	_player = player
 	_build_collision()
 	_build_areas()
+	# O crumble some e volta em tempo de jogo (skip_base_draw do crumbling_ledge):
+	# sem redesenhar por frame, o tile ficaria visível sobre o vazio. Só paga o
+	# custo quem tem crumble.
+	set_process(not crumbles.is_empty())
+	queue_redraw()
+
+func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _build_collision() -> void:
@@ -339,16 +351,67 @@ func _draw() -> void:
 		return
 	_draw_outside_fill()
 	_draw_walls()
+	_draw_ceiling_cap()
 	for f in footholds:
 		_draw_foothold(f[1], f[2], f[3], f[4])
 	for bf in wall_plats:
 		_draw_wall_plat(bf[1], bf[2])
+	_draw_crumbles()
+
+# Tampa de teto do corpo. A colisão sai de `_build_ceiling`; sem este desenho a
+# faixa de CAP_T no alto do shaft fica vazada (rocha sólida, arte nenhuma).
+func _draw_ceiling_cap() -> void:
+	var gap := effective_ceiling_gap()
+	var y0: float = shaft_rect.position.y - CAP_T
+	var spans := [
+		[shaft_rect.position.x, minf(gap.x, shaft_rect.end.x)],
+		[maxf(gap.y, shaft_rect.position.x), shaft_rect.end.x],
+	]
+	for sp in spans:
+		var x0: float = sp[0]
+		var x1: float = sp[1]
+		if x1 - x0 <= 0.0:
+			continue
+		_fill_rect(Rect2(x0, y0, x1 - x0, CAP_T))
+
+# Crumbles. A peça MONTA o crumble (_add_crumble), então tem de desenhá-lo: o
+# passe genérico da stage só varre os filhos DIRETOS dela, e os corpos do shaft
+# são filhos da peça. (Na fase 01 os crumbles são filhos da stage — é por isso
+# que lá o `platform_override` basta.) O `skip_base_draw` que o crumbling_ledge
+# liga ao desmoronar é respeitado aqui, igual ao passe da stage.
+func _draw_crumbles() -> void:
+	for c in crumbles:
+		var body := get_node_or_null(c[0]) as StaticBody2D
+		if body != null and body.has_meta("skip_base_draw"):
+			continue
+		_draw_crumble_tiles(c[1], c[2], c[3])
+
+# Uma fileira de crosta (32px de colisão, arte de 64 começando 32px acima — a
+# mesma regra de offset do `_draw_wall_plat`), com ponta arredondada nos DOIS
+# lados: o crumble é pouso avulso no meio do vão, sem parede atrás.
+func _draw_crumble_tiles(cx: float, top_y: float, w: float) -> void:
+	var x0: float = cx - w * 0.5
+	var cols: int = int(round(w / _TS))
+	var dy: float = top_y - _SRC
+	var straight := Vector2(3.0 * _SRC, 0.0)
+	var cap_left  := Vector2(1.0 * _SRC, 3.0 * _SRC)   # = cap externo do baffle "R"
+	var cap_right := Vector2(0.0, 0.0)                 # = cap externo do baffle "L"
+	for c in cols:
+		var dx: float = x0 + c * _TS
+		var src_l: Vector2 = cap_left if c == 0 else straight
+		draw_texture_rect_region(tileset, Rect2(dx, dy, _TS * 0.5, _TS),
+			Rect2(src_l, Vector2(_SRC * 0.5, _SRC)))
+		var src_r: Vector2 = cap_right if c == cols - 1 else straight
+		draw_texture_rect_region(tileset, Rect2(dx + _TS * 0.5, dy, _TS * 0.5, _TS),
+			Rect2(src_r + Vector2(_SRC * 0.5, 0.0), Vector2(_SRC * 0.5, _SRC)))
 
 func _draw_outside_fill() -> void:
+	if outside_fill <= 0.0:
+		return
 	var top := _top_y()
 	var h := shaft_rect.end.y - top
-	_fill_rect(Rect2(shaft_rect.end.x + WALL_T, top, FILL_OUTSIDE, h))
-	_fill_rect(Rect2(shaft_rect.position.x - WALL_T - FILL_OUTSIDE, top, FILL_OUTSIDE, h))
+	_fill_rect(Rect2(shaft_rect.end.x + WALL_T, top, outside_fill, h))
+	_fill_rect(Rect2(shaft_rect.position.x - WALL_T - outside_fill, top, outside_fill, h))
 
 func _fill_rect(rect: Rect2) -> void:
 	var y := rect.position.y
