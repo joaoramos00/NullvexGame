@@ -23,6 +23,9 @@ const MIN_CLEAR_H := 192.0   # vão livre onde há projeção (= alcance de pulo
 const MIN_PASS_W  := 96.0    # largura de passagem (player 40 + folga)
 
 const _SAMPLE_STEP := 32.0
+# A fixture da fase 01 DECLARA espinhos, então tem de declarar a arte deles:
+# `setup()` agora grita se há espinhos com `spike_tex` null (kill invisível).
+const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")
 # NENHUMA dimensão de elemento é redigitada aqui: profundidades e faixas saem de
 # `ShaftSection` (`spike_depth`, `strip_band`, `FOOTHOLD_D`, `PLAT_T`). O gate
 # validando números que a peça não constrói mais é exatamente a falha a evitar.
@@ -41,6 +44,7 @@ func _subjects() -> Array:
 # cena da fase, e os valores servem de referência para as fases novas.
 func _stage_01_shaft() -> ShaftSection:
 	var s := ShaftSection.new()
+	s.spike_tex = _SPIKES_TEX
 	s.shaft_rect = Rect2(17424.0, -636.0, 448.0, 2844.0)   # interior 448
 	s.mouth_rect = Rect2(17424.0, -1026.0, 96.0, 390.0)     # boca de 96
 	s.plat_depth = 256.0
@@ -95,8 +99,12 @@ func _stage_03_shaft() -> ShaftSection:
 ## Devolve as violações de `shaft`; vazio = ok.
 func check(shaft: ShaftSection) -> Array[String]:
 	var out: Array[String] = []
+	var gap_err := shaft.ceiling_gap_error()
+	if gap_err != "":
+		out.append("ceiling_gap: %s" % gap_err)
 	out.append_array(_check_wall_x(shaft))
 	out.append_array(_check_grid(shaft))
+	out.append_array(_check_tile_multiples(shaft))
 	out.append_array(_check_clearance(shaft))
 	return out
 
@@ -136,6 +144,23 @@ func _check_grid(shaft: ShaftSection) -> Array[String]:
 			continue   # flush no teto do shaft
 		if not _on_grid(top):
 			out.append("grid: espinho %s topo %.0f não ≡32 (mod 64)" % [sp[0], top])
+	return out
+
+# Os desenhos de tile escolhem células por divisão inteira do tamanho, e um
+# tamanho fora do múltiplo some silenciosamente com a última fileira/coluna:
+# `_draw_wall_plat` conta `plat_depth / 64`, `_draw_crumble_tiles` conta `w / 64`
+# e `_draw_foothold_tiles` conta `h / 32` (grade de meia-célula).
+func _check_tile_multiples(shaft: ShaftSection) -> Array[String]:
+	var out: Array[String] = []
+	if not is_zero_approx(fposmod(shaft.plat_depth, 64.0)):
+		out.append("tile: plat_depth %.0f não é múltiplo de 64 (baffle perde coluna no desenho)"
+			% shaft.plat_depth)
+	for c in shaft.crumbles:
+		if not is_zero_approx(fposmod(c[3] as float, 64.0)):
+			out.append("tile: crumble %s tem w %.0f, não múltiplo de 64" % [c[0], c[3]])
+	for f in shaft.footholds:
+		if not is_zero_approx(fposmod(f[4] as float, 32.0)):
+			out.append("tile: saliência %s tem h %.0f, não múltiplo de 32" % [f[0], f[4]])
 	return out
 
 func _on_grid(top: float) -> bool:
@@ -222,6 +247,8 @@ func _ready() -> void:
 	_test_closed_gap_is_caught()
 	_test_off_grid_top_is_caught()
 	_test_wall_x_mismatch_is_caught()
+	_test_sealed_ceiling_is_caught()
+	_test_tile_multiple_is_caught()
 	_test_setup_keeps_climb_walls_grabbable()
 	_test_offset_mouth_and_explicit_ceiling_gap()
 	_test_projection_model_matches_built_geometry()
@@ -314,6 +341,51 @@ func _test_wall_x_mismatch_is_caught() -> void:
 		_fail("wall_x fora da face: esperava 1 violação de wall_x, veio %s" % str(v))
 	shaft.free()
 
+# Tamanho fora do múltiplo de tile ⇒ violação (a fileira/coluna que sumiria no
+# desenho não aparece como erro em lugar nenhum em tempo de jogo).
+func _test_tile_multiple_is_caught() -> void:
+	var shaft := _stage_01_shaft()
+	shaft.plat_depth = 224.0   # 3.5 tiles
+	var v := check(shaft)
+	var hits := 0
+	for msg: String in v:
+		if msg.begins_with("tile:"):
+			hits += 1
+	if hits == 1:
+		print("PASS: plat_depth fora do múltiplo de 64 ⇒ violação de tile")
+	else:
+		_fail("plat_depth 224: esperava 1 violação de tile, veio %s" % str(v))
+	shaft.free()
+
+# Sem boca e sem ceiling_gap explícito o teto tampa o shaft inteiro: subida sem
+# saída, e antes sem um único erro. Uma fase que saia de LADO (não pela boca) cai
+# exatamente nisso.
+func _test_sealed_ceiling_is_caught() -> void:
+	var shaft := _stage_01_shaft()
+	shaft.mouth_rect  = Rect2()        # sem boca
+	shaft.ceiling_gap = Vector2.ZERO   # e sem vão explícito
+	var v := check(shaft)
+	var hits := 0
+	for msg: String in v:
+		if msg.begins_with("ceiling_gap:"):
+			hits += 1
+	if hits == 1:
+		print("PASS: teto sem boca e sem ceiling_gap ⇒ violação de ceiling_gap")
+	else:
+		_fail("teto selado: esperava 1 violação de ceiling_gap, veio %s" % str(v))
+	# Vão explícito estreito demais também não é saída.
+	shaft.ceiling_gap = Vector2(17424.0, 17456.0)   # 32px
+	var v2 := check(shaft)
+	var hits2 := 0
+	for msg: String in v2:
+		if msg.begins_with("ceiling_gap:"):
+			hits2 += 1
+	if hits2 == 1:
+		print("PASS: vão de teto de 32px ⇒ violação de ceiling_gap")
+	else:
+		_fail("vão estreito: esperava 1 violação de ceiling_gap, veio %s" % str(v2))
+	shaft.free()
+
 # ─── Testes estruturais: o que setup() realmente monta ────────────────────────
 # A INVARIANTE central da peça: as paredes de escalada NUNCA entram em
 # "no_wall_grab" (isso desligaria wall grab/wall jump e cap de queda, matando a
@@ -352,6 +424,16 @@ func _test_setup_keeps_climb_walls_grabbable() -> void:
 			_fail("setup(): espinho %s ausente ou fora de no_wall_grab" % sp[0]); ok = false
 		if shaft.get_node_or_null("%sHurt" % sp[0]) == null:
 			_fail("setup(): espinho %s sem Area2D de kill" % sp[0]); ok = false
+		# Kill SEM arte = morte instantânea invisível (o defeito que `spike_tex`
+		# morto causava). O desenho em si não é testável headless; a existência
+		# do Sprite2D com textura é.
+		ok = _expect_spike_vis(shaft, "%sVis" % sp[0], sp[4] as float) and ok
+	for bf in shaft.wall_plats:
+		if not bf[3]:
+			continue
+		if shaft.get_node_or_null("%sSpikesHurt" % bf[0]) == null:
+			_fail("setup(): baffle %s sem Area2D da tira de espinhos" % bf[0]); ok = false
+		ok = _expect_spike_vis(shaft, "%sSpikesVis" % bf[0], ShaftSection.STRIP_W) and ok
 	if ok:
 		print("PASS: setup() — paredes de escalada agarráveis, teto/espinhos em no_wall_grab")
 	remove_child(shaft)
@@ -381,6 +463,23 @@ func _test_offset_mouth_and_explicit_ceiling_gap() -> void:
 		print("PASS: boca deslocada + ceiling_gap explícito ⇒ 2 paredes de boca e 2 tampas")
 	remove_child(shaft)
 	shaft.free()
+
+# Sprite2D do espinho: existe, tem textura e cobre o comprimento esperado ao
+# longo da parede (a profundidade é sempre STRIP_D, escala nativa do PNG).
+func _expect_spike_vis(shaft: ShaftSection, n: String, length: float) -> bool:
+	var spr := shaft.get_node_or_null(n) as Sprite2D
+	if spr == null:
+		_fail("setup(): %s não foi desenhado (kill sem arte = morte invisível)" % n)
+		return false
+	if spr.texture == null:
+		_fail("setup(): %s sem textura" % n)
+		return false
+	if not is_equal_approx(spr.region_rect.size.x, length) \
+			or not is_equal_approx(spr.region_rect.size.y, ShaftSection.STRIP_D):
+		_fail("setup(): %s cobre %s, esperado %sx%.0f"
+			% [n, spr.region_rect.size, length, ShaftSection.STRIP_D])
+		return false
+	return true
 
 func _expect_body(shaft: ShaftSection, n: String, pos: Vector2, size: Vector2) -> bool:
 	var body := shaft.get_node_or_null(n) as StaticBody2D
@@ -446,12 +545,28 @@ func _test_projection_model_matches_built_geometry() -> void:
 # sem como avançar nem como morrer de novo. Num rollout de sete fases isto vale
 # mais que a checagem de vão — é a única invariante da subida que hoje só se
 # conferia na mão, e um corredor que ande 1000px à direita a quebra em silêncio.
-# [nome, respawn_x, wall_x (face de ENTRADA da parede)]
+#
+# O lado de ENTRADA sai da geometria do sujeito, NUNCA cravado: antes o teste
+# assumia entrada pela esquerda (`respawn_x >= wall_x` ⇒ falha), então uma fase
+# com shaft entrado pela DIREITA passava violando a própria invariante — metade
+# das sete fases do rollout passaria à toa.
+# [nome, respawn_x, wall_x (face da parede obrigatória), climb_x (um x DENTRO da
+#  subida; o lado de entrada é o lado da parede em que ele cai)]
 func _respawn_subjects() -> Array:
+	var sr: Rect2 = _STAGE_03.SHAFT_RECT
+	# Offset do respawn de checkpoint lido da CENA (`CP_RESPAWN_DX`), não
+	# redigitado: mudar o deslocamento lá tem de ser visto aqui.
+	var cp1_x: float = (_STAGE_03._CP1_EXIT_X as float) + (_STAGE_03.CP_RESPAWN_DX as float)
 	return [
-		["stage_03 CP1", (_STAGE_03._CP1_EXIT_X as float) + 128.0, _STAGE_03.SHAFT_WALL_X],
-		["stage_03 topo do shaft", (_STAGE_03.SHAFT_RESPAWN as Vector2).x, _STAGE_03.SHAFT_WALL_X],
+		["stage_03 CP1", cp1_x, _STAGE_03.SHAFT_WALL_X, sr.get_center().x],
+		["stage_03 topo do shaft", (_STAGE_03.SHAFT_RESPAWN as Vector2).x,
+			_STAGE_03.SHAFT_WALL_X, sr.get_center().x],
 	]
+
+## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida
+## fica do lado de `climb_x`.
+func _respawn_on_exit_side(respawn_x: float, wall_x: float, climb_x: float) -> bool:
+	return respawn_x > wall_x if climb_x < wall_x else respawn_x < wall_x
 
 func _test_respawn_on_entry_side() -> void:
 	var subjects := _respawn_subjects()
@@ -462,12 +577,27 @@ func _test_respawn_on_entry_side() -> void:
 	for subj: Array in subjects:
 		var respawn_x: float = subj[1]
 		var wall_x: float = subj[2]
-		if respawn_x >= wall_x:
-			_fail("respawn: %s renasce em x%.0f, do lado de SAÍDA da parede x%.0f"
-				% [subj[0], respawn_x, wall_x])
+		var climb_x: float = subj[3]
+		if is_equal_approx(climb_x, wall_x):
+			_fail("respawn: %s não define de que lado da parede x%.0f fica a subida"
+				% [subj[0], wall_x])
+			ok = false
+			continue
+		var side := "esquerda" if climb_x < wall_x else "direita"
+		if _respawn_on_exit_side(respawn_x, wall_x, climb_x):
+			_fail("respawn: %s renasce em x%.0f, do lado de SAÍDA da parede x%.0f (entrada pela %s)"
+				% [subj[0], respawn_x, wall_x, side])
 			ok = false
 		else:
-			print("PASS: %s renasce em x%.0f, %.0fpx à ENTRADA da parede x%.0f"
-				% [subj[0], respawn_x, wall_x - respawn_x, wall_x])
+			print("PASS: %s renasce em x%.0f, %.0fpx à ENTRADA (%s) da parede x%.0f"
+				% [subj[0], respawn_x, absf(wall_x - respawn_x), side, wall_x])
+	# A derivação do lado tem de PEGAR o caso espelhado, senão ela própria passa à
+	# toa: mesmo respawn, subida do outro lado da parede ⇒ lado de saída.
+	for subj: Array in subjects:
+		var mirrored: float = 2.0 * (subj[2] as float) - (subj[3] as float)
+		if not _respawn_on_exit_side(subj[1], subj[2], mirrored):
+			_fail("respawn: espelhar a subida de %s não acusou lado de saída — a derivação do lado passa à toa"
+				% subj[0])
+			ok = false
 	if ok:
 		print("PASS: todo respawn cai do lado de entrada da parede obrigatória")

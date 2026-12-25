@@ -40,6 +40,7 @@ const _SRC          := 32.0    # tile no PNG
 const CAM_MARGIN_X  := 126.0   # área de câmera excede o envelope (700 vs 448 na fase 01)
 const TOP_BAND_H    := 64.0    # faixa do detector de topo, no alto da boca
 const FILL_OUTSIDE  := 320.0   # rocha de preenchimento fora das paredes externas
+const MIN_GAP_W     := 96.0    # vão mínimo de saída no teto (= boca da fase 01)
 
 # ─── Visual ───────────────────────────────────────────────────────────────────
 @export var tileset:   Texture2D  ## rocha do shaft (paredes, baffles, saliências)
@@ -85,9 +86,11 @@ const FILL_OUTSIDE  := 320.0   # rocha de preenchimento fora das paredes externa
 @export var crumble_delay: float = 0.35   # reduzido de 0.5 por playtest
 
 # ─── Sinais para a stage ──────────────────────────────────────────────────────
-signal camera_lock_requested(center: Vector2, zoom: float)
+# SÓ estes dois. O `CorridorSection` também emite `camera_lock_requested` e
+# `checkpoint_triggered`, mas esta peça NÃO: a câmera do shaft é modo (não lock)
+# e o checkpoint do topo é decisão da fase (ela escolhe o respawn do lado de
+# entrada). Declará-los aqui sem emitir deixava quem conectasse ouvindo silêncio.
 signal shaft_mode_requested(active: bool)
-signal checkpoint_triggered(respawn: Vector2, index: int)
 signal player_reached_top
 
 var _player: CharacterBase = null
@@ -119,10 +122,37 @@ func effective_ceiling_gap() -> Vector2:
 		return ceiling_gap
 	return Vector2(mouth_rect.position.x, mouth_rect.end.x)
 
+## "" = ok. Texto = a configuração do teto SELA a subida: o player chega ao topo e
+## não tem por onde sair. Sem boca (`mouth_rect` de altura/largura 0) e sem
+## `ceiling_gap`, `effective_ceiling_gap` devolve (0,0) e `_build_ceiling` tampa o
+## shaft inteiro — uma fase que saia de lado, e não pela boca, ganhava uma subida
+## invencível sem um único erro. `setup()` grita (push_error) e o gate de dimensões
+## (`tests/test_shaft_dims.gd`) reprova.
+func ceiling_gap_error() -> String:
+	if ceiling_gap == Vector2.ZERO and (mouth_rect.size.y <= 0.0 or mouth_rect.size.x <= 0.0):
+		return "sem boca (mouth_rect vazio) e sem ceiling_gap: o teto sela a subida inteira"
+	var gap := effective_ceiling_gap()
+	if gap.y - gap.x < MIN_GAP_W:
+		return "vão de teto de %.0fpx < %.0f: o player não passa" % [gap.y - gap.x, MIN_GAP_W]
+	return ""
+
+## true se algum baffle pendura tira de espinhos (coluna 3 de `wall_plats`).
+func _has_spikes_under() -> bool:
+	for bf in wall_plats:
+		if bf[3]:
+			return true
+	return false
+
 # ─── Setup ────────────────────────────────────────────────────────────────────
 
 func setup(player: CharacterBase) -> void:
 	_player = player
+	# Falhas que, caladas, embarcam uma fase injogável ou um kill invisível.
+	var gap_err := ceiling_gap_error()
+	if gap_err != "":
+		push_error("ShaftSection '%s': %s" % [name, gap_err])
+	if spike_tex == null and (not spikes.is_empty() or _has_spikes_under()):
+		push_error("ShaftSection '%s': tem espinhos mas spike_tex é null — kill area sem arte (morte instantânea invisível)" % name)
 	_crumble_bodies.clear()
 	_crumble_gone.clear()
 	_build_collision()
@@ -223,9 +253,14 @@ func _add_wall_plat(n: String, side: String, top_y: float, spikes_under: bool) -
 	_add_spikes_under(n + "Spikes", s0, s0 + STRIP_W, top_y + STRIP_DROP)
 
 # Tira de espinhos pendurada na base de um baffle, apontando pra baixo.
+# A ARTE é obrigatória junto da colisão: um kill Area2D sem visual é morte
+# instantânea invisível (mesmo defeito dos crumbles sem tile, já corrigido aqui).
 func _add_spikes_under(n: String, x0: float, x1: float, top_y: float) -> void:
-	_add_kill_area(n + "Hurt", Vector2((x0 + x1) * 0.5, top_y + STRIP_D * 0.5),
-		Vector2(x1 - x0, STRIP_D))
+	var center := Vector2((x0 + x1) * 0.5, top_y + STRIP_D * 0.5)
+	_add_kill_area(n + "Hurt", center, Vector2(x1 - x0, STRIP_D))
+	# tips do PNG (pra cima) viram pra baixo; padrão simétrico, como em
+	# `_z4_spikes_under` da fase 01.
+	_add_spike_sprite(n + "Vis", center, x1 - x0, PI)
 
 # Saliência agarrável (foothold): parede curta SEM "no_wall_grab" que se projeta
 # 1 tile pra dentro do shaft a partir da face `wall_x`. "L" = parede à esquerda,
@@ -246,6 +281,31 @@ func _add_spike_face(n: String, wall_x: float, cy: float, side: String, h: float
 	# o encosto antes da Area2D registrar overlap real ("encostar não mata").
 	# Alargar só o hurt (nunca o visual) garante sobreposição de verdade.
 	_add_kill_area(n + "Hurt", Vector2(cx, cy), Vector2(SPIKE_HURT_W, h))
+	# Visual: em Godot 2D rotação POSITIVA é horária (y pra baixo), logo +PI/2 vira
+	# as tips pra DIREITA (parede "L") e -PI/2 pra ESQUERDA (parede "R"). O bloco
+	# sólido NÃO desenha rocha (o shaft não desenha espinhos em `_draw`): o visual
+	# do espinho é só este PNG, de fundo transparente.
+	_add_spike_sprite(n + "Vis", Vector2(cx, cy), h, PI * 0.5 if side == "L" else -PI * 0.5)
+
+# Visual dos espinhos (face de parede e tira sob baffle). Sprite2D em vez de
+# `_draw`: o PNG precisa repetir ao longo do comprimento e girar, e Rect2 com
+# tamanho NEGATIVO duplica/espelha o quad no web export — rect sempre positivo
+# + `rotation` é o padrão já validado em `_z4_spike_face` da fase 01.
+# `length` é o comprimento ao longo da parede; a profundidade é sempre 32 (escala
+# nativa 1x do PNG).
+func _add_spike_sprite(n: String, center: Vector2, length: float, rot: float) -> Sprite2D:
+	var spr := Sprite2D.new()
+	spr.name            = n
+	spr.texture         = spike_tex
+	spr.centered        = true
+	spr.texture_repeat  = CanvasItem.TEXTURE_REPEAT_ENABLED
+	spr.region_enabled  = true
+	spr.region_rect     = Rect2(0.0, 0.0, length, STRIP_D)
+	spr.rotation        = rot
+	spr.position        = center
+	spr.z_index         = 5
+	add_child(spr)
+	return spr
 
 # Crumble: desmorona crumble_delay após o pouso, respawna depois (script da fase 01).
 func _add_crumble(n: String, cx: float, top_y: float, w: float) -> void:
