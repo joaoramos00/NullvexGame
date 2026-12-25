@@ -10,6 +10,8 @@ ponto da fase. Nunca acople os dois, e nunca deixe o portão trancar saída, che
 
 ---
 
+> Comandos usam o executável do projeto (ver CLAUDE.md). Em outra máquina, troque pelo seu Godot 4.6.2 (no Linux deste repo, `godot4`).
+
 ## Parte A — `ShaftSection` (`stages/shaft_section.gd`)
 
 Peça `Node2D` no molde do `CorridorSection`: geometria por `@export`, colisão em `_build_collision()`,
@@ -36,6 +38,52 @@ shaft.setup(_player)
 
 Guarde os números em constantes `SHAFT_*` no topo da cena (a fase 03 tem o bloco comentado): o
 teste de dimensões lê essas mesmas constantes em vez de redigitá-las.
+
+### Semântica das tabelas (cada linha, na ordem dos campos)
+
+Convenção geral: `top_y`/`cy` são Y de mundo (Y cresce para BAIXO; subir = Y menor). `wall_x` é a
+FACE da parede (`shaft_rect.position.x` para "L", `shaft_rect.end.x` para "R"), nunca o centro.
+
+| Tabela | Linha | Significado |
+|---|---|---|
+| `wall_plats` | `[nome, side, top_y, espinhos_embaixo?]` | `top_y` = Y da SUPERFÍCIE de cima (pouso). Espessura fixa 64 (desce de `top_y` a `top_y+64`). Largura = `plat_depth`, colada à parede `side` ("L" = parede esquerda, projeta para a direita). |
+| `footholds` | `[nome, wall_x, cy, side, h]` | `cy` = Y do CENTRO do bloco; `h` = altura; topo = `cy − h/2`. Projeta 64 (1 tile) para dentro a partir de `wall_x`. Ex. da 03: `["Z3ShaftFoot1", 10688, 192, "L", 64]` => topo 160. |
+| `spikes` | `[nome, wall_x, cy, side, h]` | igual ao foothold, mas bloco no_wall_grab + kill. |
+| `crumbles` | `[nome, cx, top_y, w]` | `cx` = X do CENTRO; `top_y` = superfície; espessura 32; largura `w`. Fica no meio do vão. |
+
+Atenção ao misturar: baffle e crumble dão o TOPO; foothold e espinho dão o CENTRO. Para checar a
+grade (topo ≡ 32 mod 64) de um foothold, converta: `cy − h/2`.
+
+### Escolher o layout de baffles para uma largura nova (procedimento)
+
+Exemplo vivo: a fase 03 (interior 512, cadência 320). Pegue os números reais em `stage_03_scene.gd`.
+
+1. **Largura do interior** `I = shaft_rect.size.x`. Na 03: 512 (face 10688..11200). Mede-se a
+   face interna, não a parede.
+2. **Profundidade do baffle** `D = plat_depth = I − 192`. O vão livre do lado oposto tem de ser >= 192
+   (alcance de pulo parado). Na 03: 512 − 192 = 320.
+3. **Cadência vertical** (distância entre topos de baffles consecutivos, que alternam L/R): escolha
+   um múltiplo de 64 <= ~320..480. Cada pulo de parede sobe ~127, e o dash-kick atravessa ~190px
+   ganhando ~80, então com cadência 320 sobram dois ou três apoios entre baffles (saliências,
+   crumble). A 03 usa 320; a fase 01 usa ~448. Escolha uma DIFERENTE das já usadas (anti-objetivo
+   "sete escadas iguais").
+4. **Topos**: comece pelo de baixo, num valor ≡ 32 (mod 64) e acima do piso de entrada; some a
+   cadência. 03: 352, 32, −288 (lados L, R, L).
+5. **Regra das lajes** entre baffles consecutivos: distância entre o topo de um e a base do próximo
+   (`cadência − 64`) >= 80 + 64 = 144 para passar por baixo. 320 − 64 = 256: ok.
+6. **Saliências** (footholds): na 03, cada baffle é seguido de uma saliência NA MESMA parede, com o
+   topo 192 acima do dele (Plat1 L topo 352 -> Foot1 L topo 160; Plat2 R 32 -> Foot2 R −160), e
+   uma terceira 128 acima do último baffle (Plat3 L −288 -> Foot3 R −416, parede oposta, última
+   antes da boca). Topo ≡ 32 (mod 64), `h` 64 => `cy` = topo + 32. Cada passo entre apoios <= 118
+   (pulo) ou por wall-grab (<= 160 a partir do apoio de partida). Cuidado com a sombra: saliência ~48px
+   acima da cabeça de quem está num baffle colado à parede (ver armadilha da sombra no bot).
+7. **Crumbles** só como atalho, nunca a única rota; vão de montaria: crumble sobre baffle 128 (>=
+   80+32 e > 118 => não montável, é agarre de ar).
+8. **Boca e topo**: a boca estreita (96) alinhada ao lado que faz a travessia passar POR CIMA da
+   parede obrigatória; tampa em U (`Z3_ShaftCapWallL`) no outro lado.
+9. Preencha as constantes `SHAFT_*`, acrescente a fase ao `test_shaft_dims` e rode: ele reprova vão
+   < 192, topo fora da grade e `wall_x` errado antes de você gastar uma rodada de bot. Só o bot
+   prova a calibragem fina.
 
 ### O que a peça NÃO faz (a fase monta)
 
@@ -68,13 +116,13 @@ parede obrigatória (senão morrer no topo renasce onde não há como voltar a m
 `save_checkpoint(SHAFT_RESPAWN, 1)` em `player_reached_top` (com guarda `checkpoint_index <= 1`).
 
 ```bash
-godot4 --headless --path . res://tests/test_shaft_dims.tscn
+"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_shaft_dims.tscn
 ```
 
 ### Medir ANTES de escrever o caminho do bot
 
 ```bash
-godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=03 --x=10400,11600
+"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/bot/stage_geom.tscn -- --geom=03 --x=10400,11600
 ```
 
 Imprime `x a..b  y c..d  SOLID|AREA  nome` ponta a ponta. Escolha o vão da zona (ver o piloto: o
@@ -111,7 +159,7 @@ Shaft que o bot pula é shaft que ninguém verificou: a peça não ganha bypass.
 7. `tests/test_stage_bot.gd` não carrega fase alguma: fica verde com caminho quebrado. Só o run real vale:
 
 ```bash
-godot4 --headless --path . -- --stage=03 --bot=1 --noenemies=1   # espere BOT_DONE, zero BOT_STUCK / SCRIPT ERROR
+"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . -- --stage=03 --bot=1 --noenemies=1   # espere BOT_DONE, zero BOT_STUCK / SCRIPT ERROR
 ```
 
 ### Defeitos de arte e saída (não confiar só no headless)
@@ -137,7 +185,11 @@ desbloqueada. `try_destroy(source_id)` é público. Generaliza `stages/stage_02/
 Regra: toda fase tem pelo menos um portão com a fraqueza do boss da fase; extras podem exigir
 qualquer habilidade. O prêmio é o opcional da fase MOVIDO para trás do portão (sub-tank onde
 existe, 1UP onde não) — nunca armadura nem tiro. Piloto: `_secret_alcove` em
-`stage_03_scene.gd` (idêntico na 04), 1UP atrás de Terragor.
+`stage_03_scene.gd:429` (1UP atrás de Terragor).
+
+**`_secret_alcove` NÃO é um helper compartilhado:** cada fase tem a SUA cópia (a 04 tem uma cópia
+idêntica em `stage_04_scene.gd:360`). Para uma fase nova, copie de `stage_03_scene.gd:429` — o
+plano 17 pode extraí-la, mas hoje não existe versão central. Mantenha as cópias em sincronia.
 
 ### Padrão da alcova (valores medidos; tops 800/864/928)
 
@@ -168,7 +220,7 @@ quem chegou sem nada.
 ### Testes
 
 ```bash
-godot4 --headless --path . res://tests/test_ability_gate.tscn
-godot4 --headless --path . res://tests/test_ability_ammo.tscn
-godot4 --headless --path . res://tests/test_shaft_dims.tscn
+"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_ability_gate.tscn
+"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_ability_ammo.tscn
+"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_shaft_dims.tscn
 ```

@@ -70,7 +70,7 @@ ShaftSection.spike_depth(side) / strip_band(top_y)   # estáticos, usados pelo g
 # AbilityGate (stages/ability_gate.gd) — StaticBody2D, layer 1, HitDetector (Area2D) mask 8
 var g := AbilityGate.new()
 g.required_ability = "terragor"   # id do boss; só o projétil com source_id igual abre
-g.size = Vector2(64, 64)
+g.size = Vector2(64, 128)         # default; fallback usado só se a cena não trouxer shapes (a alcova passa 64x64)
 g.gate_destroyed                  # sinal
 g.try_destroy(source_id) -> bool  # exige habilidade desbloqueada
 # some (queue_free) sob DebugBoot.bot_enabled

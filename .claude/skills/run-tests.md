@@ -88,8 +88,8 @@ test_zone_debug
 
 O projeto tem **duas convenções de sucesso**; não procure só por `ALL TESTS PASSED`:
 
-1. **`ALL TESTS PASSED`** — a maioria (ex.: `test_ability_gate`, `test_shaft_dims`, `test_zael`).
-2. **Linha de resumo própria** — ex.: `test_game_manager` termina em
+1. **`ALL TESTS PASSED`** — 26 das 64 cenas (ex.: `test_ability_gate`, `test_shaft_dims`, `test_zael`).
+2. **Linha de resumo própria** — as outras 38; ex.: `test_game_manager` termina em
    `=== All GameManager tests passed ===`; `test_wall_jump`/`test_stage_bot`/`test_stage_02`
    imprimem `N passed, 0 failed`; `test_boss_battle` imprime `ALL BATTLE TESTS PASSED`; vários
    (`test_crumbling_ledge`, `test_z4_*`, `test_touch_controls`...) só imprimem `PASS: <nome>`.
@@ -102,26 +102,6 @@ Critério único e confiável: **exit code 0 e nenhuma linha `FAIL:`**; o marcad
   teste (pré-existente em `test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`,
   `test_stage_bot`, `test_stage_controller`, `test_zael`) — não é FAIL.
 
-## Formato de Reporte
-
-Após rodar todos (ou o selecionado), reportar:
-
-```
-Resultados dos Testes:
-✅ test_game_manager
-✅ test_stage_manager
-❌ test_zael — assert falhou: linha 23
-...
-Total: X/Y passando
-```
-
-## Procedimento
-
-1. Para cada teste (ou o informado), rodar o comando acima
-2. Capturar saída completa
-3. Verificar exit code 0, ausência de `FAIL:` e o marcador de sucesso do teste (ver convenções acima)
-4. Reportar tabela de resultados
-5. Se algum falhou: mostrar a saída relevante do teste com falha
 ## Formato de Reporte
 
 Após rodar todos (ou o selecionado), reportar:
