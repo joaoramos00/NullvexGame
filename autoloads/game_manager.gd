@@ -157,6 +157,11 @@ func use_ability_ammo(ability_id: String, amount: int = 1) -> bool:
 func refill_ability_ammo(ability_id: String) -> void:
     boss_ability_ammo[ability_id] = ABILITY_MAX_AMMO.get(ability_id, 10)
 
+func refill_all_ability_ammo() -> void:
+    # Só as desbloqueadas — nunca cria chave para habilidade que o jogador não tem.
+    for id in boss_abilities_unlocked:
+        refill_ability_ammo(id)
+
 func unlock_zael_shot(shot_type: String) -> void:
     if not zael_shot_types.has(shot_type):
         zael_shot_types.append(shot_type)

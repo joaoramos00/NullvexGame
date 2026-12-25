@@ -31,6 +31,7 @@ func _ready() -> void:
 	if StageManager.current_stage_id < 0:
 		GameManager.reset()
 		GameManager.set_active_character("nyxal")
+	GameManager.refill_all_ability_ammo()
 	_player = _spawn_player()
 	_cam_ctrl = CameraController.new()
 	_cam_ctrl.setup(_player, $Camera2D)
