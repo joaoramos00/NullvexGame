@@ -29,6 +29,10 @@ const _CORR_INTERIOR := 192.0
 
 const _CP1_ENTRY_X := 9600.0
 const _CP1_EXIT_X := 10400.0
+## Respawn do checkpoint de corredor = `exit_x + CP_RESPAWN_DX`. É constante para
+## `tests/test_shaft_dims.gd` ler o valor REAL em vez de redigitar o offset: mudar
+## o deslocamento aqui tem de ser visto pela checagem de lado de entrada.
+const CP_RESPAWN_DX := 128.0
 const _CP2_ENTRY_X := 15200.0
 const _CP2_EXIT_X := 16000.0
 const _CP3_ENTRY_X := 19200.0
@@ -200,7 +204,7 @@ func _make_corridor(name_prefix: String, entry_x: float, exit_x: float, checkpoi
 	corr.save_checkpoint = true
 	corr.heal_on_entry = false
 	corr.checkpoint_index = checkpoint_index
-	corr.checkpoint_respawn_x = exit_x + 128.0
+	corr.checkpoint_respawn_x = exit_x + CP_RESPAWN_DX
 	corr.cam_center = Vector2(entry_x + width * 0.5, mid_y)
 	corr.cam_zoom = 2.0
 	corr.glass_lateral_x = entry_x - 64.0
