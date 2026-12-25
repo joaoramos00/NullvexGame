@@ -295,6 +295,7 @@ func _build_areas() -> void:
 		top, mouth_rect.size.x if mouth_rect.size.y > 0.0 else shaft_rect.size.x, TOP_BAND_H)
 	var topa := _add_player_area("Shaft_TopArea", top_rect)
 	topa.body_entered.connect(_on_top_entered)
+	topa.body_exited.connect(_on_top_exited)
 
 func _add_player_area(n: String, r: Rect2) -> Area2D:
 	var a := Area2D.new()
@@ -312,12 +313,16 @@ func _on_cam_entered(body: Node2D) -> void:
 	if body == _player and _player != null:
 		shaft_mode_requested.emit(true)
 
-# Leaving the shaft also re-arms the top signal, so a death mid-climb followed by
-# a respawn below the top (which exits the area) lets the next climb fire again.
 func _on_cam_exited(body: Node2D) -> void:
 	if body == _player and _player != null:
-		_reached_top = false
 		shaft_mode_requested.emit(false)
+
+# The top signal re-arms when the player leaves the small top band, NOT the cam
+# area: any respawn below the top (even a checkpoint inside the shaft envelope)
+# is outside the band, so a die-mid-climb never needs a stage-side contract.
+func _on_top_exited(body: Node2D) -> void:
+	if body == _player and _player != null:
+		_reached_top = false
 
 func _on_top_entered(body: Node2D) -> void:
 	if body != _player or _player == null or _reached_top:

@@ -55,6 +55,15 @@ func _ready() -> void:
 	# Ficar no topo nao repete.
 	await _frames()
 	_check(_tops == 2, "permanecer no topo nao repete o sinal")
+	# Morte com respawn DENTRO do envelope (nunca sai da cam area): abaixo da faixa
+	# do topo, ainda dentro de Shaft_CamArea. Re-arma pela saida da faixa do topo.
+	var modes_before := _modes.size()
+	player.global_position = mid
+	await _frames()
+	_check(_modes.size() == modes_before, "respawn interno nao saiu da cam area")
+	player.global_position = top
+	await _frames()
+	_check(_tops == 3, "re-sobe sem sair da cam area: topo dispara de novo")
 
 	print("ALL TESTS PASSED" if _fail == 0 else "FAILED: %d" % _fail)
 	get_tree().quit(1 if _fail > 0 else 0)
