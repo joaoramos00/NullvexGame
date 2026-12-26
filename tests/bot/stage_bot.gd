@@ -135,6 +135,9 @@ func _finish() -> void:
 	_done = true
 	_release_dirs()
 	print("BOT_DONE")
+	# Sai sozinho: sem isto o processo fica vivo para sempre depois do caminho e só
+	# morre quando algo o mata, o que torna o exit code inútil e deixa godot zumbi.
+	get_tree().quit(0)
 
 # ── Segmentos ───────────────────────────────────────────────────────────────
 
