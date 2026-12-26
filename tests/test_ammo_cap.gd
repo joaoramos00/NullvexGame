@@ -35,7 +35,7 @@ func _ready() -> void:
     get_tree().quit(1 if _fail > 0 else 0)
 
 const TEST_SAVE := "user://test_ammo_cap.json"
-const REAL_SAVE := "user://savegame.json"
+const REAL_SAVE := GameManager.DEFAULT_SAVE_PATH
 
 # Foto do save real (conteudo, ou null se nao existe) — so lido, nunca escrito.
 func _real_save_snapshot() -> Variant:

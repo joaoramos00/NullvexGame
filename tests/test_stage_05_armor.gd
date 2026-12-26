@@ -108,6 +108,12 @@ func _run() -> void:
 	var wl := _stage.get_node_or_null("Z2_WallL_Upper")
 	_check(wl != null and wl.is_in_group("no_wall_grab"),
 		"WallL_Upper no grupo no_wall_grab")
+	# Desenho: lava_override pinta no minimo 7 linhas (rocha sobre a janela); fill
+	# (tileset_override) pinta exatamente o retangulo de colisao. O render de
+	# stage_scene.gd escolhe lava primeiro, entao a ausencia de lava_override e
+	# a presenca de tileset_override == extensao desenhada y-384..-96.
+	_check(wl != null and not wl.has_meta("lava_override") and wl.has_meta("tileset_override"),
+		"WallL_Upper: desenhada em modo fill (sem lava_override) -> extensao = colisao y-384..-96")
 
 # Medido no motor: segurando DIREITA e pulando por 600 frames, o
 # player nunca esta fora do shaft (x < 4040) com os pes acima de y-384 (o topo da

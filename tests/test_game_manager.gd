@@ -1,7 +1,13 @@
 extends Node
 
+const TEST_SAVE := "user://test_game_manager.json"
+
 func _ready() -> void:
+    GameManager.save_path = TEST_SAVE
     run_tests()
+    GameManager.delete_save()
+    GameManager.save_path = GameManager.DEFAULT_SAVE_PATH
+    GameManager.reset()
     get_tree().quit()
 
 func run_tests() -> void:

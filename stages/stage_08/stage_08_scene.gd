@@ -368,11 +368,10 @@ func _crumble_ledge(n: String, zone: String, cx: float, top_y: float, w: float =
 # CONTEXT.md, confirmado independentemente pela Task 2 contra zael_bullet.tscn/
 # hitbox de ataque — mesmo valor de cracked_wall.gd/ice_gate.gd).
 # brittle_wall.gd declara `class_name BrittleWall`, mas esta função mantém o tipo
-# base StaticBody2D (comportamento inalterado na promoção): o retorno/var local
-# usam o tipo base StaticBody2D e as propriedades exportadas
-# custom (hits_required) são setadas via .set(), mesmo padrão de crusher.gd em
-# _build_zone2 (c1.set("wait_time", ...)) — tipar como "RubbleWall" (sem
-# class_name) não compilaria.
+# base StaticBody2D: tipar como BrittleWall compilaria hoje, porém assim a promoção
+# não mudou comportamento. As propriedades exportadas custom (hits_required) são
+# setadas via .set(), mesmo padrão de crusher.gd em _build_zone2
+# (c1.set("wait_time", ...)).
 # tileset_override (NÃO lava_override): corpo pequeno (<7 tiles de altura) —
 # lava_override força mínimo 7 linhas de tile e transborda abaixo da colisão
 # (reference_lava_mode_min7 na memória do projeto; mesmo bug já mordeu

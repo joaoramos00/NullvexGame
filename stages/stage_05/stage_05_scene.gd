@@ -417,8 +417,6 @@ func _build_zone2() -> void:
 	# não pode tapar a saída pra Z3 (ver abaixo).
 	# Plano 17: as paredes de BAIXO terminam em SHAFT_BOTTOM (-384); de lá até -800
 	# quem as constrói é o `ShaftSection` do topo (mesmas faces, 4064 e 4448).
-	var shaft_h := 576.0 - SHAFT_BOTTOM
-	var shaft_cy := (576.0 + SHAFT_BOTTOM) * 0.5
 	# Janela de 128px (y-96..32) na parede ESQUERDA, por onde se alcança a
 	# `Z2_ArmorLedge`: a parede direita é a face da subida obrigatória e fica inteira.
 	var wallL_win_top := -96.0
@@ -430,6 +428,18 @@ func _build_zone2() -> void:
 	# Face externa lisa: sem wall grab, quem sai pela janela nao escala por fora ate
 	# o topo da parede e atravessa o vao de dash — atalho da subida obrigatoria.
 	wall_l_upper.add_to_group("no_wall_grab")
+	# Desenho: `_solid_block` poe `lava_override`, que pinta no minimo 7 linhas (288px
+	# -> 5 fisicas, 7 desenhadas) e cobriria a janela de rocha. `tileset_override`
+	# (modo fill) desenha exatamente o retangulo de colisao, y-384..-96.
+	var wl_tile = wall_l_upper.get_meta("lava_override")
+	wall_l_upper.remove_meta("lava_override")
+	wall_l_upper.set_meta("tileset_override", wl_tile)
+	# Medido (revisao final do Plano 18): o super pulo de Galerix (~295px) a partir da
+	# saliencia (pes em y32) leva o topo do corpo a -343, 41px aquem dos -384 que
+	# precisa pra agarrar `Shaft_Wall_L` e pular a subida obrigatoria. O fecho vale por
+	# pouco: subir a saliencia, baixar `Shaft_Wall_L` ou pôr qualquer degrau nessa
+	# coluna reabre o atalho. `no_wall_grab` aqui tambem alisa 288px da face esquerda
+	# INTERIOR do shaft, nao so a face externa.
 	# Z2_WallR (do fundo até SHAFT_BOTTOM) e o trecho de cima, do `ShaftSection`,
 	# formam uma parede só até y-800, rente à superfície do piso de pouso: a saída
 	# pra Z3 é POR CIMA dela (a antiga parede parava em -672 e deixava o empuxo
