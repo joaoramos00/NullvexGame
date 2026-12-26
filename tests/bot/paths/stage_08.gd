@@ -43,10 +43,10 @@ func path() -> Array:
 		#   crumbles 7776-7904 topo 224 e topo -96
 		#   boca     8032-8128, de -992 a -576
 		#   calha    8192-8384, fechada à direita pela Z3_ShaftChuteR (fundo 448)
-		# `Z3_ClimbRubble` (R, 8064-8128, y128..256, no bolso sob a laje da Plat2) e a
+		# `Z3_ClimbRubble` (L, 7552-7616, y-224..-160, sob a laje da Plat3) e a
 		# `Z3_RubbleWall` (x8668-8732) SOMEM sob o bot (`queue_free` em _ready). O gate e
-		# este caminho medem, portanto, o caso SEM entulho — o mais duro: com o entulho
-		# o vão só encolhe, nunca cresce.
+		# este caminho medem, portanto, o caso SEM entulho — o caso de referência: o entulho
+		# foi posto onde, medido no motor, não come nenhum chute da rota.
 		# Encosta na face x8128; o alvo 10px além fecha pela TOL de 24.
 		{"t": "walk_to", "x": 8118.0, "patience": 30.0},
 		{"t": "screenshot", "label": "03a_z3_pe_do_shaft"},
@@ -57,9 +57,9 @@ func path() -> Array:
 		{"t": "wall_cross", "kick_on": 3, "to": "right", "land_y": -40.0, "patience": 25.0},
 		{"t": "screenshot", "label": "03c_z3_plat2"},
 		# Plat2 -> Foot3 (R, topo -416 -> em pé -498). Armadilha herdada da fase 03: a
-		# Plat2 vai ATÉ a parede e a Foot2 fica 48px acima da cabeça de quem está em pé
-		# nela; a saída é parar ANTES da sombra da Foot2 e lançar do chão (`leap`): de
-		# 8018 a coluna 7936-8032 é vazia de 32 a -576. 
+		# Plat2 vai ATÉ a parede e a Foot2 fica 16px acima da cabeça de quem está em pé
+		# nela (cabeça em −48, base da Foot2 em −64); a saída é parar ANTES da sombra da Foot2 e lançar do chão (`leap`): de
+		# 8018 a coluna 7936-8032 é vazia de 32 a -576.
 		{"t": "walk_to", "x": 8018.0, "land": true, "no_hop": true},
 		{"t": "climb_to", "y": -498.0, "side": "right", "dash": true, "leap": true, "patience": 30.0},
 		{"t": "screenshot", "label": "03d_z3_foot3"},

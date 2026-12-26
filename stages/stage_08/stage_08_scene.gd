@@ -57,8 +57,8 @@ const _ALCOVE_WELL_X := 9984.0
 # inventar topologia (rota que cruza a parede antes de subir).
 #
 # POR QUE NA Z3, antes da `Z3_RubbleWall`: o trecho 7296–8668 é piso plano e vazio
-# entre a saída da Z2 e o entulho. O envelope (tampa 7520 → face direita da calha
-# 8448) deixa 220px de piso até o entulho do caminho.
+# entre a saída da Z2 e o entulho. O envelope (parede de borda da tampa 7488..7552 → face
+# direita da calha 8448) deixa 220px de piso até o entulho do caminho.
 #
 # ENVELOPE PRÓPRIO (não é cópia da 03/06): interior 576 (as outras usam 512) com
 # `plat_depth` 384, mantendo o vão livre de exatos 192 entre a borda de um baffle e a
@@ -82,24 +82,33 @@ const _ALCOVE_WELL_X := 9984.0
 #     (interior 576), as saliências altas, o crumble e o entulho.
 #
 # CARÁTER (Plano 17, fase 08): ENTULHO DENTRO DA SUBIDA + crumbles. O
-# `Z3_ClimbRubble` fica na parede DIREITA, y128..256, no bolso sob a laje da Plat2 e
-# projetando 64px para dentro. O jogador o quebra agarrado à parede ESQUERDA (ou
-# em pé na Foot1/Plat1), porque o tiro em wall grab sai PARA FORA da parede
-# agarrada (`zael.gd` `_fire`, usa `_wall_normal`): medido, entulho na face que se
-# agarra leva 0 acertos em 4 tiros, e entulho na parede oposta quebra em 3.
+# `Z3_ClimbRubble` fica na parede ESQUERDA (x7552–7616), y−224..−160, colado à
+# base da laje da Plat3 e projetando 64px para dentro.
+# COMO SE QUEBRA (medido no motor, `bot_enabled` falso, Nyxal real, 3 acertos): o
+# tiro em wall grab sai PARA FORA da parede agarrada (`zael.gd` `_fire` usa
+# `_wall_normal`), então entulho na face que se agarra leva 0 acertos em 4 tiros e
+# entulho na parede OPOSTA quebra. O tiro nasce 58px acima dos pés, então a faixa
+# −224..−160 é alcançada por quem tem os pés entre −166 e −102 voltado para a
+# esquerda: EM PÉ NA FOOT2 (R, topo −160 — medido, quebrou) ou agarrado à parede
+# direita com os pés nessa faixa. Plat1 e Foot1 NÃO alcançam (peito em ~y312 e
+# ~y120, fora da faixa).
 #
-# O ENTULHO SÓ PODE FACILITAR (condição de projeto, porque ele some sob o bot
-# — `rubble_wall.gd` faz `queue_free` em _ready — e o gate de dimensões não o
-# modela, então bot e gate validam sempre o caso SEM entulho, o mais duro):
-#   · não é apoio de que a subida dependa: fica ABAIXO da laje da Plat2 (R), numa
-#     coluna que a rota não usa — a Plat2 é alcançada por CIMA, chutando da parede
-#     esquerda, e a laje barra quem sobe pelo lado direito;
-#   · não toca nenhum baffle: 32px de folga sob a laje (base em 96, topo do entulho
-#     em 128) e nada abaixo na parede direita até o piso;
-#   · COM ele o vão livre continua ≥ 192 em todo y: ele só cruza a faixa de
-#     saliências (64px de projeção contra 64 ⇒ 448), nunca a de um baffle oposto
-#     (o único baffle L abaixo é a Plat1, y352..416, longe de y128..256);
-#   · a folga de pé de qualquer apoio sob ele é ≥ 80 (não há apoio R sob ele).
+# POR QUE NA PAREDE ESQUERDA E NESSA FAIXA (medido, e é por isto que ele NÃO fica
+# na direita): entulho na parede direita em y128..256 (a primeira tentativa) COME o
+# chute de quem agarra a direita — com os pés entre 328 e 384 o chute rende 1–79px
+# em vez de 131 (cabeça na base do entulho), e entre 392 e 460 ainda perde 7px. Um
+# sólido sem topo pisável não facilita nada: só pode ser neutro ou obstruir. Na
+# esquerda, com a base em y−160, o chute de wall grab rende 131 inteiros com os pés
+# a partir de 56, e os agarres da rota na parede esquerda (pés ~102–113 e a face da
+# Foot1) ficam 50px acima do limite. Só quem agarra a esquerda ABAIXO de y~48 (pés)
+# perde altura de chute — e essa faixa fica sob a laje da Plat3, onde a subida
+# já não passa. Sob o bot o entulho some; o gate não o modela.
+#   · não é apoio: a subida não pisa nele;
+#   · não toca baffle: o topo (−224) é a base da laje da Plat3 (L), e na parede
+#     direita à mesma altura só há a Foot2 (projeta 64) ⇒ vão livre 448 ≥ 192;
+#   · nenhum apoio da parede esquerda fica sob ele a menos de 80: o mais próximo é
+#     a Foot1 (topo 160), 320px abaixo;
+#   · topo −224 e base −160 ≡ 32 (mod 64).
 # `spikes = []` e nenhum baffle espinhado: o perigo é o apoio que cede, não o
 # instant-kill — por isso `spike_tex` não é necessário aqui.
 #
@@ -139,9 +148,9 @@ const SHAFT_CRUMBLES := [
 	["Z3ShaftCrumble1", 7840.0,  224.0, 128.0],
 	["Z3ShaftCrumble2", 7840.0,  -96.0, 128.0],
 ]
-# Entulho DENTRO da subida: [nome, cx, cy, h]. Largura 64 (face em x8064), colado à
-# parede direita (8128). Ver o parágrafo do caráter: só pode facilitar.
-const SHAFT_RUBBLE := ["Z3_ClimbRubble", 8096.0, 192.0, 128.0]
+# Entulho DENTRO da subida: [nome, cx, cy, h]. Largura 64 (face em x7616), colado à
+# parede esquerda (7552). Ver o parágrafo do caráter para a medição.
+const SHAFT_RUBBLE := ["Z3_ClimbRubble", 7584.0, -192.0, 64.0]
 
 # Roster de terra por zona: kind (chave de _TERRAGOR_ROSTER) → posições.
 const Z1_ENEMIES := {
@@ -514,7 +523,7 @@ func _build_zone3() -> void:
 	SecretAlcove.build(self, alcove["zone"], alcove["x_in"], alcove["x_end"],
 		alcove["gate"], alcove["required"], alcove["gate_script"])
 	_floor_seg("z3", alcove["x_end"], _CP2_ENTRY_X, FLOOR_Y)
-	# Saliência com os 3 colecionáveis, só alcançável depois de quebrar a
+	# Saliência com os 2 colecionáveis (cannon + coração; o sub-tank mudou-se para a alcova), só alcançável depois de quebrar a
 	# parede (nenhum desvio/pulo alternativo — piso plano dos dois lados,
 	# única rota é através de x=8700). Ledge x=8800-9000 (200px), início 68px
 	# depois da face direita da parede (8700+32=8732) — sem overlap. Mesmo
@@ -700,13 +709,15 @@ func _on_terragor_ground_smash() -> void:
 
 # ── Teto por zona ─────────────────────────────────────────────────────────────
 # Cobertura de Z2+Z3 (desabamentos+armadura / túnel de mineração+entulho): a
-# entrada "Z2" abaixo cobre [_CP1_EXIT_X, _CP2_ENTRY_X] = [4096, 10496].
+# entrada "Z2" abaixo cobre [_CP1_EXIT_X, _CP2_ENTRY_X] = [4096, 10496], MENOS o vão da
+# subida obrigatória da Z3 (SHAFT_CEIL_GAP_L..R = 7552..8448), aberto de propósito.
 # Confirmado contra os _floor_seg REAIS escritos nas Tasks 8/9 (não os números
 # de exemplo do plano):
 #   Z2 (_build_zone2): 4096→4700, 4700→6000, 6000→7296 → piso real 4096→7296.
 #   Z3 (_build_zone3): 7296→8700, 8700→10496          → piso real 7296→10496.
 #   Combinado: 4096→10496 — bate exatamente com [_CP1_EXIT_X, _CP2_ENTRY_X],
-#   sem gap nem overlap. Mesmo padrão de stage_06/07 (sem entrada "Z3" própria).
+#   sem gap nem overlap, tirando o vão do shaft. Mesmo padrão de stage_06/07 (sem
+#   entrada "Z3" própria).
 const _CEIL08_SEGS := {
 	"Z1":   [[0.0, _CP1_ENTRY_X, FLOOR_Y - 500.0]],
 	# Vão da subida obrigatória (SHAFT_CEIL_GAP_L/R). A tabela é colisão E fonte do
