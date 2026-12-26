@@ -114,8 +114,9 @@ const SHAFT_FOOTHOLDS := []
 # [nome, cx, topo, w] — um no meio de cada vão entre baffles, do lado em que o
 # céu acima está livre. Os três ficam FORA da faixa x das tiras de espinho
 # (8672–8800) de propósito: um crumble sob uma tira seria pouso com a cabeça na
-# zona de morte. Folga de pé medida: 128px sobre Plat1, Plat2 e Plat3 (ex.: 352-(192+32);
-# 32-(-128+32); -288-(-416)) e 96 só sobre a Plat4, que não tem crumble (corpo 80).
+# zona de morte. Folga de pé medida: 128px sobre a Plat1 (352-(192+32)) e sobre a Plat2
+# (32-(-128+32)); nenhum crumble sobre a Plat3 (o vão Plat3→Plat4 mede 192, ver
+# abaixo); 96 sobre a Plat4 contra a tampa (-480-(-576)). Corpo 80.
 const SHAFT_CRUMBLES := [
 	["Z2ShaftCrumble1", 8576.0,  192.0, 64.0],   # meio do vão baffle1→baffle2, faixa esquerda
 	["Z2ShaftCrumble2", 8912.0, -128.0, 64.0],   # meio do vão baffle2→baffle3, faixa direita
