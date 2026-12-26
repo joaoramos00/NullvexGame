@@ -6,8 +6,7 @@
 extends Node
 
 var _fail := 0
-var _save_backup := ""
-var _had_save := false
+var _real_before: Variant = null
 
 func _check(cond: bool, msg: String) -> bool:
     if cond:
@@ -18,13 +17,16 @@ func _check(cond: bool, msg: String) -> bool:
     return cond
 
 func _ready() -> void:
-    _backup_save()
+    _real_before = _real_save_snapshot()
+    GameManager.save_path = TEST_SAVE
     _case_ceiling_and_per_stage()
     _case_refill_use()
     _case_collectible()
     _case_roundtrip()
     _case_legacy_save()
-    _restore_save()
+    _check(_real_save_snapshot() == _real_before, "save real intocado (save_path redirecionado)")
+    GameManager.delete_save()
+    GameManager.save_path = GameManager.DEFAULT_SAVE_PATH
     GameManager.reset()
     if _fail == 0:
         print("ALL TESTS PASSED")
@@ -32,20 +34,17 @@ func _ready() -> void:
         print("FAILED: ", _fail)
     get_tree().quit(1 if _fail > 0 else 0)
 
-func _backup_save() -> void:
-    _had_save = FileAccess.file_exists(GameManager.SAVE_PATH)
-    if _had_save:
-        var f := FileAccess.open(GameManager.SAVE_PATH, FileAccess.READ)
-        _save_backup = f.get_as_text()
-        f.close()
+const TEST_SAVE := "user://test_ammo_cap.json"
+const REAL_SAVE := "user://savegame.json"
 
-func _restore_save() -> void:
-    if _had_save:
-        var f := FileAccess.open(GameManager.SAVE_PATH, FileAccess.WRITE)
-        f.store_string(_save_backup)
-        f.close()
-    else:
-        GameManager.delete_save()
+# Foto do save real (conteudo, ou null se nao existe) — so lido, nunca escrito.
+func _real_save_snapshot() -> Variant:
+    if not FileAccess.file_exists(REAL_SAVE):
+        return null
+    var f := FileAccess.open(REAL_SAVE, FileAccess.READ)
+    var t := f.get_as_text()
+    f.close()
+    return t
 
 func _case_ceiling_and_per_stage() -> void:
     GameManager.reset()
@@ -117,7 +116,7 @@ func _case_legacy_save() -> void:
         "boss_ability_ammo": {}, "zael_armor": {"helmet": false, "torso": false, "arms": false, "legs": false},
         "zael_shot_types": ["single"], "zael_selected_shot": "single",
     }
-    var f := FileAccess.open(GameManager.SAVE_PATH, FileAccess.WRITE)
+    var f := FileAccess.open(GameManager.save_path, FileAccess.WRITE)
     f.store_string(JSON.stringify(legacy))
     f.close()
     _check(GameManager.ammo_cap_bonus == 1, "pre-condicao: memoria suja com bonus 1")

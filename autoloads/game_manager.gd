@@ -8,7 +8,10 @@ signal ability_changed(ability_id: String)   # troca de habilidade ativa (Q/E em
 signal character_changed(character: String)
 signal game_over
 
-const SAVE_PATH := "user://savegame.json"
+const DEFAULT_SAVE_PATH := "user://savegame.json"
+# Propriedade (não const) para testes apontarem para um arquivo próprio e nunca
+# tocarem o save real.
+var save_path: String = DEFAULT_SAVE_PATH
 const DEFAULT_LIVES := 3
 const BASE_HP := 14
 const HEART_HP_BONUS := 2
@@ -236,14 +239,14 @@ func save_game() -> void:
         "zael_shot_types": Array(zael_shot_types),
         "zael_selected_shot": zael_selected_shot,
     }
-    var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+    var file := FileAccess.open(save_path, FileAccess.WRITE)
     file.store_string(JSON.stringify(data))
     file.close()
 
 func load_game() -> bool:
-    if not FileAccess.file_exists(SAVE_PATH):
+    if not FileAccess.file_exists(save_path):
         return false
-    var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+    var file := FileAccess.open(save_path, FileAccess.READ)
     var text := file.get_as_text()
     file.close()
     var data: Variant = JSON.parse_string(text)
@@ -257,7 +260,7 @@ func load_game() -> bool:
     collected_subtanks = _to_int_array(data.get("collected_subtanks", []))
     collected_life_ups = _to_int_array(data.get("collected_life_ups", []))
     collected_ammo_caps = _to_int_array(data.get("collected_ammo_caps", []))
-    ammo_cap_bonus = int(data.get("ammo_cap_bonus", 0))
+    ammo_cap_bonus = max(0, int(data.get("ammo_cap_bonus", 0)))
     subtank_charges = _to_float_array(data.get("subtank_charges", [0.0, 0.0, 0.0, 0.0]))
     boss_abilities_unlocked = _to_string_array(data.get("boss_abilities_unlocked", []))
     selected_boss_ability = data.get("selected_boss_ability", "")
@@ -272,11 +275,11 @@ func load_game() -> bool:
     return true
 
 func has_save() -> bool:
-    return FileAccess.file_exists(SAVE_PATH)
+    return FileAccess.file_exists(save_path)
 
 func delete_save() -> void:
-    if FileAccess.file_exists(SAVE_PATH):
-        DirAccess.remove_absolute(SAVE_PATH)
+    if FileAccess.file_exists(save_path):
+        DirAccess.remove_absolute(save_path)
 
 func _to_int_array(raw: Array) -> Array[int]:
     var result: Array[int] = []
