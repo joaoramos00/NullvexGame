@@ -1095,21 +1095,35 @@ func _test_jump_clearance_two_tiers() -> void:
 # A FRONTEIRA DA LASCA, PINADA DOS DOIS LADOS. A largura que absolve uma lasca de
 # borda saiu errada em 20px na primeira versão (somava CAPSULE_HALF_W duas vezes:
 # uma no `lo`/`hi`, outra na fórmula) e nada reprovou, porque nenhuma fixture
-# media a fronteira — só havia casos bem de um lado e bem do outro. Estas duas
-# ficam a 1px de cada lado dela, derivadas de `_edge_sliver_w()`: se a conta
-# mudar de valor, as duas acompanham, e só uma conta ERRADA as separa.
+# media a fronteira — só havia casos bem de um lado e bem do outro.
+#
+# O VALOR ESPERADO É UM LITERAL, DE PROPÓSITO, E NÃO PODE VIRAR CHAMADA. A
+# primeira versão desta fixture lia o limite de `_edge_sliver_w()` e punha os
+# casos a 1px de cada lado DELE: isso afirma só que `sliver±1` se comporta
+# coerentemente com `sliver`, o que vale para QUALQUER valor, inclusive o errado
+# de 53px — repondo o bug, a suíte passava inteira. Um teste que lê o valor
+# esperado da própria coisa que testa não é teste. O literal tem de vir de FORA da
+# função para que mudar a fórmula quebre alguma coisa; "remover a duplicação"
+# aqui reabre exatamente esse buraco.
 # Montagem: tira sob baffle R (centros inseguros terminam em `s1`) com um crumble
 # cuja PONTA ESQUERDA entra na tira e cuja direita sobra limpa — assim a faixa
 # insegura encosta numa borda (candidata a lasca) e tem largura ajustável pelo x
 # do crumble, o que nenhum kill sozinho permite (espinho e tira têm largura fixa).
 func _test_jump_clearance_sliver_boundary() -> void:
+	# max(SPIKE_EMBED_L, SPIKE_EMBED_R) + SPIKE_HURT_W / 2 = max(8, 13) + 40 / 2 = 33
+	const SLIVER_EXPECTED := 33.0
 	var sliver := _edge_sliver_w()
+	if absf(sliver - SLIVER_EXPECTED) > 0.001:
+		_fail("fronteira da lasca: _edge_sliver_w() = %.1f, esperado %.1f (embed + SPIKE_HURT_W/2 — somar CAPSULE_HALF_W aqui conta duas vezes o recuo de lo/hi)"
+			% [sliver, SLIVER_EXPECTED])
+	else:
+		print("PASS: fronteira da lasca — _edge_sliver_w() = %.0fpx, o alcance do espinho de face" % sliver)
 	var bx0 := 448.0 - 256.0                                        # baffle R x192..448
 	var sx: float = ShaftSection.strip_x0("R", bx0, 256.0)          # tira x224..352
 	var s1: float = sx + ShaftSection.STRIP_W + CAPSULE_HALF_W      # fim dos centros inseguros
 	for case: Array in [
-		["1px DENTRO da lasca", sliver - 1.0, false],
-		["1px FORA da lasca",   sliver + 1.0, true],
+		["1px DENTRO da lasca", SLIVER_EXPECTED - 1.0, false],
+		["1px FORA da lasca",   SLIVER_EXPECTED + 1.0, true],
 	]:
 		var w: float = case[1]
 		var x0: float = s1 - w - CAPSULE_HALF_W
@@ -1128,13 +1142,13 @@ func _test_jump_clearance_sliver_boundary() -> void:
 			if msg.contains("CEdge"):
 				hit = msg
 		if (hit != "") != bool(case[2]):
-			_fail("fronteira da lasca (%.0fpx, limite %.0f): %s %s" % [w, sliver, case[0],
+			_fail("fronteira da lasca (%.0fpx, limite %.0f): %s %s" % [w, SLIVER_EXPECTED, case[0],
 				"passou (devia falhar)" if case[2] else "falhou (devia passar)"])
 		elif bool(case[2]) and not hit.begins_with("jump/B"):
 			_fail("fronteira da lasca: %s acusado como %s, esperado nível B" % [case[0], hit.substr(0, 7)])
 		else:
 			print("PASS: fronteira da lasca — %.0fpx (limite %.0f) ⇒ %s"
-				% [w, sliver, "falha de nível B" if case[2] else "ok"])
+				% [w, SLIVER_EXPECTED, "falha de nível B" if case[2] else "ok"])
 		sh.free()
 
 # REGRESSÃO DA MORTE QUE ORIGINOU A REGRA, na forma EXATA em que ela nasceu: as
