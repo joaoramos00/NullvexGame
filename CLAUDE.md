@@ -80,7 +80,7 @@ godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=NN
 | Plan 14 ✅ | Polimento — contact damage (ContactZone Area2D), hit flash (branco 0.1s), death_effect.tscn (círculo expansivo), flicker de invencibilidade do player |
 | Plan 15 ✅ | Audio — AudioLibrary autoload (null streams), play_bgm nas 3 cenas base, play_sfx em jump/shoot/attack/damage/death/collectible |
 | Plan 16 ✅ | Verticalidade e portões (piloto fase 03) — `ShaftSection`, `AbilityGate`, munição de habilidade; fase 04 só ganhou a alcova do portão |
-| Plan 17 ✅ | Rollout de shaft + portão nas fases 02, 04, 05, 06, 07 e 08 — cada uma com caráter próprio (ver skill `new-shaft`); a fase 05 não ganhou shaft novo, só encurtou a coluna de empuxo |
+| Plan 17 ✅ | Rollout de shaft + portão nas fases 02, 04, 05, 06, 07 e 08 — cada uma com caráter próprio (ver skill `new-shaft`); a fase 05 não ganhou um SEGUNDO poço: a coluna de empuxo existente foi encurtada e os 416px do topo viraram um `ShaftSection` de verdade (`Z2Shaft`, interior 384, `plat_depth` 192, sujeito do `test_shaft_dims`) |
 
 ### Planos Pendentes
 

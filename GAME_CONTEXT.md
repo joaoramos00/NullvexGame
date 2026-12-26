@@ -81,7 +81,7 @@ g.gate_destroyed                  # sinal
 
 # SecretAlcove (stages/secret_alcove.gd) — alcova de portão, peça única e verificada
 SecretAlcove.build(stage, zone, x_in, x_end, gate_name, required, gate_script)  # gate_script null ⇒ AbilityGate
-SecretAlcove.geometry(x_in, x_end, floor_y = 800.0) -> Dictionary   # solids/gate_rect/cover_rect/walk_x
+SecretAlcove.geometry(x_in, x_end) -> Dictionary   # floor_y existe mas é MORTO: o piso é sempre FLOOR_Y (y800), não configurável; solids/gate_rect/cover_rect/walk_x
 SecretAlcove.node_names(zone, x_in, x_end, gate_name) -> Dictionary # nomes dos nós construídos
 ```
 

@@ -95,7 +95,7 @@ const SHAFT_RESPAWN := Vector2(8400.0, 720.0)
 # nenhum teste ficou vermelho, porque a folga de pé era de 167px.
 # Daí o arranjo: 352 → 32 → −288 são passos de 320 e carregam os espinhos; a
 # Plat4 fica a 192 da Plat3 e é LIMPA (192 < 286.6), e o topo dela a −480 deixa
-# os 96px de folga de pé até a tampa (−576) que a Plat4 da fase 02 tinha.
+# os 96px de folga de pé até a tampa (−576); a Plat4 da fase 02 (topo −416, mesma tampa) tinha 160.
 const SHAFT_WALL_PLATS := [
 	["Z2ShaftPlat1", "L",  352.0, false],   # pé da subida: sem espinho, de propósito
 	["Z2ShaftPlat2", "R",   32.0, true],
@@ -114,7 +114,8 @@ const SHAFT_FOOTHOLDS := []
 # [nome, cx, topo, w] — um no meio de cada vão entre baffles, do lado em que o
 # céu acima está livre. Os três ficam FORA da faixa x das tiras de espinho
 # (8672–8800) de propósito: um crumble sob uma tira seria pouso com a cabeça na
-# zona de morte. Folga de pé medida: 96px sobre cada baffle (corpo 80).
+# zona de morte. Folga de pé medida: 128px sobre Plat1, Plat2 e Plat3 (ex.: 352-(192+32);
+# 32-(-128+32); -288-(-416)) e 96 só sobre a Plat4, que não tem crumble (corpo 80).
 const SHAFT_CRUMBLES := [
 	["Z2ShaftCrumble1", 8576.0,  192.0, 64.0],   # meio do vão baffle1→baffle2, faixa esquerda
 	["Z2ShaftCrumble2", 8912.0, -128.0, 64.0],   # meio do vão baffle2→baffle3, faixa direita

@@ -67,6 +67,11 @@ const PROJECTILE_LAYER := 8     # layer dos projéteis do player
 ## constrói daqui e `tests/test_secret_alcove.gd` mede daqui.
 ## `solids` = [{name, rect}] (nomes dos nós construídos: `node_names`); `walk_x` = faixa de x caminhável (x do chão,
 ## sem o selo); `gate_rect` = retângulo do portão.
+## `floor_y` está MORTO: `build()` e `node_names()` chamam sem ele, e o resto da
+## peça (piso, laje, selo, portão) assume `FLOOR_Y`. A altura do piso NÃO é
+## configurável — é o mesmo limite que obrigou a alcova da fase 05 a ficar na Z1,
+## antes da subida (só a Z1 tem piso em y800). Não passe outro valor: a geometria
+## medida aqui deixaria de ser a que `build()` constrói.
 static func geometry(x_in: float, x_end: float, floor_y: float = FLOOR_Y) -> Dictionary:
 	var floor_top := floor_y + FLOOR_DY
 	return {
