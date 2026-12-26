@@ -20,6 +20,8 @@ var completed_stages: Array[int] = []
 var collected_hearts: Array[int] = []
 var collected_subtanks: Array[int] = []
 var collected_life_ups: Array[int] = []   # stage_ids cujo 1UP já foi pego
+var collected_ammo_caps: Array[int] = []  # stage_ids cujo AMMO_CAP já foi pego
+var ammo_cap_bonus: int = 0               # soma ao teto de TODA habilidade de boss
 var subtank_charges: Array[float] = [0.0, 0.0, 0.0, 0.0]
 const ABILITY_MAX_AMMO: Dictionary = {
 	"ignarath": 8,
@@ -64,6 +66,8 @@ func reset() -> void:
     collected_hearts.clear()
     collected_subtanks.clear()
     collected_life_ups.clear()
+    collected_ammo_caps.clear()
+    ammo_cap_bonus = 0
     subtank_charges = [0.0, 0.0, 0.0, 0.0]
     boss_abilities_unlocked.clear()
     selected_boss_ability = ""
@@ -91,6 +95,12 @@ func collect_life_up(stage_id: int) -> void:
     collected_life_ups.append(stage_id)
     add_life()
 
+func collect_ammo_cap(stage_id: int) -> void:
+    if collected_ammo_caps.has(stage_id):
+        return
+    collected_ammo_caps.append(stage_id)
+    ammo_cap_bonus += 1
+
 func collect_subtank(subtank_index: int) -> void:
     if not collected_subtanks.has(subtank_index):
         collected_subtanks.append(subtank_index)
@@ -114,7 +124,7 @@ func complete_stage(stage_id: int) -> void:
 func unlock_ability(ability_id: String) -> void:
     if not boss_abilities_unlocked.has(ability_id):
         boss_abilities_unlocked.append(ability_id)
-        boss_ability_ammo[ability_id] = ABILITY_MAX_AMMO.get(ability_id, 10)
+        boss_ability_ammo[ability_id] = get_ability_max_ammo(ability_id)
         ability_unlocked.emit(ability_id)
 
 # Habilidades disponíveis pra navegação: primária ("") sempre + bosses
@@ -140,8 +150,12 @@ func cycle_ability(dir: int) -> void:
     selected_boss_ability = nav[idx]
     ability_changed.emit(selected_boss_ability)
 
+# Único ponto que calcula o teto de munição: constante base + bônus de AMMO_CAP.
+func get_ability_max_ammo(ability_id: String) -> int:
+    return int(ABILITY_MAX_AMMO.get(ability_id, 10)) + ammo_cap_bonus
+
 func get_ability_ammo(ability_id: String) -> int:
-    return int(boss_ability_ammo.get(ability_id, ABILITY_MAX_AMMO.get(ability_id, 10)))
+    return int(boss_ability_ammo.get(ability_id, get_ability_max_ammo(ability_id)))
 
 func use_ability_ammo(ability_id: String, amount: int = 1) -> bool:
     # Habilidade nunca desbloqueada não tem munição — sem isso o default de
@@ -155,7 +169,7 @@ func use_ability_ammo(ability_id: String, amount: int = 1) -> bool:
     return true
 
 func refill_ability_ammo(ability_id: String) -> void:
-    boss_ability_ammo[ability_id] = ABILITY_MAX_AMMO.get(ability_id, 10)
+    boss_ability_ammo[ability_id] = get_ability_max_ammo(ability_id)
 
 func refill_all_ability_ammo() -> void:
     # Só as desbloqueadas — nunca cria chave para habilidade que o jogador não tem.
@@ -212,6 +226,8 @@ func save_game() -> void:
         "collected_hearts": Array(collected_hearts),
         "collected_subtanks": Array(collected_subtanks),
         "collected_life_ups": Array(collected_life_ups),
+        "collected_ammo_caps": Array(collected_ammo_caps),
+        "ammo_cap_bonus": ammo_cap_bonus,
         "subtank_charges": Array(subtank_charges),
         "boss_abilities_unlocked": Array(boss_abilities_unlocked),
         "selected_boss_ability": selected_boss_ability,
@@ -240,6 +256,8 @@ func load_game() -> bool:
     collected_hearts = _to_int_array(data.get("collected_hearts", []))
     collected_subtanks = _to_int_array(data.get("collected_subtanks", []))
     collected_life_ups = _to_int_array(data.get("collected_life_ups", []))
+    collected_ammo_caps = _to_int_array(data.get("collected_ammo_caps", []))
+    ammo_cap_bonus = int(data.get("ammo_cap_bonus", 0))
     subtank_charges = _to_float_array(data.get("subtank_charges", [0.0, 0.0, 0.0, 0.0]))
     boss_abilities_unlocked = _to_string_array(data.get("boss_abilities_unlocked", []))
     selected_boss_ability = data.get("selected_boss_ability", "")
