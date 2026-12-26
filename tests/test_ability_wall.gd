@@ -9,8 +9,10 @@ var _fail := 0
 # conexoes (a primeira sobrevive), so deixa um erro no log; este Logger o torna assertavel.
 class _ErrCatcher extends Logger:
 	var count := 0
-	func _log_error(_f: String, _fn: String, _l: int, _c: String, _r: String, _e: bool, _t: int, _bt: Array) -> void:
-		count += 1
+	# Conta SO o erro de conexao duplicada; erros alheios nao acusam a guarda.
+	func _log_error(_fn: String, _file: String, _l: int, code: String, rationale: String, _e: bool, _t: int, _bt: Array) -> void:
+		if code.contains("already connected") or rationale.contains("already connected"):
+			count += 1
 
 func _check(cond: bool, msg: String) -> bool:
 	if cond:
@@ -142,8 +144,8 @@ func test_projetil_real_abre() -> void:
 	add_child(w)
 	OS.remove_logger(catcher)
 	_check(catcher.count == 0, "montar com detector pre-ligado nao gera erro de conexao duplicada (guarda is_connected)")
-	# Exatamente UMA conexao: sem a guarda is_connected, a segunda conexao do mesmo
-	# callable e rejeitada (erro no log) e a primeira sobrevive, entao so a contagem acusa.
+	# Pino barato, NAO detecta a guarda ausente: o Godot recusa a duplicata e mantem uma conexao,
+	# entao a contagem fica 1 com ou sem a guarda. Quem detecta e o _ErrCatcher acima.
 	_check(det.area_entered.get_connections().size() == 1, "detector tem exatamente 1 conexao a _on_hit")
 	_check(det.collision_layer == 0, "detector: collision_layer == 0")
 	_check(det.collision_mask == 8, "detector: collision_mask == 8")
