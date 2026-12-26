@@ -416,10 +416,21 @@ func _subject_guard_error(subj: Dictionary) -> String:
 # entala o player contra a base dela — subida injogável, zero teste vermelho.
 # Regra: em todo apoio, a folga vertical até o sólido mais baixo ACIMA dele, na
 # faixa x que a cápsula ocupa, é >= BODY_H.
-# DE FORA, de propósito: o FUNDO do envelope. Ele não é piso — a entrada é
-# geometria que cada fase monta à mão (`shaft_rect.end.y` é só a boca de baixo),
-# e na fase 02, p.ex., o piso real está 352px abaixo dele. Medir dali daria falha
-# falsa. A folga entre o piso de entrada e o baffle mais baixo é da fase.
+# Tira de espinho sob baffle CONTA, embora não seja corpo sólido: ver a nota em
+# `_solid_rects`. O kill pendura ~25px abaixo da rocha, então ele é o teto.
+#
+# LIMITES CONHECIDOS DESTE INSTRUMENTO (ditos aqui para quem for ler a seguir):
+#  · O FUNDO do envelope fica DE FORA, de propósito. Ele não é piso — a entrada é
+#    geometria que cada fase monta à mão (`shaft_rect.end.y` é só a boca de
+#    baixo), e na fase 02, p.ex., o piso real está 352px abaixo dele. Medir dali
+#    daria falha falsa. Consequência: **nada aqui mede a folga do piso de ENTRADA
+#    até o baffle ou o crumble mais baixo** — essa conta é responsabilidade da
+#    fase, e cada tarefa do rollout a carrega no seu próprio relatório.
+#  · O TOPO de um espinho de face é sólido mas NÃO entra como apoio, então ficar
+#    em pé sobre um espinho de face não é checado. Em princípio ninguém fica: o
+#    bloco é `no_wall_grab` e tem 32px de largura, e encostar nele mata pela
+#    Area2D. Se alguma fase vier a usar espinho de face como pouso, esta regra
+#    precisa de um apoio novo em `_supports`.
 const BODY_H         := 80.0   # altura do corpo do player (cápsula 40×80)
 const CAPSULE_HALF_W := 20.0   # meia largura da cápsula
 const _HEADROOM_STEP := 8.0    # grade de amostragem em x
@@ -450,6 +461,21 @@ func _solid_rects(shaft: ShaftSection) -> Array:
 		var bx0: float = xl if bf[1] == "L" else xr - shaft.plat_depth
 		out.append([bf[0], bx0, bx0 + shaft.plat_depth,
 			bf[2], (bf[2] as float) + ShaftSection.PLAT_T])
+		if bf[3]:
+			# Tira de espinhos sob o baffle. NÃO é corpo sólido (`_add_spikes_under`
+			# cria só Area2D de kill + sprite), mas para FOLGA DE PÉ ela é um teto
+			# pior que a base do baffle: a faixa de kill vai de top+STRIP_DROP a
+			# +STRIP_D (hoje top+57..top+89) e a base da laje está em top+PLAT_T
+			# (top+64), ou seja o kill PENDURA ~25px ABAIXO da rocha. Sem esta
+			# entrada, um apoio 80-104px sob um baffle espinhado passa na regra
+			# com a cabeça do player DENTRO da zona de morte — layout de morte
+			# invisível embarcando verde. O limite inferior da faixa é o teto
+			# efetivo, e só na faixa x da tira: fora dela a base do baffle volta a
+			# ser o teto de verdade.
+			var band := ShaftSection.strip_band(bf[2])
+			var sx: float = ShaftSection.strip_x0(bf[1], bx0, shaft.plat_depth)
+			out.append(["%sSpikesHurt" % bf[0], sx, sx + ShaftSection.STRIP_W,
+				band.x - band.y * 0.5, band.x + band.y * 0.5])
 	for f in shaft.footholds:
 		var fx0: float = (f[1] as float) if f[3] == "L" else (f[1] as float) - ShaftSection.FOOTHOLD_D
 		out.append([f[0], fx0, fx0 + ShaftSection.FOOTHOLD_D,
@@ -537,6 +563,7 @@ func _ready() -> void:
 	_test_projection_model_matches_built_geometry()
 	_test_subject_guard_requires_footholds()
 	_test_headroom_rule()
+	_test_headroom_counts_spikes_under()
 	_test_respawn_on_entry_side()
 	if _fails > 0:
 		get_tree().quit(1)
@@ -609,6 +636,41 @@ func _test_headroom_rule() -> void:
 		else:
 			print("PASS: headroom — folga de %.0fpx sobre o apoio ⇒ %s"
 				% [want_clear, "falha" if must_fail else "ok"])
+		shaft.free()
+
+# A tira de espinhos sob baffle NÃO é corpo sólido, e foi por isso que ela ficou
+# fora da folga de pé na primeira versão desta regra. Errado: o kill vai de
+# top+STRIP_DROP a +STRIP_D (top+57..top+89) enquanto a base da laje está em
+# top+PLAT_T (top+64) — o kill PENDURA ~25px abaixo da rocha. Um apoio 96px sob a
+# BASE de um baffle espinhado passava na regra nua com a cabeça do player dentro
+# da zona de morte: morte invisível embarcando verde. A fase 04 é a primeira do
+# jogo a usar `spikes_under`, e é por isso que isto fecha agora.
+# Os três casos fixam a regra E o recorte em x dela.
+func _test_headroom_counts_spikes_under() -> void:
+	# Plat2 é R, topo 32 ⇒ base 96, corpo em x192..448; a tira cobre
+	# [strip_x0, +STRIP_W] = [224, 352]. O apoio de teste tem topo 192 — 96px sob a
+	# BASE do baffle, folga que passa na regra nua, mas só 71px até o fundo da
+	# faixa de kill (121).
+	# [rótulo, cx do apoio, w do apoio, baffle espinhado?, tem de falhar?]
+	for case: Array in [
+		["sob a tira, baffle COM espinhos",        288.0, 128.0, true,  true],
+		["sob a tira, baffle SEM espinhos",        288.0, 128.0, false, false],
+		["FORA da tira em x, baffle COM espinhos", 400.0,  64.0, true,  false],
+	]:
+		var shaft := _plain_shaft()
+		shaft.spike_tex = _SPIKES_TEX
+		shaft.wall_plats = [["Plat1", "L", 352.0, false], ["Plat2", "R", 32.0, case[3]]]
+		shaft.crumbles = [["C1", case[1], 192.0, case[2]]]
+		var caught := false
+		for msg: String in _check_headroom(shaft):
+			if msg.contains("apoio C1"):
+				caught = true
+		if caught != bool(case[4]):
+			_fail("headroom/espinhos: %s %s" % [case[0],
+				"passou (devia falhar)" if case[4] else "falhou (devia passar)"])
+		else:
+			print("PASS: headroom/espinhos — %s ⇒ %s" % [case[0],
+				"falha" if case[4] else "ok"])
 		shaft.free()
 
 func _test_subjects_clean() -> void:

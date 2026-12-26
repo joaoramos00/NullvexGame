@@ -116,6 +116,17 @@ static func spike_depth(side: String) -> float:
 static func strip_band(top_y: float) -> Vector2:
 	return Vector2(top_y + STRIP_DROP + STRIP_D * 0.5, STRIP_D)
 
+## x inicial da tira de espinhos sob o baffle do lado `side` cujo CORPO começa em
+## `x0` e tem profundidade `depth`. A tira cobre [strip_x0, strip_x0 + STRIP_W].
+## Fonte única, como `spike_depth` e `strip_band`: `_add_wall_plat` constrói a
+## partir daqui e o gate de dimensões mede a partir daqui — mudar o recuo move as
+## duas coisas juntas.
+static func strip_x0(side: String, x0: float, depth: float) -> float:
+	# Recuo de meio tile no canto EXTERNO (o tile de ponta é ~50% transparente;
+	# sem recuo a tira vaza além da rocha visível). A folga extra fica do lado da
+	# parede — zona de montaria.
+	return x0 + STRIP_INSET if side == "R" else x0 + depth - STRIP_W - STRIP_INSET
+
 ## Vão do teto efetivo (x inicial, x final), já resolvendo o default pela boca.
 func effective_ceiling_gap() -> Vector2:
 	if ceiling_gap != Vector2.ZERO:
@@ -245,11 +256,7 @@ func _add_wall_plat(n: String, side: String, top_y: float, spikes_under: bool) -
 		Vector2(plat_depth, PLAT_T))
 	if not spikes_under:
 		return
-	# Recuo de meio tile no canto EXTERNO (o tile de ponta é ~50% transparente;
-	# sem recuo a tira vaza além da rocha visível). A folga extra fica do lado da
-	# parede — zona de montaria.
-	var s0: float = x0 + STRIP_INSET if side == "R" \
-			else x0 + plat_depth - STRIP_W - STRIP_INSET
+	var s0 := strip_x0(side, x0, plat_depth)
 	_add_spikes_under(n + "Spikes", s0, s0 + STRIP_W, top_y + STRIP_DROP)
 
 # Tira de espinhos pendurada na base de um baffle, apontando pra baixo.
