@@ -4120,7 +4120,7 @@ func _refresh_tiles() -> void:
     pview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     pview.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED   # tira de espinhos repete o PNG
     pview.tile_tex = load(_TILESETS[0].path) as Texture2D
-    pview.spike_tex = load("res://stages/stage_01/spikes.png") as Texture2D
+    pview.spike_tex = load("res://stages/spikes.png") as Texture2D
 
     var plat_ts_row := HBoxContainer.new()
     plat_ts_row.add_theme_constant_override("separation", 6)

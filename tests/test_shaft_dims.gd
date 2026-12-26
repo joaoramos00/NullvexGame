@@ -36,7 +36,7 @@ const _REACH_STEP := 4.0    # grade vertical dos pontos de parede (px)
 const _SAMPLE_STEP := 32.0
 # A fixture da fase 01 DECLARA espinhos, então tem de declarar a arte deles:
 # `setup()` agora grita se há espinhos com `spike_tex` null (kill invisível).
-const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")
+const _SPIKES_TEX := preload("res://stages/spikes.png")
 # NENHUMA dimensão de elemento é redigitada aqui: profundidades e faixas saem de
 # `ShaftSection` (`spike_depth`, `strip_band`, `FOOTHOLD_D`, `PLAT_T`). O gate
 # validando números que a peça não constrói mais é exatamente a falha a evitar.
@@ -59,6 +59,11 @@ func _subjects() -> Array:
 		# faixa legal para saliência (vão livre, entalamento e sombra de via de
 		# escalada não têm faixa em comum). Ver a nota em stage_02_scene.gd.
 		{"name": "stage_02_z2", "shaft": _stage_02_shaft(), "expects_footholds": false},
+		# Fase 04: mesma exceção declarada da 02 (interior 576 com baffle de 384
+		# não deixa faixa legal para saliência) e mais uma razão só dela: as tiras
+		# de espinho ocupam 8672–8800 em três alturas, e saliência sob uma tira é
+		# morte invisível. Ver a nota em stage_04_scene.gd.
+		{"name": "stage_04_z2", "shaft": _stage_04_shaft(), "expects_footholds": false},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -132,6 +137,24 @@ func _stage_02_shaft() -> ShaftSection:
 	s.crumbles   = _STAGE_02.SHAFT_CRUMBLES
 	return s
 
+# Fase 04: PRIMEIRA fase do jogo com `spikes_under` ligado (coluna 3 de
+# `wall_plats`). `spike_tex` tem de vir junto — `setup()` grita sem ele, e o
+# sujeito que declara espinho sem arte é exatamente a morte invisível que o gate
+# existe para barrar.
+const _STAGE_04 := preload("res://stages/stage_04/stage_04_scene.gd")
+
+func _stage_04_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.spike_tex  = _SPIKES_TEX
+	s.shaft_rect = _STAGE_04.SHAFT_RECT
+	s.mouth_rect = _STAGE_04.SHAFT_MOUTH
+	s.plat_depth = _STAGE_04.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_04.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_04.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_04.SHAFT_CRUMBLES
+	return s
+
 # ─── API do gate ──────────────────────────────────────────────────────────────
 
 ## Devolve as violações de `shaft`; vazio = ok.
@@ -146,6 +169,7 @@ func check(shaft: ShaftSection) -> Array[String]:
 	out.append_array(_check_clearance(shaft))
 	out.append_array(_check_cadence(shaft))
 	out.append_array(_check_headroom(shaft))
+	out.append_array(_check_jump_clearance(shaft))
 	return out
 
 # Cadência vertical = ALCANCE, não continuidade de face. O climber não precisa de
@@ -546,6 +570,50 @@ func _check_headroom(shaft: ShaftSection) -> Array[String]:
 				% [sname, worst, worst_by, worst_x, BODY_H])
 	return out
 
+# ─── Folga de PULO sobre faixa de kill ────────────────────────────────────────
+# `_check_headroom` mede quem está EM PÉ. Não basta quando o que pende acima é
+# uma FAIXA DE KILL e não rocha: bater a cabeça em rocha custa o pulo, bater numa
+# tira de espinhos custa a vida. Em pé num apoio de topo T a origem fica em T−80
+# e o pulo simples sobe JUMP_RISE, logo a cabeça chega a T − BODY_H − JUMP_RISE;
+# ela não pode entrar na faixa de kill que pende acima.
+#
+# ISTO FOI MEDIDO, NÃO DEDUZIDO: a fase 04 nasceu com a cadência de 256 da fase
+# 02, que lá é legal porque a fase 02 não tem espinho nenhum. Com a tira ligada,
+# porém, o bot da fase 04
+# morreu ao simplesmente PULAR em pé na Plat2, sob a tira da Plat3
+# (died@8784,−77), com a folga de pé marcando 167px e todo o gate verde. Com a
+# base da laje em U+64 e o fundo do kill em U+89, a regra vira: entre o topo de
+# um apoio e o topo de um baffle espinhado acima dele tem de haver mais de
+# STRIP_DROP + STRIP_D + BODY_H + JUMP_RISE = 288.6px (⇒ 320 no grid de 64).
+# Só vale para faixa de KILL: rocha sólida acima segue medida por BODY_H.
+const _KILL_SUFFIX := "SpikesHurt"
+
+func _check_jump_clearance(shaft: ShaftSection) -> Array[String]:
+	var out: Array[String] = []
+	var need := BODY_H + JUMP_RISE
+	for sup: Array in _supports(shaft):
+		var sname: String = sup[0]
+		var sx0: float = sup[1]
+		var sx1: float = sup[2]
+		var top: float = sup[3]
+		if sx1 - sx0 < CAPSULE_HALF_W * 2.0:
+			continue   # largura já acusada por _check_headroom
+		for sol: Array in _solid_rects(shaft):
+			if not (sol[0] as String).ends_with(_KILL_SUFFIX):
+				continue
+			var band_bot: float = sol[4]
+			if band_bot > top + 0.001:
+				continue   # não está ACIMA do apoio
+			# Sobreposição em x com a cápsula em QUALQUER ponto de pé do apoio.
+			if (sol[2] as float) <= sx0 + CAPSULE_HALF_W + 0.001 \
+					or (sol[1] as float) >= sx1 - CAPSULE_HALF_W - 0.001:
+				continue
+			var clear := top - band_bot
+			if clear < need - 0.001:
+				out.append("jump: pular em pé no apoio %s (topo %.0f) mete a cabeça em %s (fundo %.0f): %.0fpx de %.1f"
+					% [sname, top, sol[0], band_bot, clear, need])
+	return out
+
 # ─── Testes ───────────────────────────────────────────────────────────────────
 
 var _fails := 0
@@ -564,6 +632,7 @@ func _ready() -> void:
 	_test_subject_guard_requires_footholds()
 	_test_headroom_rule()
 	_test_headroom_counts_spikes_under()
+	_test_jump_clearance_over_kill_band()
 	_test_respawn_on_entry_side()
 	if _fails > 0:
 		get_tree().quit(1)
@@ -671,6 +740,49 @@ func _test_headroom_counts_spikes_under() -> void:
 		else:
 			print("PASS: headroom/espinhos — %s ⇒ %s" % [case[0],
 				"falha" if case[4] else "ok"])
+		shaft.free()
+
+# Folga de PULO: os três casos que separam esta regra da folga de pé.
+#  · 167px sob uma tira de espinhos passa na folga de pé (>=80) e MATA no pulo —
+#    é exatamente o layout que a fase 04 embarcaria (cadência 256, kill em U+89).
+#  · 231px (cadência 320) passa nas duas.
+#  · a mesma folga de 167px sob ROCHA (baffle sem espinho) continua legal: bater
+#    a cabeça em pedra custa o pulo, não a vida.
+# Plat2 é R (x192..448); a tira dela cobre [224, 352]. O apoio de teste é um
+# crumble largo embaixo, na faixa x da tira.
+func _test_jump_clearance_over_kill_band() -> void:
+	# [rótulo, topo do baffle de cima, espinhado?, tem de falhar?]
+	for case: Array in [
+		["cadência 256 sob tira de espinhos (folga 167)",  32.0, true,  true],
+		["cadência 320 sob tira de espinhos (folga 231)", -32.0, true,  false],
+		["cadência 256 sob ROCHA (baffle sem espinho)",     32.0, false, false],
+	]:
+		var shaft := _plain_shaft()
+		shaft.spike_tex = _SPIKES_TEX
+		# Baffle de cima em R, no topo do caso; o de baixo sai do caminho.
+		shaft.wall_plats = [["PlatLow", "L", 352.0, false], ["Plat2", "R", case[1], case[2]]]
+		shaft.footholds = []
+		shaft.crumbles = [["C1", 288.0, 288.0, 128.0]]   # topo 288, x224..352 = faixa da tira
+		var caught := false
+		for msg: String in _check_jump_clearance(shaft):
+			if msg.contains("apoio C1"):
+				caught = true
+		if caught != bool(case[3]):
+			_fail("jump: %s %s" % [case[0],
+				"passou (devia falhar)" if case[3] else "falhou (devia passar)"])
+		else:
+			print("PASS: folga de pulo — %s ⇒ %s" % [case[0], "falha" if case[3] else "ok"])
+		# E a folga de PÉ segue aprovando o caso mortal: é o que torna esta regra
+		# necessária em vez de redundante.
+		if bool(case[3]):
+			var standing_ok := true
+			for msg: String in _check_headroom(shaft):
+				if msg.contains("apoio C1"):
+					standing_ok = false
+			if not standing_ok:
+				_fail("jump: o caso mortal já era pego pela folga de pé — regra redundante")
+			else:
+				print("PASS: folga de pulo — o caso mortal passa na folga de pé (regra não é redundante)")
 		shaft.free()
 
 func _test_subjects_clean() -> void:
@@ -1120,6 +1232,10 @@ func _respawn_subjects() -> Array:
 		# do shaft grava, não sobre todo checkpoint da fase.
 		["stage_02 topo do shaft", (_STAGE_02.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_02.SHAFT_WALL_X, (_STAGE_02.SHAFT_RECT as Rect2).get_center().x],
+		# Fase 04: mesma leitura. O CP1 dela (corredor 9600–10400) também fica do
+		# lado de SAÍDA de propósito — a essa altura a subida já foi atravessada.
+		["stage_04 topo do shaft", (_STAGE_04.SHAFT_RESPAWN as Vector2).x,
+			_STAGE_04.SHAFT_WALL_X, (_STAGE_04.SHAFT_RECT as Rect2).get_center().x],
 	]
 
 ## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida

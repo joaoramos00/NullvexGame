@@ -86,7 +86,7 @@ pra skill.
   (atlas 4×4, escolhido automaticamente por `_get_zone_tileset` na faixa de x do Z4).
   Saliência tilada por `_fp_tile`: faces parede-esq `(1,0)` / parede-dir `(3,2)`;
   cantos convexos do bump `(0,0)`/`(1,3)`/`(0,2)`/`(3,3)`; preenchimento `(2,1)`.
-- **Espinhos** → `stages/stage_01/spikes.png` (helper `_z4_spike_face`, existente).
+- **Espinhos** → `stages/spikes.png` (helper `_z4_spike_face`, existente).
 - **Lava-chase** → `stages/stage_01/Stage_01_lava_v2.png` (inalterado).
 
 ## Validação dimensional (ancorada no pulo do Zael)
