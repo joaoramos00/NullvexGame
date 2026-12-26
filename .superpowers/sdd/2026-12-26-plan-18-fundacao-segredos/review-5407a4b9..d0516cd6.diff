@@ -1,0 +1,66 @@
+# Review package: 5407a4b9..HEAD
+
+## Commits
+d0516cd6 test(stages): AbilityWall — logger so conta 'already connected' e comentario honesto
+
+## Files changed
+ tests/test_ability_wall.gd | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+## Diff
+diff --git a/tests/test_ability_wall.gd b/tests/test_ability_wall.gd
+index e0286757..f2b8376f 100644
+--- a/tests/test_ability_wall.gd
++++ b/tests/test_ability_wall.gd
+@@ -2,22 +2,24 @@
+ # AbilityWall: só cede ao poder certo, desbloqueado, no número de acertos pedido.
+ # NUNCA `assert()`: `_check` conta a falha e imprime `FAIL:`; o exit code sai de `_fail`.
+ extends Node
+ 
+ var _fail := 0
+ 
+ # Captura erros do motor: a dupla conexao do mesmo callable NAO muda a contagem de
+ # conexoes (a primeira sobrevive), so deixa um erro no log; este Logger o torna assertavel.
+ class _ErrCatcher extends Logger:
+ 	var count := 0
+-	func _log_error(_f: String, _fn: String, _l: int, _c: String, _r: String, _e: bool, _t: int, _bt: Array) -> void:
+-		count += 1
++	# Conta SO o erro de conexao duplicada; erros alheios nao acusam a guarda.
++	func _log_error(_fn: String, _file: String, _l: int, code: String, rationale: String, _e: bool, _t: int, _bt: Array) -> void:
++		if code.contains("already connected") or rationale.contains("already connected"):
++			count += 1
+ 
+ func _check(cond: bool, msg: String) -> bool:
+ 	if cond:
+ 		print("PASS: ", msg)
+ 	else:
+ 		print("FAIL: ", msg)
+ 		_fail += 1
+ 	return cond
+ 
+ func _spawn(ability: String, hits: int = 1) -> AbilityWall:
+@@ -135,22 +137,22 @@ func test_projetil_real_abre() -> void:
+ 	w.required_ability = "cryovex"
+ 	w.global_position = Vector2(500.0, 0.0)
+ 	w._ensure_shapes()
+ 	var det := w.get_node("HitDetector") as Area2D
+ 	det.area_entered.connect(w._on_hit)
+ 	var catcher := _ErrCatcher.new()
+ 	OS.add_logger(catcher)
+ 	add_child(w)
+ 	OS.remove_logger(catcher)
+ 	_check(catcher.count == 0, "montar com detector pre-ligado nao gera erro de conexao duplicada (guarda is_connected)")
+-	# Exatamente UMA conexao: sem a guarda is_connected, a segunda conexao do mesmo
+-	# callable e rejeitada (erro no log) e a primeira sobrevive, entao so a contagem acusa.
++	# Pino barato, NAO detecta a guarda ausente: o Godot recusa a duplicata e mantem uma conexao,
++	# entao a contagem fica 1 com ou sem a guarda. Quem detecta e o _ErrCatcher acima.
+ 	_check(det.area_entered.get_connections().size() == 1, "detector tem exatamente 1 conexao a _on_hit")
+ 	_check(det.collision_layer == 0, "detector: collision_layer == 0")
+ 	_check(det.collision_mask == 8, "detector: collision_mask == 8")
+ 	var p: Area2D = load("res://characters/ranged/player_ice_arrow.gd").new()
+ 	p.set("dir", 1.0)
+ 	p.global_position = Vector2(500.0, 0.0)
+ 	add_child(p)
+ 	for i in 6:
+ 		await get_tree().physics_frame
+ 	_check(not is_instance_valid(w) or w.is_queued_for_deletion(), "projetil real do poder certo abre (detector pre-ligado)")

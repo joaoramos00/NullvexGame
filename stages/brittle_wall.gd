@@ -6,6 +6,10 @@
 # atrás de uma habilidade de outro boss deixaria a fase impossível de
 # terminar em certas ordens de jogo. Por isso quebra com qualquer hit, sem
 # checagem de habilidade.
+# Peça COMPARTILHADA (antes stages/stage_08/rubble_wall.gd): a fase 08 a usa no
+# caminho obrigatório e outras fases podem reutilizá-la como segredo achável.
+# O grupo "rubble_wall" é mantido: player_charged.gd (ondas de Terragor) o procura.
+class_name BrittleWall
 extends StaticBody2D
 
 signal wall_destroyed

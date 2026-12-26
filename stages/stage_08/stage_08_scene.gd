@@ -4,13 +4,13 @@
 # Identidade de terra/mina:
 #   Z1 piso instável   — saliências que desmoronam (crumbling_ledge.gd, reuso direto)
 #   Z2 desabamentos    — blocos que esmagam em ciclo (crusher.gd, reuso direto)
-#   Z3 túnel de mina    — parede de entulho quebrável por ataque (rubble_wall.gd, NOVO)
+#   Z3 túnel de mina    — parede de entulho quebrável por ataque (brittle_wall.gd, NOVO)
 #   Z4 corredor final   — canhões de pedra até a sala do Terragor
 extends "res://stages/stage_scene.gd"
 
 const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")   # script genérico
 const _CRUSHER := preload("res://stages/stage_04/crusher.gd")           # script genérico (Task 8)
-const _RUBBLE := preload("res://stages/stage_08/rubble_wall.gd")        # (Task 9)
+const _RUBBLE := preload("res://stages/brittle_wall.gd")        # (Task 9)
 const _TERRAGOR_ROSTER := {
 	"grunt":   preload("res://characters/enemies/stage_08/enemy_terra_grunt.tscn"),
 	"brute":   preload("res://characters/enemies/stage_08/enemy_mossback_brute.tscn"),
@@ -360,15 +360,16 @@ func _crumble_ledge(n: String, zone: String, cx: float, top_y: float, w: float =
 	body.add_child(det)
 	add_child(body)
 
-# Parede de entulho (rubble_wall.gd, Task 2): bloco sólido no caminho
+# Parede de entulho (brittle_wall.gd, Task 2): bloco sólido no caminho
 # principal, largura 64, altura passada por `h` (bottom sempre flush com o
 # piso — `center_y` é o CENTRO da CollisionShape2D, não o topo: bottom =
 # center_y + h/2 deve dar FLOOR_Y). Quebra em `hits` hits de qualquer ataque
 # do jogador (HitDetector collision_mask=8 = layer "player_attack", GAME_
 # CONTEXT.md, confirmado independentemente pela Task 2 contra zael_bullet.tscn/
 # hitbox de ataque — mesmo valor de cracked_wall.gd/ice_gate.gd).
-# rubble_wall.gd NÃO declara `class_name` (só `extends StaticBody2D`), então o
-# retorno/var local usam o tipo base StaticBody2D e as propriedades exportadas
+# brittle_wall.gd declara `class_name BrittleWall`, mas esta função mantém o tipo
+# base StaticBody2D (comportamento inalterado na promoção): o retorno/var local
+# usam o tipo base StaticBody2D e as propriedades exportadas
 # custom (hits_required) são setadas via .set(), mesmo padrão de crusher.gd em
 # _build_zone2 (c1.set("wait_time", ...)) — tipar como "RubbleWall" (sem
 # class_name) não compilaria.
@@ -484,9 +485,9 @@ func _build_zone2() -> void:
 # ── Zona 3 — Túnel de mineração ───────────────────────────────────────────────
 # Piso contínuo de 7296 (fim real da Zona 2, Task 8) até _CP2_ENTRY_X=10496
 # (início do corredor CP2, Task 7 — sem gap/overlap, mesmo padrão de CP1/Z1).
-# Parede de entulho (rubble_wall.gd) trava o caminho ÚNICO em x=8700 — quebra
+# Parede de entulho (brittle_wall.gd) trava o caminho ÚNICO em x=8700 — quebra
 # em 3 hits de qualquer ataque do jogador (sem checagem de habilidade, ver
-# comentário no topo de rubble_wall.gd: fase pode ser a primeira jogada).
+# comentário no topo de brittle_wall.gd: fase pode ser a primeira jogada).
 #
 # ALTURA (desvio do valor de exemplo do plano, 192px → 320px): o pulo normal
 # alcança só ~117.5px, mas a Zona 3 é ar livre (sem teto físico até o
