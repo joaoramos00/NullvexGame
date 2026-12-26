@@ -343,8 +343,8 @@ func _build_zone1() -> void:
 
 # ── Zona 2 — Coluna de updraft vertical ──────────────────────────────────────
 # Shaft estreito (448px, 7 tiles) subindo de FLOOR_Y (piso) até FLOOR_Y2 (topo,
-# 1600px acima) — câmara de empuxo cobre quase toda a altura, erguendo o
-# jogador. Alcova lateral no meio do shaft guarda a armadura de Braços do Zael.
+# 1600px acima) — câmara de empuxo cobre os primeiros 1184px (até y-384) e ergue
+# o jogador; os 416px finais são de wall jump (Plano 17, ver SHAFT_* abaixo). Alcova lateral no meio do shaft guarda a armadura de Braços do Zael.
 
 # ── Alcova de portão (Plano 17) ──────────────────────────────────────────────
 # Portão do Gravitus, guardando o 1UP da fase (que ficava à vista na Z3_ExtraLedge).
@@ -391,6 +391,11 @@ const SHAFT_WALL_PLATS := [
 ]
 # Sem saliências: o baffle é o descanso (o sujeito do gate declara `rests_are_baffles`).
 const SHAFT_FOOTHOLDS := []
+# O QUE SEGURA ESTA SUBIDA: só o bot (`tests/bot/paths/stage_05.gd`). O gate de
+# dimensões modela escada de parede como ALCANCE, não como escada, e não tem limite
+# inferior para o descanso: zerar o baffle é pego, mas um baffle único longe demais
+# da saída passa verde. Que 416px de chutes pela face R sobem de verdade foi medido
+# pela corrida de bot, nenhum teste de aritmética prova isso.
 const SHAFT_CRUMBLES := []
 
 const _Z2_SHAFT_L := 4032.0
@@ -408,8 +413,8 @@ func _build_zone2() -> void:
 	# Parede ESQUERDA do shaft: começa na linha do teto do corredor (y608), não no chão.
 	# Descendo até y832 ela tapava a porta de saída do CP1 — o vão livre do corredor é
 	# y[608,800] em x~4032, exatamente onde a parede ficava — e a zona 2 virava
-	# inalcançável (o corredor terminava em parede). Mesma ideia da Z2_WallR, que para
-	# em y-672 justamente pra não tapar a saída pra Z3.
+	# inalcançável (o corredor terminava em parede). Mesma ideia da Z2_WallR, que
+	# não pode tapar a saída pra Z3 (ver abaixo).
 	# Plano 17: as paredes de BAIXO terminam em SHAFT_BOTTOM (-384); de lá até -800
 	# quem as constrói é o `ShaftSection` do topo (mesmas faces, 4064 e 4448).
 	var shaft_h := 576.0 - SHAFT_BOTTOM

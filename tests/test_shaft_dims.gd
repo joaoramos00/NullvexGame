@@ -88,9 +88,13 @@ func _subjects() -> Array:
 		# então `expects_footholds` fica no estrito.
 		{"name": "stage_07_z1", "shaft": _stage_07_shaft(), "expects_footholds": true},
 		{"name": "stage_08_z3", "shaft": _stage_08_shaft(), "expects_footholds": true},
-		# Fase 05: três baffles em 416px de subida, sem saliência nem crumble — nenhuma
-		# faixa legal para saliência entre baffles de 192 num interior de 384 (vão
-		# livre, entalamento e faixa de baffle oposto não têm y em comum).
+		# Fase 05: UM baffle (L, topo -608) em 416px de subida, sem saliência nem
+		# crumble. ATENÇÃO: isto NÃO é "os descansos são os baffles" no sentido das
+		# fases 02/04 — a subida de verdade é a escada de chutes pela face R, livre até
+		# o topo, e este gate só a modela como alcance de parede. Um PASS aqui NÃO
+		# prova que 416px de chutes sobem; quem prova é a corrida de bot da fase 05.
+		# O gate também não tem limite inferior para o descanso: zerar o baffle é
+		# pego, um baffle mal posicionado não.
 		{"name": "stage_05_z2", "shaft": _stage_05_shaft(), "expects_footholds": false,
 		 "rests_are_baffles": true},
 	]
@@ -249,8 +253,9 @@ func _stage_08_shaft() -> ShaftSection:
 # de ponta a ponta: o empuxo da Z2 leva o player até SHAFT_BOTTOM e dali são 416px de
 # wall jump. Interior 384 com baffle de 192 (vão livre 192), sem boca (sai por cima
 # da parede direita, rente ao piso de pouso) e SEM tampa (`ceiling_gap` = interior).
-# O fundo do envelope não é piso, é onde o vento solta: a fonte "fundo" do modelo de
-# cadência faz o papel do player chegando ali com o pulo do empuxo.
+# O fundo do envelope não é piso, é onde o vento solta. HIPÓTESE DE MODELAGEM, não
+# medida: tratamos a fonte "fundo" da cadência como o player chegando ali com o pulo
+# do empuxo; quem confirma que ele chega é o bot.
 const _STAGE_05 := preload("res://stages/stage_05/stage_05_scene.gd")
 
 func _stage_05_shaft() -> ShaftSection:
@@ -544,7 +549,8 @@ func _subject_guard_error(subj: Dictionary) -> String:
 	if shaft.footholds.is_empty() and bool(subj.get("expects_footholds", true)):
 		return "tabela de saliências vazia, mas o sujeito declara ter saliência (layout não carregou?)"
 	# `rests_are_baffles`: o sujeito DECLARA que os descansos são os próprios baffles
-	# (fase 05: três baffles em 416px, sem saliência nem crumble). A tabela de baffles
+	# (fase 05: UM baffle em 416px, sem saliência nem crumble; a subida real é a face
+	# R livre, validada só pelo bot). A tabela de baffles
 	# vazia já foi barrada acima, então o detector de "layout não carregou" continua
 	# de pé; só a exigência de um descanso EXTRA é dispensada, e só a quem declara.
 	if shaft.footholds.is_empty() and shaft.crumbles.is_empty() \
