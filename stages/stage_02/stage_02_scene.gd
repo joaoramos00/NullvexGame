@@ -119,6 +119,9 @@ const SHAFT_FOOTHOLDS := []
 # se pode nem ficar em pé, e crumble 64px acima de um baffle entala quem está em
 # pé nele. Nunca são a única rota: a subida fecha só com parede + baffle, e o
 # crumble volta depois de ceder (`crumble_delay` 0.35s).
+# NÃO são degrau a partir do baffle de baixo: 128px contra os 117.6px do pulo
+# simples. Chega-se neles pela FACE da parede (chute), não subindo do baffle —
+# são respiro no meio da travessia, não um atalho que encurte a escalada.
 # w = 64 (e não os 128 da fase 03) porque o vão livre é de 192px e o crumble tem
 # de ficar fora do alcance da CÁPSULA de quem escala a parede: colado na face, o
 # centro do player fica a ~21px dela e o corpo vai a ~41px. Com 128 o crumble

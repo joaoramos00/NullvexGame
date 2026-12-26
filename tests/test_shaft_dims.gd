@@ -43,12 +43,22 @@ const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")
 
 # ─── Sujeitos ─────────────────────────────────────────────────────────────────
 # Fases novas: acrescente `{"name": ..., "shaft": <ShaftSection montado>}` aqui.
-
+# `expects_footholds` (default true) diz se AQUELA fase tem de ter saliência. É
+# per-sujeito de propósito: relaxar o guarda para todo mundo porque UMA fase não
+# tem saliência apagaria o detector de regressão das outras. As fases 01 e 03 têm
+# saliência e crumble, e as duas têm vão livre de exatos 192 — o fixture de
+# zigue-zague de parede nua deste gate mostra que a cadência FECHA com 192 e
+# nenhum apoio, então uma regressão que esvaziasse `SHAFT_FOOTHOLDS` delas não
+# seria pega nem pela cadência nem pelas projeções (os baffles bastam). O guarda
+# por sujeito é o único lugar onde isso aparece.
 func _subjects() -> Array:
 	return [
-		{"name": "stage_01_z4", "shaft": _stage_01_shaft()},
-		{"name": "stage_03_z3", "shaft": _stage_03_shaft()},
-		{"name": "stage_02_z2", "shaft": _stage_02_shaft()},
+		{"name": "stage_01_z4", "shaft": _stage_01_shaft(), "expects_footholds": true},
+		{"name": "stage_03_z3", "shaft": _stage_03_shaft(), "expects_footholds": true},
+		# Fase 02 é a exceção declarada: interior 576 com baffle de 384 não deixa
+		# faixa legal para saliência (vão livre, entalamento e sombra de via de
+		# escalada não têm faixa em comum). Ver a nota em stage_02_scene.gd.
+		{"name": "stage_02_z2", "shaft": _stage_02_shaft(), "expects_footholds": false},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -135,6 +145,7 @@ func check(shaft: ShaftSection) -> Array[String]:
 	out.append_array(_check_tile_multiples(shaft))
 	out.append_array(_check_clearance(shaft))
 	out.append_array(_check_cadence(shaft))
+	out.append_array(_check_headroom(shaft))
 	return out
 
 # Cadência vertical = ALCANCE, não continuidade de face. O climber não precisa de
@@ -385,6 +396,130 @@ func _projections(shaft: ShaftSection) -> Array:
 				"%sSpikesHurt" % bf[0]])
 	return projs
 
+## "" = ok. Texto = as tabelas do sujeito denunciam layout que não carregou.
+## Saliência vazia só passa no sujeito que DECLARA não ter (`expects_footholds`
+## false); nos outros continua sendo falha, que é o detector de regressão.
+func _subject_guard_error(subj: Dictionary) -> String:
+	var shaft: ShaftSection = subj["shaft"]
+	if shaft.wall_plats.is_empty():
+		return "tabela de baffles vazia (layout não carregou?)"
+	if shaft.footholds.is_empty() and bool(subj.get("expects_footholds", true)):
+		return "tabela de saliências vazia, mas o sujeito declara ter saliência (layout não carregou?)"
+	if shaft.footholds.is_empty() and shaft.crumbles.is_empty():
+		return "sem saliência E sem crumble: a subida não tem um único descanso (layout não carregou?)"
+	return ""
+
+# ─── Folga de pé (headroom) ───────────────────────────────────────────────────
+# O que NENHUMA outra checagem deste gate via: `_check_clearance` mede vão livre
+# HORIZONTAL e `_check_cadence` mede alcance; nenhuma das duas sabe se dá para
+# FICAR EM PÉ num apoio. Um crumble ou uma saliência 64px acima de um baffle
+# entala o player contra a base dela — subida injogável, zero teste vermelho.
+# Regra: em todo apoio, a folga vertical até o sólido mais baixo ACIMA dele, na
+# faixa x que a cápsula ocupa, é >= BODY_H.
+# DE FORA, de propósito: o FUNDO do envelope. Ele não é piso — a entrada é
+# geometria que cada fase monta à mão (`shaft_rect.end.y` é só a boca de baixo),
+# e na fase 02, p.ex., o piso real está 352px abaixo dele. Medir dali daria falha
+# falsa. A folga entre o piso de entrada e o baffle mais baixo é da fase.
+const BODY_H         := 80.0   # altura do corpo do player (cápsula 40×80)
+const CAPSULE_HALF_W := 20.0   # meia largura da cápsula
+const _HEADROOM_STEP := 8.0    # grade de amostragem em x
+
+## [nome, x0, x1, y_top, y_bot] de cada SÓLIDO que a peça constrói no envelope.
+## Derivado das MESMAS constantes que `_build_collision` usa — nada redigitado.
+## Tira de espinho sob baffle fica fora: `_add_spikes_under` só cria Area2D de
+## kill e sprite, nenhum corpo sólido (matar quem passa por baixo é outro
+## assunto, não entalamento).
+func _solid_rects(shaft: ShaftSection) -> Array:
+	var xl := shaft.shaft_rect.position.x
+	var xr := shaft.shaft_rect.end.x
+	var b_top := shaft.shaft_rect.position.y
+	var out: Array = []
+	var gap := shaft.effective_ceiling_gap()
+	var i := 0
+	for sp: Array in [[xl, minf(gap.x, xr)], [maxf(gap.y, xl), xr]]:
+		if (sp[1] as float) - (sp[0] as float) > 0.0:
+			i += 1
+			out.append(["Shaft_TopCap%d" % i, sp[0], sp[1], b_top - ShaftSection.CAP_T, b_top])
+	# Parede esquerda da boca: só existe quando a boca NÃO é alinhada à esquerda
+	# (mesma condição de `_build_side_walls`). Desce até o topo do corpo, logo é o
+	# "acima" de quem está no baffle mais alto do lado da boca.
+	if shaft.mouth_rect.size.y > 0.0 and not is_equal_approx(shaft.mouth_rect.position.x, xl):
+		out.append(["Mouth_Wall_L", shaft.mouth_rect.position.x - ShaftSection.WALL_T,
+			shaft.mouth_rect.position.x, shaft.mouth_rect.position.y, b_top])
+	for bf in shaft.wall_plats:
+		var bx0: float = xl if bf[1] == "L" else xr - shaft.plat_depth
+		out.append([bf[0], bx0, bx0 + shaft.plat_depth,
+			bf[2], (bf[2] as float) + ShaftSection.PLAT_T])
+	for f in shaft.footholds:
+		var fx0: float = (f[1] as float) if f[3] == "L" else (f[1] as float) - ShaftSection.FOOTHOLD_D
+		out.append([f[0], fx0, fx0 + ShaftSection.FOOTHOLD_D,
+			(f[2] as float) - (f[4] as float) * 0.5, (f[2] as float) + (f[4] as float) * 0.5])
+	for sp2 in shaft.spikes:
+		var scx: float = (sp2[1] as float) + (ShaftSection.SPIKE_EMBED_L if sp2[3] == "L" \
+				else -ShaftSection.SPIKE_EMBED_R)
+		out.append([sp2[0], scx - ShaftSection.SPIKE_W * 0.5, scx + ShaftSection.SPIKE_W * 0.5,
+			(sp2[2] as float) - (sp2[4] as float) * 0.5, (sp2[2] as float) + (sp2[4] as float) * 0.5])
+	for c in shaft.crumbles:
+		var half: float = (c[3] as float) * 0.5
+		out.append([c[0], (c[1] as float) - half, (c[1] as float) + half,
+			c[2], (c[2] as float) + ShaftSection.CRUMBLE_T])
+	return out
+
+## [nome, x0, x1, topo] de cada APOIO em que o player pode ficar em pé.
+func _supports(shaft: ShaftSection) -> Array:
+	var xl := shaft.shaft_rect.position.x
+	var xr := shaft.shaft_rect.end.x
+	var out: Array = []
+	for bf in shaft.wall_plats:
+		var bx0: float = xl if bf[1] == "L" else xr - shaft.plat_depth
+		out.append([bf[0], bx0, bx0 + shaft.plat_depth, bf[2]])
+	for f in shaft.footholds:
+		var fx0: float = (f[1] as float) if f[3] == "L" else (f[1] as float) - ShaftSection.FOOTHOLD_D
+		out.append([f[0], fx0, fx0 + ShaftSection.FOOTHOLD_D,
+			(f[2] as float) - (f[4] as float) * 0.5])
+	for c in shaft.crumbles:
+		var half: float = (c[3] as float) * 0.5
+		out.append([c[0], (c[1] as float) - half, (c[1] as float) + half, c[2]])
+	return out
+
+func _check_headroom(shaft: ShaftSection) -> Array[String]:
+	var out: Array[String] = []
+	var solids := _solid_rects(shaft)
+	for sup: Array in _supports(shaft):
+		var sname: String = sup[0]
+		var sx0: float = sup[1]
+		var sx1: float = sup[2]
+		var top: float = sup[3]
+		if sx1 - sx0 < CAPSULE_HALF_W * 2.0:
+			out.append("headroom: apoio %s tem %.0fpx de largura, menos que a cápsula (%.0f)"
+				% [sname, sx1 - sx0, CAPSULE_HALF_W * 2.0])
+			continue
+		var worst := INF
+		var worst_x := sx0
+		var worst_by := ""
+		var x := sx0 + CAPSULE_HALF_W
+		while x <= sx1 - CAPSULE_HALF_W + 0.001:
+			for sol: Array in solids:
+				if sol[0] == sname:
+					continue
+				var y_bot: float = sol[4]
+				if y_bot > top + 0.001:
+					continue   # não está ACIMA do apoio
+				# Sobreposição ESTRITA com a cápsula: encostar na borda não entala.
+				if (sol[2] as float) <= x - CAPSULE_HALF_W + 0.001 \
+						or (sol[1] as float) >= x + CAPSULE_HALF_W - 0.001:
+					continue
+				var clear := top - y_bot
+				if clear < worst:
+					worst = clear
+					worst_x = x
+					worst_by = sol[0]
+			x += _HEADROOM_STEP
+		if worst < BODY_H - 0.001:
+			out.append("headroom: em pé no apoio %s sobram %.0fpx até %s (x%.0f); o corpo do player tem %.0f"
+				% [sname, worst, worst_by, worst_x, BODY_H])
+	return out
+
 # ─── Testes ───────────────────────────────────────────────────────────────────
 
 var _fails := 0
@@ -400,6 +535,8 @@ func _ready() -> void:
 	_test_setup_keeps_climb_walls_grabbable()
 	_test_offset_mouth_and_explicit_ceiling_gap()
 	_test_projection_model_matches_built_geometry()
+	_test_subject_guard_requires_footholds()
+	_test_headroom_rule()
 	_test_respawn_on_entry_side()
 	if _fails > 0:
 		get_tree().quit(1)
@@ -411,6 +548,69 @@ func _fail(msg: String) -> void:
 	_fails += 1
 	print("FAIL: %s" % msg)
 
+# Shaft mínimo e legal, para os fixtures que medem UMA regra de cada vez.
+# Interior 448 com baffle de 256 = o envelope playtestado da fase 01.
+func _plain_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = Rect2(0.0, -576.0, 448.0, 1024.0)
+	s.mouth_rect = Rect2(352.0, -960.0, 96.0, 384.0)
+	s.plat_depth = 256.0
+	s.wall_plats = [["Plat1", "L", 352.0, false], ["Plat2", "R", 32.0, false]]
+	s.footholds = [["Foot1", 448.0, 224.0, "R", 64.0]]
+	s.crumbles = []
+	s.spikes = []
+	return s
+
+# O guarda de sujeito é um DETECTOR DE REGRESSÃO: esvaziar `SHAFT_FOOTHOLDS` de
+# uma fase que tem saliência não é pego por mais nada (a cadência fecha só com
+# parede + baffle num vão de 192, como o fixture de zigue-zague nu mostra, e as
+# projeções seguem não-vazias por causa dos baffles). Este fixture prova que o
+# relaxamento feito pela fase 02 NÃO apagou o detector das outras.
+func _test_subject_guard_requires_footholds() -> void:
+	var shaft := _plain_shaft()
+	shaft.crumbles = [["C1", 224.0, 160.0, 128.0]]   # tem crumble: o outro ramo do guarda não dispara
+	shaft.footholds = []
+	var strict := _subject_guard_error({"name": "x", "shaft": shaft, "expects_footholds": true})
+	if strict == "":
+		_fail("guarda: saliência vazia num sujeito que DECLARA ter saliência passou")
+	else:
+		print("PASS: guarda — saliência vazia em sujeito com expects_footholds ⇒ falha (%s)" % strict)
+	var lax := _subject_guard_error({"name": "x", "shaft": shaft, "expects_footholds": false})
+	if lax != "":
+		_fail("guarda: sujeito que declara NÃO ter saliência foi reprovado (%s)" % lax)
+	else:
+		print("PASS: guarda — expects_footholds=false aceita tabela de saliência vazia")
+	# E o default continua ESTRITO: sujeito novo que esqueça a chave é tratado como
+	# quem tem saliência, não como quem não tem.
+	if _subject_guard_error({"name": "x", "shaft": shaft}) == "":
+		_fail("guarda: default de expects_footholds não é estrito")
+	else:
+		print("PASS: guarda — default de expects_footholds é estrito")
+	shaft.free()
+
+# Folga de pé: 80px é a altura do corpo. 64 entala, 96 não. O crumble tem 32px de
+# espessura, então o topo dele fica (folga + 32) acima do topo do baffle.
+func _test_headroom_rule() -> void:
+	for case: Array in [[64.0, true], [96.0, false]]:
+		var want_clear: float = case[0]
+		var must_fail: bool = case[1]
+		var shaft := _plain_shaft()
+		# Crumble sobre a FAIXA X da Plat1 (0..256), fora do alcance da cápsula
+		# colada na parede: centro 160 ⇒ 96..224.
+		shaft.crumbles = [["C1", 160.0, 352.0 - want_clear - ShaftSection.CRUMBLE_T, 128.0]]
+		var v := _check_headroom(shaft)
+		var caught := false
+		for msg: String in v:
+			if msg.contains("Plat1"):
+				caught = true
+		if caught != must_fail:
+			_fail("headroom: folga de %.0fpx em cima da Plat1 %s" % [want_clear,
+				"passou (devia falhar)" if must_fail else "falhou (devia passar)"])
+		else:
+			print("PASS: headroom — folga de %.0fpx sobre o apoio ⇒ %s"
+				% [want_clear, "falha" if must_fail else "ok"])
+		shaft.free()
+
 func _test_subjects_clean() -> void:
 	var subjects := _subjects()
 	if subjects.is_empty():
@@ -418,13 +618,9 @@ func _test_subjects_clean() -> void:
 		return
 	for subj in subjects:
 		var shaft: ShaftSection = subj["shaft"]
-		# Saliência é OPCIONAL: a fase 02 não tem nenhuma (o vão livre de 192px com
-		# baffle de 384 não deixa faixa legal, e toda faixa restante cai numa via de
-		# escalada — ver a nota em stage_02_scene.gd). O que denuncia "layout não
-		# carregou" é não haver baffle, ou não haver NEM saliência NEM crumble.
-		if shaft.wall_plats.is_empty() \
-				or (shaft.footholds.is_empty() and shaft.crumbles.is_empty()):
-			_fail("%s: tabelas do shaft vazias (layout não carregou?)" % subj["name"])
+		var guard := _subject_guard_error(subj)
+		if guard != "":
+			_fail("%s: %s" % [subj["name"], guard])
 			continue
 		# Sem isto o teste positivo passa à toa: zero projeções ⇒ nada a medir ⇒
 		# `check()` vazio. Uma regressão que esvaziasse as tabelas leria como PASS.
@@ -436,7 +632,8 @@ func _test_subjects_clean() -> void:
 			for msg: String in v:
 				_fail("%s: %s" % [subj["name"], msg])
 			continue
-		print("PASS: %s — vão livre ≥%.0fpx e topos no grid" % [subj["name"], MIN_CLEAR_H])
+		print("PASS: %s — vão livre ≥%.0fpx, topos no grid, folga de pé ≥%.0fpx"
+			% [subj["name"], MIN_CLEAR_H, BODY_H])
 	for subj in subjects:
 		(subj["shaft"] as ShaftSection).free()
 
