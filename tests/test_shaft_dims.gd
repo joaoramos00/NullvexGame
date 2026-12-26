@@ -133,9 +133,13 @@ func check(shaft: ShaftSection) -> Array[String]:
 #    parte não se barra, pois sua laje fica abaixo do topo.
 # Crumbles contam como apoios: o pouso é real (o colapso é 0.35s, de sobra para
 # pular de novo).
-# HORIZONTAL: de um apoio, ponto de parede da parede OPOSTA só conta se a folga da
-# borda interna do apoio até aquela parede for <= MAX_JUMP_H (196, o alcance do
-# pulo simples). Uma saliência rasa (64px) num interior de 512 deixa 448: fora.
+# HORIZONTAL (regra única, 196 = MAX_JUMP_H, o alcance do pulo simples — mantida
+# conservadora mesmo para chute de parede): em QUALQUER movimento (apoio→apoio,
+# apoio→parede, parede→parede) a folga entre as bordas internas é <= 196; mesma
+# parede = 0. Saliência rasa (64) num interior de 512 deixa 448: fora. Zigue-zague
+# de parede nua só passa em shaft estreito (vão livre <= 196).
+# Os fixtures zeram `mouth_rect`: o default de `ShaftSection` tem boca e deslocaria
+# a saída (end.y da boca) em silêncio.
 # DE PROPÓSITO NÃO modelado: chute de parede cruzando o shaft e dash jump. Ambos
 # existem no jogo; omiti-los deixa o gate mais ESTRITO, que é o lado seguro — falso
 # alarme se adjudica barato, subida intransponível que passa não. Parte da ENTRADA (fundo do shaft) e precisa alcançar a SAÍDA
@@ -153,63 +157,60 @@ func _check_cadence(shaft: ShaftSection) -> Array[String]:
 	var xl := shaft.shaft_rect.position.x
 	var xr := shaft.shaft_rect.end.x
 	var w := xr - xl
-	# Nó: [tipo "S" apoio / "F" ponto de parede, lado "L"/"R"/"M", y, subida,
-	#      folga horizontal até a parede L, até a parede R]. Para "F" as folgas
-	# não se usam. Apoio num lado tem folga 0 até a própria parede e
-	# `largura − profundidade` até a oposta; "M" (fundo, crumble) mede da borda.
+	# Nó: [lado "L"/"R"/"M", y, subida, x0, x1] — x0..x1 é a extensão HORIZONTAL do
+	# apoio ou ponto de parede. Baffle/saliência colam na própria parede e avançam
+	# `plat_depth`/`FOOTHOLD_D` para dentro; crumble é [cx±w/2]; o fundo é o shaft
+	# inteiro; ponto de parede é a linha da face. Todos os movimentos (apoio→apoio,
+	# apoio→parede, parede→parede) obedecem a MESMA regra: folga horizontal entre as
+	# duas extensões <= MAX_JUMP_H (0 se sobrepõem ou na mesma parede).
 	var nodes: Array = []
 	for bf in shaft.wall_plats:
-		nodes.append(_support_node(bf[1], bf[2] as float, w - shaft.plat_depth))
+		nodes.append(_wall_node(shaft, bf[1], bf[2] as float, JUMP_RISE, shaft.plat_depth))
 	for f in shaft.footholds:
-		nodes.append(_support_node(f[3], (f[2] as float) - (f[4] as float) * 0.5,
-			w - ShaftSection.FOOTHOLD_D))
+		nodes.append(_wall_node(shaft, f[3], (f[2] as float) - (f[4] as float) * 0.5,
+			JUMP_RISE, ShaftSection.FOOTHOLD_D))
 	for c in shaft.crumbles:
 		var half: float = (c[3] as float) * 0.5
-		nodes.append(["S", "M", c[2] as float, JUMP_RISE,
-			(c[1] as float) - half - xl, xr - ((c[1] as float) + half)])
+		nodes.append(["M", c[2] as float, JUMP_RISE, (c[1] as float) - half, (c[1] as float) + half])
 	var y := ceilf(exit_y / _REACH_STEP) * _REACH_STEP
 	while y <= floor_y:
 		for side in ["L", "R"]:
 			if _face_grabbable(shaft, side, y):
-				nodes.append(["F", side, y, WALL_JUMP_RISE, 0.0, 0.0])
+				nodes.append(_wall_node(shaft, side, y, WALL_JUMP_RISE, 0.0))
 		y += _REACH_STEP
-	nodes.sort_custom(func(a, b): return a[2] > b[2])   # de baixo (y maior) p/ cima
-	var srcs: Array = [["S", "M", floor_y, JUMP_RISE, 0.0, 0.0]]   # o fundo alcança as duas paredes
+	nodes.sort_custom(func(a, b): return a[1] > b[1])   # de baixo (y maior) p/ cima
+	var srcs: Array = [["M", floor_y, JUMP_RISE, xl, xr]]   # o fundo cobre o shaft todo
 	var top_reached := floor_y
 	for b in nodes:
 		for a in srcs:
 			if _can_reach(shaft, a, b):
 				srcs.append(b)
-				top_reached = minf(top_reached, b[2])
+				top_reached = minf(top_reached, b[1])
 				break
 	for a in srcs:
-		if (a[2] as float) - (a[3] as float) <= exit_y + 0.001 \
-				and not _slab_blocks(shaft, a[1], exit_y, a[2]):
+		if (a[1] as float) - (a[2] as float) <= exit_y + 0.001 \
+				and not _slab_blocks(shaft, a[0], exit_y, a[1]):
 			return []
 	return ["cadence: subida trava em y%.0f (ponto mais alto alcançável); saída em y%.0f fora de alcance (pulo %.1f, chute %.0f, folga horizontal %.0f)"
 		% [top_reached, exit_y, JUMP_RISE, WALL_JUMP_RISE, MAX_JUMP_H]]
 
-func _support_node(side: String, top: float, gap_far: float) -> Array:
-	return ["S", side, top, JUMP_RISE, 0.0 if side == "L" else gap_far,
-		0.0 if side == "R" else gap_far]
+# Nó colado à parede `side` (profundidade 0 = ponto de parede, só a linha da face).
+func _wall_node(shaft: ShaftSection, side: String, y: float, rise: float, depth: float) -> Array:
+	if side == "L":
+		return ["L", y, rise, shaft.shaft_rect.position.x, shaft.shaft_rect.position.x + depth]
+	return ["R", y, rise, shaft.shaft_rect.end.x - depth, shaft.shaft_rect.end.x]
 
-# `a` (já alcançado) alcança `b`? Só se sobe; b cabe na subida de a; a laje de
-# a não barra; e, quanto à PAREDE:
-#  · de um apoio, ponto de parede do lado oposto exige folga horizontal <= MAX_JUMP_H;
-#  · de um ponto de parede, só se chega a ponto da MESMA parede ou a apoio.
+# `a` (já alcançado) alcança `b`? Só se sobe; b cabe na subida de a; a laje do lado
+# de a não barra; e a folga horizontal entre as extensões é <= MAX_JUMP_H.
 func _can_reach(shaft: ShaftSection, a: Array, b: Array) -> bool:
-	var ay: float = a[2]
-	var by: float = b[2]
-	if by > ay or by < ay - (a[3] as float):
+	var ay: float = a[1]
+	var by: float = b[1]
+	if by > ay or by < ay - (a[2] as float):
 		return false
-	if by < ay and _slab_blocks(shaft, a[1], by, ay):
+	if by < ay and _slab_blocks(shaft, a[0], by, ay):
 		return false
-	if b[0] == "F":
-		if a[0] == "F":
-			return a[1] == b[1]
-		var gap: float = a[4] if b[1] == "L" else a[5]
-		return gap <= MAX_JUMP_H + 0.001
-	return true
+	var gap := maxf(0.0, maxf((a[3] as float) - (b[4] as float), (b[3] as float) - (a[4] as float)))
+	return gap <= MAX_JUMP_H + 0.001
 
 # Parede `side` agarrável em `y`: sem espinho no_wall_grab e sem laje de baffle
 # daquela parede cobrindo o ponto (intervalos abertos).
@@ -559,6 +560,37 @@ func _malformed_fixture() -> ShaftSection:
 	s.mouth_rect = Rect2()
 	return s
 
+# Apoio→apoio: saliência rasa L e corrente de saliências R, faces espinhadas (só
+# os apoios contam). width 576 → folga 448; width 320 → folga 192.
+func _support_pair_fixture(width: float) -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = Rect2(0.0, _FIX_TOP, width, _FIX_BOT - _FIX_TOP)
+	s.mouth_rect = Rect2()
+	var foots: Array = [["FootL", 0.0, 384.0, "L", 64.0]]   # topo 352
+	var t := 256.0
+	while t > _FIX_TOP:
+		foots.append(["FootR%d" % foots.size(), width, t + 32.0, "R", 64.0])
+		t -= 96.0
+	s.footholds = foots
+	s.wall_plats = []
+	var cy := (_FIX_TOP + _FIX_BOT) * 0.5
+	s.spikes = [["SpL", 0.0, cy, "L", _FIX_BOT - _FIX_TOP], ["SpR", width, cy, "R", _FIX_BOT - _FIX_TOP]]
+	return s
+
+# Zigue-zague de parede NUA, sem apoios: L livre só abaixo de y300, R livre só
+# acima de y260 — para subir é preciso atravessar o shaft de L para R.
+func _bare_zigzag_fixture(width: float) -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = Rect2(0.0, _FIX_TOP, width, _FIX_BOT - _FIX_TOP)
+	s.mouth_rect = Rect2()
+	s.footholds = []
+	s.wall_plats = []
+	s.spikes = [
+		["SpL", 0.0, (_FIX_TOP + 300.0) * 0.5, "L", 300.0 - _FIX_TOP],
+		["SpR", width, (260.0 + _FIX_BOT) * 0.5, "R", _FIX_BOT - 260.0],
+	]
+	return s
+
 func _cadence_hits(shaft: ShaftSection) -> int:
 	var n := 0
 	for msg: String in _check_cadence(shaft):
@@ -580,6 +612,10 @@ func _test_cadence_rule() -> void:
 		["saliência rasa, única face livre do outro lado, interior 512 (folga 448)", _shallow_fixture(512.0), 1],
 		["mesma, interior 256 (folga 192 <= 196)", _shallow_fixture(256.0), 0],
 		["shaft malformado (saída abaixo do fundo) falha alto", _malformed_fixture(), 1],
+		["apoio→apoio a 448px (interior 576)", _support_pair_fixture(576.0), 1],
+		["apoio→apoio a 192px (interior 320)", _support_pair_fixture(320.0), 0],
+		["zigue-zague de parede nua, vão livre 192, sem apoios", _bare_zigzag_fixture(192.0), 0],
+		["zigue-zague de parede nua, vão livre 512 (fora do alcance)", _bare_zigzag_fixture(512.0), 1],
 		["laje de baffle L SUPERIOR (160) barra a única face livre", _slab_fixture(160.0, true), 1],
 		["baffle L INFERIOR (352) é apoio de onde se parte, não barra", _slab_fixture(352.0, true), 0],
 	]
