@@ -26,6 +26,8 @@ const MIN_PASS_W  := 96.0    # largura de passagem (player 40 + folga)
 # 117.6. Atenção: `WALL_GRAB_MAX_RISE = 160` em character_base.gd é px/s de
 # VELOCIDADE, não altura — não usar aqui.
 const WALL_JUMP_RISE := 127.0
+const JUMP_RISE := 117.6    # pulo simples, de um apoio
+const _REACH_STEP := 4.0    # grade vertical dos pontos de parede (px)
 
 const _SAMPLE_STEP := 32.0
 # A fixture da fase 01 DECLARA espinhos, então tem de declarar a arte deles:
@@ -114,48 +116,91 @@ func check(shaft: ShaftSection) -> Array[String]:
 	out.append_array(_check_cadence(shaft))
 	return out
 
-# Cadência vertical. Apoios = topos de baffles e saliências (crumbles são pousos
-# transitórios, fora do gate, como no cabeçalho). Entre apoios consecutivos por y:
-# OK se o degrau <= WALL_JUMP_RISE, OU se alguma parede (L/R) tem face agarrável
-# CONTÍNUA entre os dois — os apoios então são descanso, não o único caminho (a
-# fase 03 tem degraus de 192 e é transponível por isso). Falha só se as duas
-# faltam. Face interrompida por: espinho `no_wall_grab` na mesma parede, ou baffle
-# da mesma parede (a laje barra a subida por ali). Baffle no próprio apoio não
-# conta: a laje fica abaixo do topo, fora do intervalo aberto entre os apoios.
+# Cadência vertical = ALCANCE, não continuidade de face. O climber não precisa de
+# parede contínua entre dois apoios; precisa ALCANÇAR um ponto agarrável (ou apoio)
+# e dali a face o carrega ao próximo. Modelo (métricas medidas):
+#  · de um APOIO (entrada/fundo, topo de baffle, topo de saliência, topo de crumble)
+#    sobe JUMP_RISE (117.6);
+#  · de um ponto de PAREDE agarrável (lado L ou R, sem espinho `no_wall_grab` nem
+#    laje de baffle daquele lado) sobe WALL_JUMP_RISE (127) por chute;
+#  · só se sobe (descer é sempre possível e nunca ajuda a chegar mais alto);
+#  · uma laje de baffle de um lado barra a subida de quem está naquele lado através
+#    dela (quem está abaixo bate na face de baixo); o baffle que é o apoio de onde se
+#    parte não se barra, pois sua laje fica abaixo do topo.
+# Crumbles contam como apoios: o pouso é real (o colapso é 0.35s, de sobra para
+# pular de novo). Parte da ENTRADA (fundo do shaft) e precisa alcançar a SAÍDA
+# (borda inferior da boca, ou o teto se não há boca). Entrada e saída são o que cada
+# fase monta à mão. Falha só se a cadeia não chega: um degrau alto SEM ponto
+# agarrável alcançável.
 func _check_cadence(shaft: ShaftSection) -> Array[String]:
-	var out: Array[String] = []
-	var tops: Array[float] = []
+	var exit_y: float = shaft.mouth_rect.end.y if shaft.mouth_rect.size.y > 0.0 \
+		else shaft.shaft_rect.position.y
+	var floor_y := shaft.shaft_rect.end.y
+	# Nó: [lado ("L"/"R"/"M" sem lado), y, subida]
+	var nodes: Array = []
 	for bf in shaft.wall_plats:
-		tops.append(bf[2] as float)
+		nodes.append([bf[1], bf[2] as float, JUMP_RISE])
 	for f in shaft.footholds:
-		tops.append((f[2] as float) - (f[4] as float) * 0.5)
-	tops.sort()   # y cresce para baixo: índice 0 = apoio mais alto
-	for i in range(tops.size() - 1):
-		var upper := tops[i]
-		var lower := tops[i + 1]
-		var step := lower - upper
-		if step <= WALL_JUMP_RISE + 0.001:
-			continue
-		if _face_continuous(shaft, "L", upper, lower) or _face_continuous(shaft, "R", upper, lower):
-			continue
-		out.append("cadence: degrau %.0fpx (y%.0f→%.0f) > %.0f e nenhuma parede agarrável contínua entre os apoios"
-			% [step, lower, upper, WALL_JUMP_RISE])
+		nodes.append([f[3], (f[2] as float) - (f[4] as float) * 0.5, JUMP_RISE])
+	for c in shaft.crumbles:
+		nodes.append(["M", c[2] as float, JUMP_RISE])
+	var y := ceilf(exit_y / _REACH_STEP) * _REACH_STEP
+	while y <= floor_y:
+		for side in ["L", "R"]:
+			if _face_grabbable(shaft, side, y):
+				nodes.append([side, y, WALL_JUMP_RISE])
+		y += _REACH_STEP
+	nodes.sort_custom(func(a, b): return a[1] > b[1])   # de baixo (y maior) p/ cima
+	var src_y: Array[float] = [floor_y]
+	var src_rise: Array[float] = [JUMP_RISE]
+	var src_side: Array[String] = ["M"]
+	var top_reached := floor_y
+	for i in range(nodes.size()):
+		var b: Array = nodes[i]
+		var ok := false
+		for k in range(src_y.size()):
+			if b[1] > src_y[k] or b[1] < src_y[k] - src_rise[k]:
+				continue
+			if b[1] < src_y[k] and _slab_blocks(shaft, src_side[k], b[1], src_y[k]):
+				continue
+			ok = true
+			break
+		if ok:
+			src_y.append(b[1]); src_rise.append(b[2]); src_side.append(b[0])
+			top_reached = minf(top_reached, b[1])
+	for k in range(src_y.size()):
+		if src_y[k] - src_rise[k] <= exit_y + 0.001 \
+				and not _slab_blocks(shaft, src_side[k], exit_y, src_y[k]):
+			return []
+	var out: Array[String] = []
+	out.append("cadence: subida trava em y%.0f (apoio/ponto mais alto alcançável); saída em y%.0f fora de alcance (pulo %.1f, chute %.0f)"
+		% [top_reached, exit_y, JUMP_RISE, WALL_JUMP_RISE])
 	return out
 
-# Parede `side` agarrável de ponta a ponta no intervalo aberto (upper, lower).
-func _face_continuous(shaft: ShaftSection, side: String, upper: float, lower: float) -> bool:
+# Parede `side` agarrável em `y`: sem espinho no_wall_grab e sem laje de baffle
+# daquela parede cobrindo o ponto (intervalos abertos).
+func _face_grabbable(shaft: ShaftSection, side: String, y: float) -> bool:
 	for sp in shaft.spikes:
-		if sp[3] != side:
-			continue
-		var h: float = sp[4]
-		if (sp[2] as float) - h * 0.5 < lower and (sp[2] as float) + h * 0.5 > upper:
-			return false   # espinho no_wall_grab interrompe a face
+		if sp[3] == side and y > (sp[2] as float) - (sp[4] as float) * 0.5 \
+				and y < (sp[2] as float) + (sp[4] as float) * 0.5:
+			return false
+	for bf in shaft.wall_plats:
+		if bf[1] == side and y > (bf[2] as float) and y < (bf[2] as float) + ShaftSection.PLAT_T:
+			return false
+	return true
+
+# Subir de `from_y` até `to_y` (to_y < from_y) pela parede `side` atravessa alguma
+# laje de baffle daquele lado? Pontos "M" (fundo/crumbles) não têm lado.
+func _slab_blocks(shaft: ShaftSection, side: String, to_y: float, from_y: float) -> bool:
+	if side == "M":
+		return false
 	for bf in shaft.wall_plats:
 		if bf[1] != side:
 			continue
-		if (bf[2] as float) < lower and (bf[2] as float) + ShaftSection.PLAT_T > upper:
-			return false   # laje da mesma parede barra a subida
-	return true
+		var t: float = bf[2]
+		if t < from_y and t + ShaftSection.PLAT_T > to_y:
+			return true
+	return false
 
 # `wall_x` nas tabelas de saliências e espinhos é redundante com `shaft_rect` +
 # `side`. A redundância é deliberada (deixa colar as linhas da fase 01 sem
@@ -407,17 +452,54 @@ func _test_tile_multiple_is_caught() -> void:
 		_fail("plat_depth 224: esperava 1 violação de tile, veio %s" % str(v))
 	shaft.free()
 
-# Cadência: degrau 192 com as duas faces interrompidas DEVE falhar; o mesmo degrau
-# com face contínua (nenhuma, ou só uma parede interrompida) DEVE passar; degrau
-# <=127 passa mesmo com as duas interrompidas. Provada nos dois sentidos.
-func _cadence_fixture(step: float, spikes: Array) -> ShaftSection:
+# Cadência, provada nos dois sentidos. O fixture monta uma corrente de saliências
+# em R (degraus de 96, sempre dentro do alcance) com UM degrau alto escolhido:
+# na entrada (fundo→1º apoio), na saída (último apoio→teto) ou no meio. Espinhos
+# nas duas paredes só dentro do intervalo alto cortam a face.
+const _FIX_TOP := -576.0
+const _FIX_BOT := 448.0
+
+func _chain_fixture(entry_step: float, exit_step: float, spiked: bool) -> ShaftSection:
 	var s := ShaftSection.new()
-	s.shaft_rect = Rect2(0.0, -576.0, 512.0, 1024.0)
-	# Apoio baixo = baffle L; alto = saliência R (não barra a face, ao contrário de
-	# um baffle da mesma parede, que a laje interromperia).
-	s.wall_plats = [["PlatLow", "L", 352.0, false]]
-	s.footholds = [["FootHigh", 512.0, 352.0 - step + 32.0, "R", 64.0]]
-	s.spikes = spikes
+	s.shaft_rect = Rect2(0.0, _FIX_TOP, 512.0, _FIX_BOT - _FIX_TOP)
+	var first := _FIX_BOT - entry_step
+	var last := _FIX_TOP + exit_step
+	var foots: Array = []
+	var t := first
+	var n := 0
+	while t >= last - 0.001:
+		foots.append(["F%d" % n, 512.0, t + 32.0, "R", 64.0])
+		n += 1
+		t -= 96.0
+	if foots.back()[2] - 32.0 > last + 0.001:
+		foots.append(["Flast", 512.0, last + 32.0, "R", 64.0])
+	s.footholds = foots
+	s.wall_plats = []
+	var sp: Array = []
+	if spiked:
+		# Espinhos nas DUAS paredes cobrindo o degrau alto inteiro: nenhum ponto
+		# agarrável dentro dele.
+		var hi := first if entry_step > 96.0 else _FIX_TOP
+		var lo := _FIX_BOT if entry_step > 96.0 else last
+		sp = [["SpL", 0.0, (lo + hi) * 0.5, "L", lo - hi], ["SpR", 512.0, (lo + hi) * 0.5, "R", lo - hi]]
+	s.spikes = sp
+	return s
+
+# Modelado na saída da fase 01: degrau alto até a saída, um crumble no meio, e a
+# face livre só na parte de cima. Espinhos nas duas paredes em (-400, -176).
+func _stage01_exit_fixture(with_crumble: bool) -> ShaftSection:
+	var s := _chain_fixture(96.0, 400.0, false)   # último apoio em -176
+	s.spikes = [["SpL", 0.0, -288.0, "L", 224.0], ["SpR", 512.0, -288.0, "R", 224.0]]
+	s.crumbles = [["Crumble", 256.0, -290.0, 128.0]] if with_crumble else []
+	return s
+
+# R inteira espinhada; L livre salvo pelo baffle. Isola a laje como causa.
+func _slab_fixture(baffle_top: float, with_baffle: bool) -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = Rect2(0.0, _FIX_TOP, 512.0, _FIX_BOT - _FIX_TOP)
+	s.footholds = []
+	s.wall_plats = [["PlatL", "L", baffle_top, false]] if with_baffle else []
+	s.spikes = [["SpR", 512.0, (_FIX_TOP + _FIX_BOT) * 0.5, "R", _FIX_BOT - _FIX_TOP]]
 	return s
 
 func _cadence_hits(shaft: ShaftSection) -> int:
@@ -428,24 +510,27 @@ func _cadence_hits(shaft: ShaftSection) -> int:
 	return n
 
 func _test_cadence_rule() -> void:
-	# Entre y160 e y352: espinhos nas DUAS paredes cortam a face.
-	var both := [["SpL", 0.0, 256.0, "L", 64.0], ["SpR", 512.0, 224.0, "R", 64.0]]
-	var only_l := [["SpL", 0.0, 256.0, "L", 64.0]]
+	# [descrição, shaft, violações esperadas]
 	var cases := [
-		["192 + face interrompida nas duas paredes", 192.0, both, 1],
-		["192 + face contínua", 192.0, [], 0],
-		["192 + só uma parede interrompida (a outra segue contínua)", 192.0, only_l, 0],
-		["96 + face interrompida (degrau dentro do alcance)", 96.0, both, 0],
+		["controle: corrente só de degraus de 96", _chain_fixture(96.0, 96.0, false), 0],
+		["ENTRADA 400 + sem ponto agarrável no degrau", _chain_fixture(400.0, 96.0, true), 1],
+		["ENTRADA 400 + face livre", _chain_fixture(400.0, 96.0, false), 0],
+		["SAÍDA 400 + sem ponto agarrável no degrau", _chain_fixture(96.0, 400.0, true), 1],
+		["SAÍDA 400 + face livre", _chain_fixture(96.0, 400.0, false), 0],
+		["estilo fase 01: degrau alto + crumble no meio + face livre só em cima", _stage01_exit_fixture(true), 0],
+		["mesmo, SEM o crumble (nada alcança a face livre)", _stage01_exit_fixture(false), 1],
+		["controle da laje: R espinhada, L livre, sem baffle", _slab_fixture(160.0, false), 0],
+		["laje de baffle L SUPERIOR (160) barra a única face livre", _slab_fixture(160.0, true), 1],
+		["baffle L INFERIOR (352) é apoio de onde se parte, não barra", _slab_fixture(352.0, true), 0],
 	]
 	for c in cases:
-		var shaft := _cadence_fixture(c[1], c[2])
-		var got := _cadence_hits(shaft)
-		if got == c[3]:
+		var got := _cadence_hits(c[1])
+		if got == c[2]:
 			print("PASS: cadência — %s ⇒ %d violação(ões)" % [c[0], got])
 		else:
 			_fail("cadência — %s: esperava %d violação(ões), veio %d (%s)"
-				% [c[0], c[3], got, str(_check_cadence(shaft))])
-		shaft.free()
+				% [c[0], c[2], got, str(_check_cadence(c[1]))])
+		(c[1] as ShaftSection).free()
 
 # Sem boca e sem ceiling_gap explícito o teto tampa o shaft inteiro: subida sem
 # saída, e antes sem um único erro. Uma fase que saia de LADO (não pela boca) cai
