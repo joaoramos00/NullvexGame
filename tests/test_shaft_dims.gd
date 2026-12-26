@@ -82,6 +82,11 @@ func _subjects() -> Array:
 		# interior 512 com baffle de 320 deixa faixa legal para saliência, então
 		# `expects_footholds` fica no estrito (default) e ela DECLARA três.
 		{"name": "stage_06_z2", "shaft": _stage_06_shaft(), "expects_footholds": true},
+		# Fase 07: mesmo envelope (interior 512, baffle de 320, vão livre 192), com
+		# a CADÊNCIA mais alta do rollout (384) e saliências LONGAS e POUCAS —
+		# duas, de 128px de altura. Interior 512 deixa faixa legal para saliência,
+		# então `expects_footholds` fica no estrito.
+		{"name": "stage_07_z1", "shaft": _stage_07_shaft(), "expects_footholds": true},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -197,6 +202,22 @@ func _stage_06_shaft() -> ShaftSection:
 	s.footholds  = _STAGE_06.SHAFT_FOOTHOLDS
 	s.spikes     = []
 	s.crumbles   = _STAGE_06.SHAFT_CRUMBLES
+	return s
+
+# Fase 07: mesma leitura direta das constantes `SHAFT_*` da fase. Sem espinho de
+# espécie alguma (nem de face, nem sob baffle), por isso sem `spike_tex`: o perigo
+# desta subida é a precisão do agarre — duas saliências longas e um vão alto.
+const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
+
+func _stage_07_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = _STAGE_07.SHAFT_RECT
+	s.mouth_rect = _STAGE_07.SHAFT_MOUTH
+	s.plat_depth = _STAGE_07.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_07.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_07.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_07.SHAFT_CRUMBLES
 	return s
 
 # ─── API do gate ──────────────────────────────────────────────────────────────
@@ -1715,6 +1736,11 @@ func _respawn_subjects() -> Array:
 		# subida ao chegar no topo, e é esse respawn que a invariante mede.
 		["stage_06 topo do shaft", (_STAGE_06.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_06.SHAFT_WALL_X, (_STAGE_06.SHAFT_RECT as Rect2).get_center().x],
+		# Fase 07: idem. O CP1 dela (corredor 3136–4032) fica antes da parede
+		# (x6912); é o `_on_shaft_topped` que troca a posição dele pela do pé da
+		# subida ao chegar no topo, e é esse respawn que a invariante mede.
+		["stage_07 topo do shaft", (_STAGE_07.SHAFT_RESPAWN as Vector2).x,
+			_STAGE_07.SHAFT_WALL_X, (_STAGE_07.SHAFT_RECT as Rect2).get_center().x],
 	]
 
 ## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida
