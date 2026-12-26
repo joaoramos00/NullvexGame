@@ -16,6 +16,50 @@ func path() -> Array:
 		{"t": "walk_to", "x": 5450.0},
 		{"t": "screenshot", "label": "02_z1_end"},
 		{"t": "zone", "n": 2},
+		# ── SUBIDA OBRIGATÓRIA DA Z2 (shaft 6016-6592, parede 6592-6656) ─────────
+		# A Z2 deixou de ser plana: a parede x6592-6656 vai do piso (y992) ao topo da
+		# boca (y-992) e veda o caminho — passa-se POR CIMA. Arranjo medido com
+		# `--geom=02` (todo x aqui é FACE de geometria; os x dos dicionários de
+		# segmento são CENTRO DO PLAYER, que fica ~21px da face por causa do raio 20
+		# da cápsula):
+		#   baffles  Plat1 L topo 352 (6016-6400) · Plat2 R topo  96 (6208-6592)
+		#            Plat3 L topo -160 (6016-6400) · Plat4 R topo -416 (6208-6592)
+		#            → projetam 384 ⇒ vão livre 192 = o alcance que fecha a travessia
+		#   crumbles 6112-6176 topos 224 e -288 · 6448-6512 topo -32 (sólidos sob o bot)
+		#   boca     6496-6592, de -992 a -576; tampa Shaft_TopCap1 6016-6496 (base -576)
+		#   SEM saliência e SEM espinho (ver as notas de SHAFT_FOOTHOLDS no stage).
+		# Gabarito seguido da fase 03: cada `wall_cross` com dash anda ~190px e ganha
+		# ~80px de altura — monta a BORDA do baffle oposto, a 192px da parede.
+		# Encosta na face x6592 pela esquerda. O alvo 6582 fica 10px ALÉM da face de
+		# propósito: a cápsula trava o centro em ~6571 e o walk_to fecha pela TOL de 24.
+		{"t": "walk_to", "x": 6582.0},
+		{"t": "screenshot", "label": "02b_z2_pe_do_shaft"},
+		# Face DIREITA (livre do piso 992 até a base da Plat2, 160) → Plat1 (L, topo 352).
+		{"t": "wall_cross", "kick_on": 3, "to": "left", "land_y": 280.0, "patience": 25.0},
+		{"t": "screenshot", "label": "02c_z2_plat1"},
+		# Plat1 → Plat2 (R, topo 96): sobe pela face ESQUERDA (livre de 352 até a base da
+		# Plat3, -96) e chuta pra direita, montando a borda esquerda da Plat2 (6208).
+		{"t": "wall_cross", "kick_on": 3, "to": "right", "land_y": 20.0, "patience": 25.0},
+		{"t": "screenshot", "label": "02d_z2_plat2"},
+		# Plat2 → Plat3 (L, topo -160): face DIREITA, livre de 96 até a base da Plat4 (-352).
+		{"t": "wall_cross", "kick_on": 3, "to": "left", "land_y": -230.0, "patience": 25.0},
+		{"t": "screenshot", "label": "02e_z2_plat3"},
+		# Plat3 → Plat4 (R, topo -416): face ESQUERDA, livre de -160 até a tampa (-576).
+		{"t": "wall_cross", "kick_on": 3, "to": "right", "land_y": -480.0, "patience": 25.0},
+		{"t": "screenshot", "label": "02f_z2_plat4"},
+		# Plat4 → topo da parede obrigatória (Mouth_Wall_R, 6592-6656, topo -992 → em pé
+		# -1074). Chaminé de 96px (boca 6496-6592), alternando as duas faces. SEM dash de
+		# propósito: o chute com dash afasta 120px, mais que o canal de 96, e bateria na
+		# tampa do shaft. `exit_x` é OBRIGATÓRIO (gabarito da fase 03): passando de -992 o
+		# player está acima do topo da parede e ainda indo pra direita; sem exit_x ele
+		# passa batido pelos 64px do topo e cai na calha. 6624 = centro do topo da parede.
+		{"t": "climb_to", "y": -1074.0, "side": "right", "exit_x": 6624.0, "patience": 30.0},
+		{"t": "screenshot", "label": "02g_z2_topo"},
+		# Descida pela calha 6656-6848 (fechada à direita pela Z2_ShaftChuteR) de volta ao
+		# piso y800: é a única saída do topo pro lado de avanço. O alvo 6752 é o meio dela,
+		# longe das duas faces, e é onde fica o pickup de munição de habilidade.
+		{"t": "walk_to", "x": 6752.0, "land": true, "patience": 20.0},
+		{"t": "screenshot", "label": "02h_z2_calha"},
 		# Poço recuperável 7050–7300 (catch 896) = entrada da alcova do 1UP. O portão
 		# some sob o bot, abrindo a coluna 7300–7364 (chão 928): pula de 7280 por cima
 		# dela e pousa no teto da alcova (piso normal, topo 800, em 7364–7800).

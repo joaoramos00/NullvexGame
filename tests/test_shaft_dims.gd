@@ -48,6 +48,7 @@ func _subjects() -> Array:
 	return [
 		{"name": "stage_01_z4", "shaft": _stage_01_shaft()},
 		{"name": "stage_03_z3", "shaft": _stage_03_shaft()},
+		{"name": "stage_02_z2", "shaft": _stage_02_shaft()},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -103,6 +104,22 @@ func _stage_03_shaft() -> ShaftSection:
 	s.footholds  = _STAGE_03.SHAFT_FOOTHOLDS
 	s.spikes     = []
 	s.crumbles   = _STAGE_03.SHAFT_CRUMBLES
+	return s
+
+# Fase 02: mesma leitura direta das constantes `SHAFT_*` da fase (ver a nota da
+# fase 03 acima — redigitar os números aqui aprovaria um layout que a fase não
+# monta). `spikes` é literal porque a fase não declara tabela: ela passa [].
+const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
+
+func _stage_02_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = _STAGE_02.SHAFT_RECT
+	s.mouth_rect = _STAGE_02.SHAFT_MOUTH
+	s.plat_depth = _STAGE_02.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_02.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_02.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_02.SHAFT_CRUMBLES
 	return s
 
 # ─── API do gate ──────────────────────────────────────────────────────────────
@@ -401,7 +418,12 @@ func _test_subjects_clean() -> void:
 		return
 	for subj in subjects:
 		var shaft: ShaftSection = subj["shaft"]
-		if shaft.wall_plats.is_empty() or shaft.footholds.is_empty():
+		# Saliência é OPCIONAL: a fase 02 não tem nenhuma (o vão livre de 192px com
+		# baffle de 384 não deixa faixa legal, e toda faixa restante cai numa via de
+		# escalada — ver a nota em stage_02_scene.gd). O que denuncia "layout não
+		# carregou" é não haver baffle, ou não haver NEM saliência NEM crumble.
+		if shaft.wall_plats.is_empty() \
+				or (shaft.footholds.is_empty() and shaft.crumbles.is_empty()):
 			_fail("%s: tabelas do shaft vazias (layout não carregou?)" % subj["name"])
 			continue
 		# Sem isto o teste positivo passa à toa: zero projeções ⇒ nada a medir ⇒
@@ -833,6 +855,12 @@ func _respawn_subjects() -> Array:
 		["stage_03 CP1", cp1_x, _STAGE_03.SHAFT_WALL_X, sr.get_center().x],
 		["stage_03 topo do shaft", (_STAGE_03.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_03.SHAFT_WALL_X, sr.get_center().x],
+		# Fase 02: só o respawn DO SHAFT. O CP1 dela fica em x11400, muito depois
+		# da parede (x6592) — do lado de saída de propósito, porque a essa altura o
+		# player já atravessou a subida. A invariante é sobre o respawn que o topo
+		# do shaft grava, não sobre todo checkpoint da fase.
+		["stage_02 topo do shaft", (_STAGE_02.SHAFT_RESPAWN as Vector2).x,
+			_STAGE_02.SHAFT_WALL_X, (_STAGE_02.SHAFT_RECT as Rect2).get_center().x],
 	]
 
 ## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida

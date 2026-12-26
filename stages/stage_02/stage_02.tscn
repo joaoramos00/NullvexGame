@@ -143,6 +143,10 @@ collision_mask = 8
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Z4_LuxarGate/HitDetector"]
 shape = SubResource("GateShape")
 
+[node name="AbilityAmmo" parent="." instance=ExtResource("3_col")]
+position = Vector2(6752, 700)
+collectible_type = 7
+
 [node name="SubTank" parent="." instance=ExtResource("3_col")]
 position = Vector2(1500, 700)
 collectible_type = 1
