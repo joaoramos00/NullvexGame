@@ -84,13 +84,17 @@ const SHAFT_RESPAWN := Vector2(8400.0, 720.0)
 # CADÊNCIA 320 SOB BAFFLE ESPINHADO — a medida que custou uma corrida de bot.
 # A folga de pé do gate (80px até a faixa de kill) NÃO basta: ela mede quem está
 # EM PÉ, e o jogador que PULA sobe 117.6px. Em pé no topo T a origem fica em
-# T−82 e a cabeça do pulo em T−199.6; a faixa de kill do baffle de cima (topo U)
-# vai de U+57 a U+89. Para o pulo não entrar nela é preciso T − U > 288.6, isto é
-# 320 no grid de 64. Com os 256 da fase 02 (que não tem espinho) o bot morreu
+# T−BODY_H e a cabeça do pulo em T−BODY_H−JUMP_RISE = T−197.6; a faixa de kill do
+# baffle de cima (topo U) vai de U+STRIP_DROP a U+STRIP_DROP+STRIP_D, isto é de
+# U+57 a U+89. Para o pulo não entrar nela é preciso
+# T − U >= STRIP_DROP + STRIP_D + BODY_H + JUMP_RISE = 57+32+80+117.6 = 286.6,
+# isto é 320 no grid de 64. (Em pé, a origem MEDIDA no motor fica em T−82, 2px
+# mais folgada que a constante; o gate usa a constante, que é o lado seguro.)
+# Com os 256 da fase 02 (que não tem espinho) o bot morreu
 # ao simplesmente PULAR em cima da Plat2, sob a tira da Plat3 (died@8784,−77) —
 # nenhum teste ficou vermelho, porque a folga de pé era de 167px.
 # Daí o arranjo: 352 → 32 → −288 são passos de 320 e carregam os espinhos; a
-# Plat4 fica a 192 da Plat3 e é LIMPA (192 < 288.6), e o topo dela a −480 deixa
+# Plat4 fica a 192 da Plat3 e é LIMPA (192 < 286.6), e o topo dela a −480 deixa
 # os 96px de folga de pé até a tampa (−576) que a Plat4 da fase 02 tinha.
 const SHAFT_WALL_PLATS := [
 	["Z2ShaftPlat1", "L",  352.0, false],   # pé da subida: sem espinho, de propósito

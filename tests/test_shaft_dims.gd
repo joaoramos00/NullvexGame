@@ -579,13 +579,25 @@ func _check_headroom(shaft: ShaftSection) -> Array[String]:
 #
 # ISTO FOI MEDIDO, NÃO DEDUZIDO: a fase 04 nasceu com a cadência de 256 da fase
 # 02, que lá é legal porque a fase 02 não tem espinho nenhum. Com a tira ligada,
-# porém, o bot da fase 04
-# morreu ao simplesmente PULAR em pé na Plat2, sob a tira da Plat3
-# (died@8784,−77), com a folga de pé marcando 167px e todo o gate verde. Com a
-# base da laje em U+64 e o fundo do kill em U+89, a regra vira: entre o topo de
-# um apoio e o topo de um baffle espinhado acima dele tem de haver mais de
-# STRIP_DROP + STRIP_D + BODY_H + JUMP_RISE = 288.6px (⇒ 320 no grid de 64).
-# Só vale para faixa de KILL: rocha sólida acima segue medida por BODY_H.
+# porém, o bot da fase 04 morreu ao simplesmente PULAR em pé na Plat2, sob a tira
+# da Plat3 (died@8784,−77), com a folga de pé marcando 167px e todo o gate verde.
+#
+# A conta, do topo T do apoio ao FUNDO da faixa de kill acima dele:
+#     T − fundo_do_kill >= BODY_H + JUMP_RISE = 197.6px
+# Para uma tira sob baffle de topo U o fundo do kill é U + STRIP_DROP + STRIP_D,
+# então a cadência mínima entre os dois TOPOS vira
+#     STRIP_DROP + STRIP_D + BODY_H + JUMP_RISE = 57 + 32 + 80 + 117.6 = 286.6px
+# (⇒ 320 no grid de 64). Em pé, a origem MEDIDA no motor fica em T−82 e não
+# T−BODY_H: 2px a mais de folga real. O gate usa a constante, que é o lado seguro.
+# Só vale para faixa de KILL: rocha sólida acima segue medida por BODY_H — bater a
+# cabeça em pedra custa o pulo, bater em espinho custa a vida.
+#
+# LIMITE CONHECIDO, e é uma peça de trabalho aberta: hoje a regra só enxerga a
+# TIRA SOB BAFFLE, pelo sufixo do nó. O espinho de FACE (`shaft.spikes`, nó
+# "<espinho>Hurt") fica de fora. Estender o filtro é uma linha, mas o MODELO EM X
+# que esta regra usa ("inseguro se QUALQUER ponto de pé do apoio fica sob o kill")
+# não serve para espinho de face, e isso precisa de decisão antes de entrar: ver
+# o relatório da Tarefa 5 do Plano 17 (medição em `_supports` × kill da fase 01).
 const _KILL_SUFFIX := "SpikesHurt"
 
 func _check_jump_clearance(shaft: ShaftSection) -> Array[String]:
