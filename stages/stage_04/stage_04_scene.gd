@@ -12,6 +12,7 @@ const _WELL := preload("res://stages/stage_04/grav_well_zone.gd")
 const _LIFT := preload("res://stages/stage_04/lift_zone.gd")
 const _CRUSHER := preload("res://stages/stage_04/crusher.gd")
 const _GATE := preload("res://stages/stage_02/ice_gate.gd")       # gate genérico (required_ability)
+const _SPIKES_TEX := preload("res://stages/spikes.png")           # tira de espinhos do shaft da Z2
 const _GRAV := {
 	"guard":   preload("res://characters/enemies/stage_04/enemy_grav_guard.tscn"),
 	"brute":   preload("res://characters/enemies/stage_04/enemy_mass_brute.tscn"),
@@ -34,6 +35,87 @@ const FLOOR_Y := 800.0
 const SECRET_ALCOVES := [
 	{"zone": "z1", "x_in": 3100.0, "x_end": 3400.0, "gate": "Z1_VoltrixGate",
 	 "required": "voltrix", "entry_top": FLOOR_Y + 64.0, "gate_script": _GATE},
+	# Portão do Luxar (Plano 17): guarda o 1UP da fase, que antes ficava à vista
+	# sobre a ilha Z4_FP1 (17420,620). `gate_script` null ⇒ `AbilityGate`, que ao
+	# contrário do `ice_gate` legado da linha de cima exige o projétil DAQUELA
+	# habilidade, não um tiro qualquer. A geometria é a mesma peça para os dois.
+	{"zone": "z4", "x_in": 16400.0, "x_end": 16700.0, "gate": "Z4_LuxarGate",
+	 "required": "luxar", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
+]
+
+# ── Subida obrigatória da Z2 (Plano 17) ──────────────────────────────────────
+# Arranjo MEDIDO com `--geom=04` (nenhuma coordenada estimada). O trecho
+# 8360–9600 da Z2 corre plano (Z2_Floor_8360, topo 800) sob teto em y448; o shaft
+# nasce em cima desse teto, no vão que `_CEIL04_SEGS` abre entre SHAFT_CEIL_GAP_L
+# e SHAFT_CEIL_GAP_R, e sobe em céu aberto (`outside_fill = 0`).
+# O envelope é o da fase 02, deslocado +2432 em x: interior 576 com baffles de
+# 384 ⇒ vão livre de exatos 192px, o alcance de pulo no grid. Reaproveitar a
+# grade já playtestada é de propósito — o que muda aqui é o PERIGO, não a medida.
+#   · x9024–9088 = parede obrigatória. De y992 (dentro do piso) ao topo da boca
+#     (y-992) ela veda o caminho: 448..992 é da stage (`Z2_ShaftWall`), de 448
+#     pra cima é a parede direita do ShaftSection + a da boca. Passa-se POR CIMA.
+#   · boca de 96px alinhada à DIREITA (8928–9024): sai-se no topo da parede.
+#   · descida pela calha 9088–9280, fechada à direita por `Z2_ShaftChuteR`
+#     (pendurada no teto, fundo em y448, pro piso seguir passável por baixo).
+# CARÁTER (Plano 17, fase 04): ESPINHOS SOB OS BAFFLES. Esta é a primeira fase do
+# jogo a usar `spikes_under` — o piloto (fase 03) e a fase 02 passavam tira
+# nenhuma. Três dos quatro baffles penduram tira de espinhos; o primeiro fica
+# limpo para o pé da subida não ser instant-kill. `spike_tex` é OBRIGATÓRIO (kill
+# sem arte = morte invisível) e `setup()` grita se faltar.
+const SHAFT_RECT := Rect2(8448.0, -576.0, 576.0, 1024.0)   # interior 576, fundo y448
+const SHAFT_MOUTH := Rect2(8928.0, -992.0, 96.0, 416.0)    # boca à direita
+const SHAFT_PLAT_DEPTH := 384.0                            # vão livre 576-384 = 192
+const SHAFT_WALL_X := 9024.0                               # face esquerda da parede obrigatória
+const SHAFT_WALL_W := 64.0
+const SHAFT_CHUTE_X := 9280.0                              # parede direita da calha de descida
+# Vão aberto no teto da zona. Vive aqui e é LIDO por `_CEIL04_SEGS` — o número
+# não é redigitado lá. (Não confundir com `ShaftSection.ceiling_gap`, que é o vão
+# da tampa do próprio shaft: lá vale o default, a boca.)
+const SHAFT_CEIL_GAP_L := 8448.0    # = SHAFT_RECT.position.x
+const SHAFT_CEIL_GAP_R := 9344.0    # = face direita da Z2_ShaftChuteR
+# Lado de ENTRADA da parede. Não é o 8320 que sairia do deslocamento da fase 02:
+# 8320 cai DENTRO do abismo 7800–8360. 8400 é o primeiro x com piso de verdade.
+const SHAFT_RESPAWN := Vector2(8400.0, 720.0)
+# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64). A tira fica na parte
+# INTERNA da base do baffle (8672–8800 nos dois lados, pelo recuo externo de
+# `strip_x0`), então não pega a borda de montaria: pune quem atravessa o MEIO do
+# poço na altura errada, não quem monta o baffle.
+#
+# CADÊNCIA 320 SOB BAFFLE ESPINHADO — a medida que custou uma corrida de bot.
+# A folga de pé do gate (80px até a faixa de kill) NÃO basta: ela mede quem está
+# EM PÉ, e o jogador que PULA sobe 117.6px. Em pé no topo T a origem fica em
+# T−82 e a cabeça do pulo em T−199.6; a faixa de kill do baffle de cima (topo U)
+# vai de U+57 a U+89. Para o pulo não entrar nela é preciso T − U > 288.6, isto é
+# 320 no grid de 64. Com os 256 da fase 02 (que não tem espinho) o bot morreu
+# ao simplesmente PULAR em cima da Plat2, sob a tira da Plat3 (died@8784,−77) —
+# nenhum teste ficou vermelho, porque a folga de pé era de 167px.
+# Daí o arranjo: 352 → 32 → −288 são passos de 320 e carregam os espinhos; a
+# Plat4 fica a 192 da Plat3 e é LIMPA (192 < 288.6), e o topo dela a −480 deixa
+# os 96px de folga de pé até a tampa (−576) que a Plat4 da fase 02 tinha.
+const SHAFT_WALL_PLATS := [
+	["Z2ShaftPlat1", "L",  352.0, false],   # pé da subida: sem espinho, de propósito
+	["Z2ShaftPlat2", "R",   32.0, true],
+	["Z2ShaftPlat3", "L", -288.0, true],
+	["Z2ShaftPlat4", "R", -480.0, false],   # 192 acima da Plat3 ⇒ não pode ser espinhada
+]
+# SEM saliências, DE PROPÓSITO, pela MESMA razão da fase 02 (ver a nota longa em
+# stage_02_scene.gd): interior 576 com baffle de 384 deixa exatos 192px de vão,
+# então qualquer projeção de 64px na parede oposta na mesma faixa de y derruba o
+# MIN_CLEAR_H do gate, e o que sobraria cai dentro de uma via de escalada. Aqui
+# há ainda um terceiro impedimento: as tiras de espinho ocupam 8672–8800 em três
+# alturas, e saliência sob uma tira é morte invisível (a folga de pé do gate mede
+# até a faixa de kill, 25px ABAIXO da rocha). O descanso desta subida são os
+# crumbles. `expects_footholds = false` em tests/test_shaft_dims.gd.
+const SHAFT_FOOTHOLDS := []
+# [nome, cx, topo, w] — um no meio de cada vão entre baffles, do lado em que o
+# céu acima está livre. Os três ficam FORA da faixa x das tiras de espinho
+# (8672–8800) de propósito: um crumble sob uma tira seria pouso com a cabeça na
+# zona de morte. Folga de pé medida: 96px sobre cada baffle (corpo 80).
+const SHAFT_CRUMBLES := [
+	["Z2ShaftCrumble1", 8576.0,  192.0, 64.0],   # meio do vão baffle1→baffle2, faixa esquerda
+	["Z2ShaftCrumble2", 8912.0, -128.0, 64.0],   # meio do vão baffle2→baffle3, faixa direita
+	# O vão Plat3→Plat4 mede 192: crumble ali entalaria (não cabe apoio com 80px
+	# de folga entre dois baffles a 192 de distância). Dois crumbles, como na fase 01.
 ]
 
 const _CORR_INTERIOR := 192.0
@@ -348,9 +430,11 @@ func _lift(n: String, pos: Vector2, size: Vector2, force: float = 700.0) -> void
 	l.position = pos
 	add_child(l)
 
-func _crusher(n: String, cx: float, wait_t: float = 1.2) -> void:
+func _crusher(n: String, cx: float, wait_t: float = 1.2, zone: String = "z3") -> void:
 	# Bloco 128×96 em repouso embutido no teto (surface 448): centro y 496;
-	# desce 260 → base a ~804 (esmaga até o chão).
+	# desce 260 → base a ~804 (esmaga até o chão). `zone` só escolhe a arte: o
+	# esmagador nasceu na Z3, mas a Z2 ganhou um (Plano 17) e rocha de Z3 numa
+	# parede de Z2 se vê de longe.
 	var c: AnimatableBody2D = _CRUSHER.new()
 	c.name = n
 	c.set("wait_time", wait_t)
@@ -362,7 +446,7 @@ func _crusher(n: String, cx: float, wait_t: float = 1.2) -> void:
 	sh.size = Vector2(128.0, 96.0)
 	cs.shape = sh
 	c.add_child(cs)
-	c.set_meta("tileset_override", _zone_tile_path("z3"))
+	c.set_meta("tileset_override", _zone_tile_path(zone))
 	add_child(c)
 
 # ── Zonas ─────────────────────────────────────────────────────────────────────
@@ -397,7 +481,63 @@ func _build_zone2() -> void:
 	_glass_wall(7832.0, FLOOR_Y, 320.0)
 	_glass_wall(8328.0, FLOOR_Y, 320.0)
 	_lift("Z2_Lift3", Vector2(8080.0, 550.0), Vector2(760.0, 500.0))
-	_well_zone("Z2_Well1", Vector2(8900.0, 600.0), 180.0, 220.0)
+	# Poço no PÉ da subida (antes em 8900,600 r220, que alcançava as duas faces
+	# agarráveis e o começo da escalada — perigo que o bot NÃO exercita, porque
+	# `grav_well_zone` é inerte sob `DebugBoot.bot_enabled`). Recentrado no meio do
+	# interior com raio 160: alcança 8576–8896 × y480–800, ou seja 128px de folga
+	# até cada face (8448/9024) e nada acima do fundo do shaft (y448). Puxa quem
+	# atravessa o vão aberto do pé, não quem escala.
+	_well_zone("Z2_Well1", Vector2(8736.0, 640.0), 180.0, 160.0)
+	_build_zone2_shaft()
+
+# Subida obrigatória da Z2. Ver o bloco SHAFT_* no topo para o arranjo medido.
+func _build_zone2_shaft() -> void:
+	# Trecho da parede obrigatória abaixo do teto (de 448 ao piso). É a face que
+	# o player agarra para sair do chão: jamais em "no_wall_grab".
+	_solid_block("z2", "Z2_ShaftWall", SHAFT_WALL_X + SHAFT_WALL_W * 0.5, 720.0,
+		SHAFT_WALL_W, 544.0)
+	# Parede direita da calha de descida: pendurada no teto (fundo em y448), para
+	# o piso seguir passável por baixo. Sem ela, quem cai do topo pela direita
+	# pousa sobre a LINHA de colisão do teto (SegmentShape2D em y416).
+	_solid_block("z2", "Z2_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
+		SHAFT_WALL_W, 1440.0)
+	# Borda esquerda da tampa do shaft (mesma cura das fases 02/03): sem ela o
+	# overshoot na saída da boca vira bolso sem volta do lado de ENTRADA.
+	_solid_block("z2", "Z2_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
+		-784.0, SHAFT_WALL_W, 416.0)
+	var shaft := ShaftSection.new()
+	shaft.name = "Z2Shaft"
+	shaft.tileset = _cached_override_tex(_zone_tile_path("z2"))
+	shaft.spike_tex = _SPIKES_TEX   # OBRIGATÓRIO: há tira sob baffle (kill sem arte = morte invisível)
+	shaft.outside_fill = 0.0        # sobe em céu aberto: fora das paredes não há rocha
+	shaft.shaft_rect = SHAFT_RECT
+	shaft.mouth_rect = SHAFT_MOUTH
+	shaft.plat_depth = SHAFT_PLAT_DEPTH
+	shaft.wall_plats = SHAFT_WALL_PLATS
+	shaft.footholds = SHAFT_FOOTHOLDS
+	shaft.spikes = []               # espinho de FACE: nenhum; o perigo desta fase é a tira sob o baffle
+	shaft.crumbles = SHAFT_CRUMBLES
+	shaft.shaft_mode_requested.connect(_on_shaft_mode)
+	shaft.player_reached_top.connect(_on_shaft_topped)
+	add_child(shaft)
+	shaft.setup(_player)
+	# Esmagador da Z2 (caráter desta fase, Plano 17): repousa embutido no teto
+	# 9344–9472, que é exatamente onde `SHAFT_CEIL_GAP_R` devolve o teto, e cai
+	# sobre o piso logo à direita da calha. A plataforma de pouso da descida
+	# (9088–9280, 192px) é a sala de espera: dali se vê o ciclo e se corre.
+	_crusher("Z2_ShaftCrusher", 9408.0, 1.1, "z2")
+
+func _on_shaft_mode(active: bool) -> void:
+	if _cam_ctrl != null:
+		_cam_ctrl.set_shaft_mode(active)
+
+# Chegar ao topo grava o respawn do LADO DE ENTRADA da parede: morrer lá em cima
+# devolve o player ao pé da subida, nunca do lado de saída. O shaft fica ANTES do
+# CP1 (índice 1, corredor em 9600), então só grava enquanto não há checkpoint
+# nenhum — o CP1 depois sobrescreve a posição com o mesmo índice.
+func _on_shaft_topped() -> void:
+	if StageManager.checkpoint_index <= 0:
+		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
 
 # Z3 — esmagadores: quatro crushers em ciclos defasados; o Coração fica sob o
 # terceiro; poços recuperáveis são os refúgios.
@@ -415,7 +555,15 @@ func _build_zone3() -> void:
 # Z4 — singularidade: abismo com sucção e pouso central, ilha do Torso,
 # esmagador e vão final limpo.
 func _build_zone4() -> void:
-	_floor_seg("Z4", 16000.0, 16800.0, FLOOR_Y)
+	_floor_seg("Z4", 16000.0, 16200.0, FLOOR_Y)
+	# Alcova do portão do Luxar (Plano 17), no molde da Z1: poço de 200px com
+	# catch em 864 = entrada, alcova 16400–16700, e o teto dela (16464–16700,
+	# topo 800) volta a ser piso normal até a borda do abismo em 16800.
+	var alcove4: Dictionary = SECRET_ALCOVES[1]
+	_floor_seg("Z4", 16200.0, 16400.0, alcove4["entry_top"])
+	SecretAlcove.build(self, alcove4["zone"], alcove4["x_in"], alcove4["x_end"],
+		alcove4["gate"], alcove4["required"], alcove4["gate_script"])
+	_floor_seg("Z4", 16700.0, 16800.0, FLOOR_Y)
 	# vão mortal 16800–17160 (360) com POUSO central e sucção por cima
 	_glass_wall(16832.0, FLOOR_Y, 320.0)
 	_glass_wall(17128.0, FLOOR_Y, 320.0)
@@ -466,7 +614,11 @@ const _CEIL04_SEGS := {
 	"Z2": [
 		[4800.0, 7040.0, 448.0],
 		[7040.0, 7296.0, 320.0],   # torre do SubTank (topo 480 + folga 160)
-		[7296.0, 9600.0, 448.0],
+		# Vão da subida obrigatória (SHAFT_CEIL_GAP_L/R). A tabela é colisão E
+		# fonte do desenho por marching-squares, então tirar as linhas daqui é o
+		# que abre o teto de verdade, arte inclusa.
+		[7296.0, SHAFT_CEIL_GAP_L, 448.0],
+		[SHAFT_CEIL_GAP_R, 9600.0, 448.0],
 	],
 	"Z3": [
 		[10400.0, 15200.0, 448.0],  # reto: crushers repousam embutidos no teto

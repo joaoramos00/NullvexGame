@@ -27,9 +27,13 @@ collectible_type = 1
 subtank_index = 1
 
 [node name="LifeUp" parent="." instance=ExtResource("4_col")]
-position = Vector2(17420, 620)
+position = Vector2(16550, 872)
 collectible_type = 6
 stage_id = 4
+
+[node name="AbilityAmmo" parent="." instance=ExtResource("4_col")]
+position = Vector2(9184, 700)
+collectible_type = 7
 
 [node name="RapidZael" parent="." instance=ExtResource("4_col")]
 position = Vector2(3250, 872)
