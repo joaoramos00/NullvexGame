@@ -419,23 +419,24 @@ func _build_zone2() -> void:
 	# quem as constrói é o `ShaftSection` do topo (mesmas faces, 4064 e 4448).
 	var shaft_h := 576.0 - SHAFT_BOTTOM
 	var shaft_cy := (576.0 + SHAFT_BOTTOM) * 0.5
-	_solid_block("z2", "Z2_WallL", _Z2_SHAFT_L, shaft_cy, 64.0, shaft_h)
+	# Janela de 128px (y-96..32) na parede ESQUERDA, por onde se alcança a
+	# `Z2_ArmorLedge`: a parede direita é a face da subida obrigatória e fica inteira.
+	var wallL_win_top := -96.0
+	var wallL_win_bot := 32.0
+	_solid_block("z2", "Z2_WallL", _Z2_SHAFT_L,
+		(wallL_win_bot + 576.0) * 0.5, 64.0, 576.0 - wallL_win_bot)
+	_solid_block("z2", "Z2_WallL_Upper", _Z2_SHAFT_L,
+		(SHAFT_BOTTOM + wallL_win_top) * 0.5, 64.0, wallL_win_top - SHAFT_BOTTOM)
 	# Z2_WallR (do fundo até SHAFT_BOTTOM) e o trecho de cima, do `ShaftSection`,
 	# formam uma parede só até y-800, rente à superfície do piso de pouso: a saída
 	# pra Z3 é POR CIMA dela (a antiga parede parava em -672 e deixava o empuxo
 	# fazer o serviço). `z2_Floor_4480` cobre 4480–4800, então a parede nunca
 	# veda a saída — só o interior 4064–4448 fica sem teto.
-	# Janela de 128px (2 tiles) em y-96..32, na largura inteira da parede: é por
-	# ela que o player alcança a `Z2_ArmorLedge` (topo y0). A parede fica em dois
-	# blocos — o de baixo mantém o nome `Z2_WallR`; o de cima é `Z2_WallR_Upper`.
 	var wallr_bottom := _Z2_SHAFT_BOTTOM + 32.0
-	var window_top := -96.0
-	var window_bottom := 32.0
 	var wallr_top := SHAFT_BOTTOM
-	_solid_block("z2", "Z2_WallR", _Z2_SHAFT_R,
-		(window_bottom + wallr_bottom) * 0.5, 64.0, wallr_bottom - window_bottom)
-	_solid_block("z2", "Z2_WallR_Upper", _Z2_SHAFT_R,
-		(wallr_top + window_top) * 0.5, 64.0, window_top - wallr_top)
+	var wallr_h := wallr_bottom - wallr_top
+	var wallr_cy := (wallr_bottom + wallr_top) * 0.5
+	_solid_block("z2", "Z2_WallR", _Z2_SHAFT_R, wallr_cy, 64.0, wallr_h)
 	# Câmara de empuxo: cobre a coluna do fundo (1350) até SHAFT_BOTTOM. Era
 	# [-850, 1350], 50px ACIMA da superfície do piso de pouso (-800), de propósito
 	# (folga de momento pra chegar na plataforma) — e por isso a subida inteira era
@@ -446,16 +447,16 @@ func _build_zone2() -> void:
 	_updraft_column("Z2_Updraft", Vector2((_Z2_SHAFT_L + _Z2_SHAFT_R) * 0.5, (SHAFT_BOTTOM + lift_bottom) * 0.5),
 		Vector2(_Z2_SHAFT_R - _Z2_SHAFT_L - 32.0, lift_bottom - SHAFT_BOTTOM), 700.0)
 	_build_shaft_top()
-	# Alcova lateral pro colectável (armadura Braços do Zael). Alcança-se pela
-	# janela da parede direita (`Z2_WallR`/`Z2_WallR_Upper`, x4448..4512, y-96..32):
-	# do interior do shaft o player sai pela janela direto na `Z2_ArmorLedge`
-	# (x4512..4640, topo y0). Antes a parede era sólida sem abertura e a armadura
-	# era inalcançável (defeito corrigido no Plano 18).
-	_fixed_plat("Z2_ArmorLedge", "z2", _Z2_SHAFT_R + 96.0, _Z2_ARMOR_ALCOVE_Y, 128.0)
+	# Alcova lateral pro colectável (armadura Braços do Zael), na parede ESQUERDA:
+	# janela da `Z2_WallL`/`Z2_WallL_Upper` (x4000..4064, y-96..32) abre direto na
+	# `Z2_ArmorLedge` (x3872..4000, topo y0). A parede direita é a face da subida
+	# obrigatória e nunca leva segredo (Plano 18; a 1ª tentativa, na direita, fez o
+	# bot sair pela janela e cair).
+	_fixed_plat("Z2_ArmorLedge", "z2", _Z2_SHAFT_L - 96.0, _Z2_ARMOR_ALCOVE_Y, 128.0)
 	var armor := preload("res://stages/collectible.tscn").instantiate()
 	armor.set("collectible_type", Collectible.Type.ARMOR_ZAEL)
 	armor.set("armor_piece", "arms")
-	armor.global_position = Vector2(_Z2_SHAFT_R + 96.0, _Z2_ARMOR_ALCOVE_Y - 40.0)
+	armor.global_position = Vector2(_Z2_SHAFT_L - 96.0, _Z2_ARMOR_ALCOVE_Y - 40.0)
 	add_child(armor)
 	# Aterrissagem no topo do shaft — plataforma plana levando pra Z3. Começa
 	# no centro da Z2_WallR (não Z2_WallL): começar em _Z2_SHAFT_L cobriria o

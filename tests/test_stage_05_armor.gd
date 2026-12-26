@@ -58,23 +58,26 @@ func _solid_covers(r: Rect2) -> bool:
 	return true
 
 func _gap_between_window_and_ledge() -> float:
-	var ledge_left := INF
+	# face externa da janela = x4000; borda direita da saliencia deve coincidir
+	var ledge_right := -INF
 	for s in _rects:
-		if is_equal_approx(s.position.y, 0.0) and s.size.y == 32.0 and s.position.x >= 4448.0 and s.position.x < 4600.0:
-			ledge_left = minf(ledge_left, s.position.x)
-	return absf(ledge_left - 4512.0)
+		if is_equal_approx(s.position.y, 0.0) and s.size.y == 32.0 and s.end.x > 3800.0 and s.end.x <= 4000.0 + 0.01:
+			ledge_right = maxf(ledge_right, s.end.x)
+	return absf(ledge_right - 4000.0)
 
 func _run() -> void:
-	_check(not _solid_overlaps(Rect2(4448.0, -96.0, 64.0, 128.0)),
-		"janela: nenhum solido em x4448..4512 y-96..32")
-	_check(_solid_overlaps(Rect2(4512.0, 0.0, 128.0, 32.0)),
-		"saliencia: Z2_ArmorLedge presente em x4512..4640 y0..32")
+	_check(not _solid_overlaps(Rect2(4000.0, -96.0, 64.0, 128.0)),
+		"janela: nenhum solido em x4000..4064 y-96..32")
+	_check(_solid_overlaps(Rect2(3872.0, 0.0, 128.0, 32.0)),
+		"saliencia: Z2_ArmorLedge presente em x3872..4000 y0..32")
 	_check(_gap_between_window_and_ledge() == 0.0,
 		"contiguidade: vao zero entre janela e saliencia")
-	_check(_solid_covers(Rect2(4448.0, -384.0, 64.0, 288.0)),
-		"parede de cima: solida de y-384 a y-96")
-	_check(_solid_covers(Rect2(4448.0, 32.0, 64.0, 800.0)),
-		"parede de baixo: solida de y32 a y832")
+	_check(_solid_covers(Rect2(4000.0, -384.0, 64.0, 288.0)),
+		"WallL_Upper: solida de y-384 a y-96")
+	_check(_solid_covers(Rect2(4000.0, 32.0, 64.0, 544.0)),
+		"WallL: solida de y32 a y576")
+	_check(_solid_covers(Rect2(4448.0, -384.0, 64.0, 1216.0)),
+		"WallR inteira: solida de y-384 a y832 (face da subida)")
 
 func _check(cond: bool, msg: String) -> void:
 	if cond:
