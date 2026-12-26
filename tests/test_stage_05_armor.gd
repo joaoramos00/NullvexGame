@@ -1,0 +1,85 @@
+# tests/test_stage_05_armor.gd
+# Gate da janela na Z2_WallR da fase 05: a armadura de Braços tem de ser alcançável.
+# Lê as formas de colisão REAIS da cena instanciada (aritmética apenas; a prova
+# no motor é a sonda `--geom=05`).
+extends Node
+
+const _STAGE_SCENE := preload("res://stages/stage_05/stage_05.tscn")
+
+var _fails := 0
+var _passes := 0
+var _rects: Array[Rect2] = []
+var _stage: Node
+
+func _ready() -> void:
+	_stage = _STAGE_SCENE.instantiate()
+	add_child(_stage)
+	await get_tree().process_frame
+	_collect(_stage)
+	_run()
+	print("%d passed, %d failed" % [_passes, _fails])
+	if _fails == 0:
+		print("ALL TESTS PASSED")
+	get_tree().quit(1 if _fails > 0 else 0)
+
+func _collect(n: Node) -> void:
+	if n is StaticBody2D:
+		for c in n.get_children():
+			if c is CollisionShape2D and c.shape is RectangleShape2D:
+				var sz: Vector2 = (c.shape as RectangleShape2D).size
+				var ctr: Vector2 = (n as StaticBody2D).global_position + c.position
+				_rects.append(Rect2(ctr - sz * 0.5, sz))
+	for ch in n.get_children():
+		_collect(ch)
+
+# Há sólido que cubra TODA a área r? (união por faixas verticais: basta um
+# retângulo que a contenha, ou a cobertura por vários — aqui união simples em y.)
+func _solid_overlaps(r: Rect2) -> bool:
+	for s in _rects:
+		if s.intersects(r):
+			return true
+	return false
+
+func _solid_covers(r: Rect2) -> bool:
+	# amostra a cada 8px
+	var y := r.position.y + 4.0
+	while y < r.end.y:
+		var x := r.position.x + 4.0
+		while x < r.end.x:
+			var hit := false
+			for s in _rects:
+				if s.has_point(Vector2(x, y)):
+					hit = true
+					break
+			if not hit:
+				return false
+			x += 16.0
+		y += 8.0
+	return true
+
+func _gap_between_window_and_ledge() -> float:
+	var ledge_left := INF
+	for s in _rects:
+		if is_equal_approx(s.position.y, 0.0) and s.size.y == 32.0 and s.position.x >= 4448.0 and s.position.x < 4600.0:
+			ledge_left = minf(ledge_left, s.position.x)
+	return absf(ledge_left - 4512.0)
+
+func _run() -> void:
+	_check(not _solid_overlaps(Rect2(4448.0, -96.0, 64.0, 128.0)),
+		"janela: nenhum solido em x4448..4512 y-96..32")
+	_check(_solid_overlaps(Rect2(4512.0, 0.0, 128.0, 32.0)),
+		"saliencia: Z2_ArmorLedge presente em x4512..4640 y0..32")
+	_check(_gap_between_window_and_ledge() == 0.0,
+		"contiguidade: vao zero entre janela e saliencia")
+	_check(_solid_covers(Rect2(4448.0, -384.0, 64.0, 288.0)),
+		"parede de cima: solida de y-384 a y-96")
+	_check(_solid_covers(Rect2(4448.0, 32.0, 64.0, 800.0)),
+		"parede de baixo: solida de y32 a y832")
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		_passes += 1
+		print("PASS: %s" % msg)
+	else:
+		_fails += 1
+		print("FAIL: %s" % msg)
