@@ -402,7 +402,7 @@ const _Z2_SHAFT_L := 4032.0
 const _Z2_SHAFT_R := 4480.0
 const _Z2_SHAFT_TOP := FLOOR_Y2
 const _Z2_SHAFT_BOTTOM := FLOOR_Y
-const _Z2_ARMOR_ALCOVE_Y := 0.0
+const _Z2_ARMOR_ALCOVE_Y := 32.0
 
 func _build_zone2() -> void:
 	# Piso da base do shaft. Sem ele o interior do shaft ([4064,4448] em y800) era vão
@@ -449,10 +449,14 @@ func _build_zone2() -> void:
 	_build_shaft_top()
 	# Alcova lateral pro colectável (armadura Braços do Zael), na parede ESQUERDA:
 	# janela da `Z2_WallL`/`Z2_WallL_Upper` (x4000..4064, y-96..32) abre direto na
-	# `Z2_ArmorLedge` (x3872..4000, topo y0). A parede direita é a face da subida
+	# `Z2_ArmorLedge` (x3872..4000, topo y32). A parede direita é a face da subida
 	# obrigatória e nunca leva segredo (Plano 18; a 1ª tentativa, na direita, fez o
 	# bot sair pela janela e cair).
+	# Faixa andavel continua em y32: ledge (3872..4000) -> topo da Z2_WallL (4000..4064)
+	# -> `Z2_ArmorFoot` (4064..4192, dentro do shaft). Sem um apoio no interior a
+	# janela e indistinguivel de parede para quem sobe (medido no motor).
 	_fixed_plat("Z2_ArmorLedge", "z2", _Z2_SHAFT_L - 96.0, _Z2_ARMOR_ALCOVE_Y, 128.0)
+	_fixed_plat("Z2_ArmorFoot", "z2", _Z2_SHAFT_L + 96.0, _Z2_ARMOR_ALCOVE_Y, 128.0)
 	var armor := preload("res://stages/collectible.tscn").instantiate()
 	armor.set("collectible_type", Collectible.Type.ARMOR_ZAEL)
 	armor.set("armor_piece", "arms")

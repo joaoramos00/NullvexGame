@@ -61,21 +61,25 @@ func _gap_between_window_and_ledge() -> float:
 	# face externa da janela = x4000; borda direita da saliencia deve coincidir
 	var ledge_right := -INF
 	for s in _rects:
-		if is_equal_approx(s.position.y, 0.0) and s.size.y == 32.0 and s.end.x > 3800.0 and s.end.x <= 4000.0 + 0.01:
+		if is_equal_approx(s.position.y, 32.0) and s.size.y == 32.0 and s.end.x > 3800.0 and s.end.x <= 4000.0 + 0.01:
 			ledge_right = maxf(ledge_right, s.end.x)
 	return absf(ledge_right - 4000.0)
 
 func _run() -> void:
 	_check(not _solid_overlaps(Rect2(4000.0, -96.0, 64.0, 128.0)),
 		"janela: nenhum solido em x4000..4064 y-96..32")
-	_check(_solid_overlaps(Rect2(3872.0, 0.0, 128.0, 32.0)),
-		"saliencia: Z2_ArmorLedge presente em x3872..4000 y0..32")
+	_check(_solid_overlaps(Rect2(3872.0, 32.0, 128.0, 32.0)),
+		"saliencia: Z2_ArmorLedge presente em x3872..4000 y32..64")
 	_check(_gap_between_window_and_ledge() == 0.0,
 		"contiguidade: vao zero entre janela e saliencia")
 	_check(_solid_covers(Rect2(4000.0, -384.0, 64.0, 288.0)),
 		"WallL_Upper: solida de y-384 a y-96")
 	_check(_solid_covers(Rect2(4000.0, 32.0, 64.0, 544.0)),
 		"WallL: solida de y32 a y576")
+	_check(_solid_covers(Rect2(4064.0, 32.0, 128.0, 32.0)),
+		"Z2_ArmorFoot: solido em x4064..4192 y32..64 (faixa andavel)")
+	_check(_solid_overlaps(Rect2(4064.0, 32.0, 1.0, 1.0)),
+		"faixa: topo da WallL em y32 encosta no pe")
 	_check(_solid_covers(Rect2(4448.0, -384.0, 64.0, 1216.0)),
 		"WallR inteira: solida de y-384 a y832 (face da subida)")
 
