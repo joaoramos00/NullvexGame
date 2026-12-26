@@ -26,7 +26,10 @@ func _ready() -> void:
 	if detector != null:
 		detector.collision_layer = 0
 		detector.collision_mask = PROJECTILE_LAYER
-		detector.area_entered.connect(_on_hit)
+		# Guarda: quem monta em código (SecretAlcove) já pode ter ligado o detector
+		# antes de o nó entrar na árvore.
+		if not detector.area_entered.is_connected(_on_hit):
+			detector.area_entered.connect(_on_hit)
 
 func _ensure_shapes() -> void:
 	if get_node_or_null("CollisionShape2D") == null:

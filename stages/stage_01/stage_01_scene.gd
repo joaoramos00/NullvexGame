@@ -7,7 +7,7 @@ const _GEYSER  := preload("res://stages/stage_01/geyser.gd")
 const _LAVA    := preload("res://stages/stage_01/lava_floor.gd")
 const _RISING_LAVA := preload("res://stages/stage_01/rising_lava.gd")
 const _LAVA_SHADER := preload("res://stages/stage_01/lava_flow.gdshader")
-const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")
+const _SPIKES_TEX := preload("res://stages/spikes.png")
 const _CHECKPOINT_SCENE := preload("res://stages/checkpoint.tscn")
 const _LAVA_TILE := "res://stages/stage_01/Stage_01_lava_v2.png"  # toda lava da fase usa v2 (case-sensitive no PCK web!)
 const _Z2_FLOOR_TILE := "res://stages/stage_01/Stage_01T_z2.png"  # mesmo tile do floor
@@ -1312,7 +1312,7 @@ func _z4_spike_face(n: String, wall_x: float, cy: float, h: float, side: String 
 func _z4_crumble(n: String, center: Vector2, size: Vector2, crumble_delay: float = 0.5) -> void:
 	var body := StaticBody2D.new()
 	body.name = n
-	body.set_script(preload("res://stages/stage_01/crumbling_ledge.gd"))
+	body.set_script(preload("res://stages/crumbling_ledge.gd"))
 	body.set("crumble_delay", crumble_delay)
 	body.collision_layer = 1
 	body.collision_mask = 0

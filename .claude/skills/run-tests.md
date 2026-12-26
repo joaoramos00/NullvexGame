@@ -9,13 +9,15 @@ Use quando o usuário quiser rodar os testes do projeto.
 
 ## Comando Base
 
+> `godot4` é o binário Linux deste repo (`~/.local/bin/godot4`); no Windows do autor use `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`.
+
 ```bash
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_<nome>.tscn 2>&1
+godot4 --headless --path . res://tests/test_<nome>.tscn 2>&1
 ```
 
 ## Lista Completa de Testes
 
-Descubra a lista com `ls tests/test_*.tscn` (hoje 64 cenas) — não confie numa lista fixa:
+Descubra a lista com `ls tests/*.tscn` (hoje 66 cenas em `tests/*.tscn`; uma delas não começa com `test_`, então use `ls tests/*.tscn`) — não confie numa lista fixa:
 
 ```
 test_ability_ammo

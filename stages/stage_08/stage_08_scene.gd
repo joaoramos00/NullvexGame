@@ -8,7 +8,7 @@
 #   Z4 corredor final   — canhões de pedra até a sala do Terragor
 extends "res://stages/stage_scene.gd"
 
-const _CRUMBLE := preload("res://stages/stage_01/crumbling_ledge.gd")   # script genérico
+const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")   # script genérico
 const _CRUSHER := preload("res://stages/stage_04/crusher.gd")           # script genérico (Task 8)
 const _RUBBLE := preload("res://stages/stage_08/rubble_wall.gd")        # (Task 9)
 const _TERRAGOR_ROSTER := {
@@ -33,6 +33,125 @@ const _CP2_EXIT_X := 11392.0
 const _BOSS_L := 12544.0
 const _BOSS_R := 13952.0
 
+# ── Alcova do portão do Cryovex (Plano 17) ────────────────────────────────────
+# Fim da Z3 (piso 8700–10496), antes do corredor do CP2: a face esquerda da parede
+# do corredor é x10464 (entry_x 10496 − 32) e a alcova termina em 10400, deixando
+# 64px de piso normal até ela. Guarda o SUB-TANK da fase, que antes ficava à vista
+# sobre a `Z3_ExtraLedge` (o 1UP continua na `Z2_ArmorLedge`): portão que não guarda
+# nada contraria a regra do spec. `gate_script` null ⇒ `AbilityGate`, que só abre com
+# o projétil do CRYOVEX (fraqueza do Terragor na cadeia).
+const SECRET_ALCOVES := [
+	{"zone": "z3", "x_in": 10112.0, "x_end": 10400.0, "gate": "Z3_CryovexGate",
+	 "required": "cryovex", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
+]
+# Poço de entrada da alcova: 2 tiles inteiros (128px) entre o piso normal da Z3 e a
+# coluna do portão.
+const _ALCOVE_WELL_X := 9984.0
+
+# ── Subida obrigatória da Z3 (Plano 17) ──────────────────────────────────────
+# Arranjo MEDIDO com `--geom=08` (nenhuma coordenada estimada). Sondagem: o piso é
+# UMA laje contínua y800..992 de x0 a x3200 exceto o vão de 1600–2080, que NÃO é um
+# poço de que se possa entrar — são três saliências que desmoronam sem NADA embaixo
+# (queda, não rota inferior). A rota é monótona esquerda→direita, então a subida é
+# entrada pela ESQUERDA, como nas outras fases; entrada pela direita exigiria
+# inventar topologia (rota que cruza a parede antes de subir).
+#
+# POR QUE NA Z3, antes da `Z3_RubbleWall`: o trecho 7296–8668 é piso plano e vazio
+# entre a saída da Z2 e o entulho. O envelope (parede de borda da tampa 7488..7552 → face
+# direita da calha 8448) deixa 220px de piso até o entulho do caminho.
+#
+# ENVELOPE PRÓPRIO (não é cópia da 03/06): interior 576 (as outras usam 512) com
+# `plat_depth` 384, mantendo o vão livre de exatos 192 entre a borda de um baffle e a
+# parede oposta. A parede obrigatória e a calha ficam onde estavam (x8128–8192 e
+# 8192–8384); só a parede ESQUERDA recuou 64px, de modo que todo movimento ancorado
+# na parede direita é o mesmo da 06 e o que muda é a metade esquerda.
+#   · x8128–8192 = parede obrigatória. De y992 (dentro do piso) ao topo da boca
+#     (y−992) ela veda o caminho: 448..992 é da stage (`Z3_ShaftWall`), de 448 pra
+#     cima é a parede direita do ShaftSection + a da boca. Passa-se POR CIMA.
+#   · boca de 96px alinhada à DIREITA (8032–8128): sai-se no topo da parede.
+#   · descida pela calha 8192–8384, fechada à direita por `Z3_ShaftChuteR`
+#     (pendurada no teto, fundo em y448, pro piso seguir passável por baixo).
+#   · RITMO: baffles em 352 (L) · 32 (R) · −288 (L) e três saliências de 96/96/64
+#     (as 03/06 têm 64 nas três e dois crumbles em outro x). A cadência de baffles
+#     (320/320) é a das 03/06 DE PROPÓSITO e por medida, não por cópia: a quina da
+#     parede direita é onde a escada de agarres do bot cai sob a base da saliência
+#     seguinte. Medido nesta fase: com Plat2 em −32 (cadência 384) e Foot em −416
+#     o agarre cai a 4px da base e o chute rende 5px (BOT_STUCK@8015,−338); com a
+#     Foot em −480 o topo fica a 96px da tampa e a escada não monta (janela de 16px).
+#     A cadência igual vale na chaminé direita; o que é da 08 é a metade esquerda
+#     (interior 576), as saliências altas, o crumble e o entulho.
+#
+# CARÁTER (Plano 17, fase 08): ENTULHO DENTRO DA SUBIDA + crumbles. O
+# `Z3_ClimbRubble` fica na parede ESQUERDA (x7552–7616), y−224..−160, colado à
+# base da laje da Plat3 e projetando 64px para dentro.
+# COMO SE QUEBRA (medido no motor, `bot_enabled` falso, Nyxal real, 3 acertos): o
+# tiro em wall grab sai PARA FORA da parede agarrada (`zael.gd` `_fire` usa
+# `_wall_normal`), então entulho na face que se agarra leva 0 acertos em 4 tiros e
+# entulho na parede OPOSTA quebra. O tiro nasce 58px acima dos pés, então a faixa
+# −224..−160 é alcançada por quem tem os pés entre −166 e −102 voltado para a
+# esquerda: EM PÉ NA FOOT2 (R, topo −160 — medido, quebrou) ou agarrado à parede
+# direita com os pés nessa faixa. Plat1 e Foot1 NÃO alcançam (peito em ~y312 e
+# ~y120, fora da faixa).
+#
+# POR QUE NA PAREDE ESQUERDA E NESSA FAIXA (medido, e é por isto que ele NÃO fica
+# na direita): entulho na parede direita em y128..256 (a primeira tentativa) COME o
+# chute de quem agarra a direita — com os pés entre 328 e 384 o chute rende 1–79px
+# em vez de 131 (cabeça na base do entulho), e entre 392 e 460 ainda perde 7px. Um
+# sólido sem topo pisável não facilita nada: só pode ser neutro ou obstruir. Na
+# esquerda, com a base em y−160, o chute de wall grab rende 131 inteiros com os pés
+# a partir de 56, e os agarres da rota na parede esquerda (pés ~102–113 e a face da
+# Foot1) ficam 50px acima do limite. Só quem agarra a esquerda ABAIXO de y~48 (pés)
+# perde altura de chute — e essa faixa fica sob a laje da Plat3, onde a subida
+# já não passa. Sob o bot o entulho some; o gate não o modela.
+#   · não é apoio: a subida não pisa nele;
+#   · não toca baffle: o topo (−224) é a base da laje da Plat3 (L), e na parede
+#     direita à mesma altura só há a Foot2 (projeta 64) ⇒ vão livre 448 ≥ 192;
+#   · nenhum apoio da parede esquerda fica sob ele a menos de 80: o mais próximo é
+#     a Foot1 (topo 160), 320px abaixo;
+#   · topo −224 e base −160 ≡ 32 (mod 64).
+# `spikes = []` e nenhum baffle espinhado: o perigo é o apoio que cede, não o
+# instant-kill — por isso `spike_tex` não é necessário aqui.
+#
+# FOLGA DO PISO DE ENTRADA (conta que NENHUM gate faz — `_check_headroom` exclui de
+# propósito o fundo do envelope): piso de entrada com topo em 800 (cabeça em 720); o
+# sólido mais baixo acima da câmara de entrada é a base da Plat1 (topo 352 + 64 =
+# 416), na coluna 7552–7936 ⇒ 384px de folga de pé, muito acima dos 80 do corpo.
+const SHAFT_RECT := Rect2(7552.0, -576.0, 576.0, 1024.0)   # interior 576, fundo y448
+const SHAFT_MOUTH := Rect2(8032.0, -992.0, 96.0, 416.0)    # boca à direita
+const SHAFT_PLAT_DEPTH := 384.0                            # vão livre 576-384 = 192
+const SHAFT_WALL_X := 8128.0                               # face esquerda da parede obrigatória
+const SHAFT_WALL_W := 64.0
+const SHAFT_CHUTE_X := 8384.0                              # parede direita da calha de descida
+# Vão aberto no teto da zona. Vive aqui e é LIDO por `_CEIL08_SEGS` — o número não
+# é redigitado lá. (Não confundir com `ShaftSection.ceiling_gap`, que é o vão da
+# tampa do próprio shaft: lá vale o default, a boca.)
+const SHAFT_CEIL_GAP_L := 7552.0    # = SHAFT_RECT.position.x
+const SHAFT_CEIL_GAP_R := 8448.0    # = face direita da Z3_ShaftChuteR
+# Lado de ENTRADA da parede (x < SHAFT_WALL_X), sobre o piso real 7296–8700.
+const SHAFT_RESPAWN := Vector2(7424.0, 768.0)
+# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64).
+const SHAFT_WALL_PLATS := [
+	["Z3ShaftPlat1", "L",  352.0, false],
+	["Z3ShaftPlat2", "R",   32.0, false],
+	["Z3ShaftPlat3", "L", -288.0, false],
+]
+# [nome, wall_x (face real), cy, lado, h] — respiros entre baffles. Cada uma fica
+# FORA da faixa de y do baffle da parede oposta (senão o vão livre cai de 192).
+const SHAFT_FOOTHOLDS := [
+	["Z3ShaftFoot1", 7552.0,  208.0, "L", 96.0],    # topo 160, base 256
+	["Z3ShaftFoot2", 8128.0, -112.0, "R", 96.0],    # topo -160, base -64
+	["Z3ShaftFoot3", 8128.0, -384.0, "R", 64.0],    # topo -416, última antes da boca
+]
+# [nome, cx, topo, w] — pousos transitórios no meio do vão livre (7744–7936).
+# Atalho, nunca rota.
+const SHAFT_CRUMBLES := [
+	["Z3ShaftCrumble1", 7840.0,  224.0, 128.0],
+	["Z3ShaftCrumble2", 7840.0,  -96.0, 128.0],
+]
+# Entulho DENTRO da subida: [nome, cx, cy, h]. Largura 64 (face em x7616), colado à
+# parede esquerda (7552). Ver o parágrafo do caráter para a medição.
+const SHAFT_RUBBLE := ["Z3_ClimbRubble", 7584.0, -192.0, 64.0]
+
 # Roster de terra por zona: kind (chave de _TERRAGOR_ROSTER) → posições.
 const Z1_ENEMIES := {
 	"grunt": [Vector2(500.0, 760.0), Vector2(2900.0, 760.0)],
@@ -40,7 +159,7 @@ const Z1_ENEMIES := {
 	"mole":  [Vector2(2400.0, 760.0)],
 }
 const Z2_ENEMIES := {
-	"wasp":   [Vector2(4700.0, 500.0), Vector2(6800.0, 450.0)],
+	"wasp":   [Vector2(4700.0, 500.0), Vector2(5300.0, 450.0)],
 	"glider": [Vector2(5600.0, 600.0)],
 }
 const Z3_ENEMIES := {
@@ -391,16 +510,28 @@ func _build_zone3() -> void:
 	var wall_h := 320.0
 	var wall_cy: float = FLOOR_Y - wall_h * 0.5  # 640.0 — bottom flush no piso (800)
 	_floor_seg("z3", 7296.0, 8700.0, FLOOR_Y)
+	_build_zone3_shaft()
 	_rubble_wall("Z3_RubbleWall", "z3", 8700.0, wall_cy, wall_h, 3)
-	_floor_seg("z3", 8700.0, _CP2_ENTRY_X, FLOOR_Y)
-	# Saliência com os 3 colecionáveis, só alcançável depois de quebrar a
+	# Piso normal até o poço de entrada da alcova do portão do Cryovex; de
+	# _ALCOVE_WELL_X a x_in o piso cai 64px (topo 864) formando o poço, e de x_in em
+	# diante a geometria inteira sai de `SecretAlcove.build`. A laje de teto dela
+	# (topo 800, de x_in+64 a x_end) devolve o piso normal; de x_end até a entrada do
+	# corredor do CP2 o piso é normal.
+	_floor_seg("z3", 8700.0, _ALCOVE_WELL_X, FLOOR_Y)
+	var alcove: Dictionary = SECRET_ALCOVES[0]
+	_floor_seg("z3", _ALCOVE_WELL_X, alcove["x_in"], alcove["entry_top"])
+	SecretAlcove.build(self, alcove["zone"], alcove["x_in"], alcove["x_end"],
+		alcove["gate"], alcove["required"], alcove["gate_script"])
+	_floor_seg("z3", alcove["x_end"], _CP2_ENTRY_X, FLOOR_Y)
+	# Saliência com os 2 colecionáveis (cannon + coração; o sub-tank mudou-se para a
+	# alcova), só alcançável depois de quebrar a
 	# parede (nenhum desvio/pulo alternativo — piso plano dos dois lados,
 	# única rota é através de x=8700). Ledge x=8800-9000 (200px), início 68px
 	# depois da face direita da parede (8700+32=8732) — sem overlap. Mesmo
 	# offset de altura/alcance de Z2_ArmorLedge (FLOOR_Y-98 = 98px acima do
 	# piso, dentro do alcance de pulo ~117.5px; colecionáveis 40px acima do
-	# topo). Extra do Zael (Cannon, cf. tabela CLAUDE.md Fase 08) + coração +
-	# sub-tank, 50px de espaçamento entre si (colisão raio=12 cada — sem
+	# topo). Extra do Zael (Cannon, cf. tabela CLAUDE.md Fase 08) + coração,
+	# 50px de espaçamento entre si (colisão raio=12 cada — sem
 	# overlap, mesmo padrão de espaçamento usado em stage_06).
 	_fixed_plat("Z3_ExtraLedge", "z3", 8900.0, FLOOR_Y - 98.0, 200.0)
 	var cannon := preload("res://stages/collectible.tscn").instantiate()
@@ -415,17 +546,71 @@ func _build_zone3() -> void:
 	add_child(heart)
 	var subtank := preload("res://stages/collectible.tscn").instantiate()
 	subtank.set("collectible_type", Collectible.Type.SUBTANK)
-	# subtank_index=3: grep em stages/**/*.tscn + *.gd (todo o projeto) —
-	# stage_02.tscn usa 0, stage_04.tscn usa 1, stage_06_scene.gd usa 2
-	# (comentário lá mesmo já documenta 0/1/2 e reserva 3 pro antigo
-	# stage_08.tscn pré-rework). O stage_08.tscn atual (branch desta rework)
-	# não tem mais collectibles hardcoded — é gerado 100% em código — então 3
-	# está livre e é o valor correto pra fechar a sequência 0/1/2/3 das 4
-	# fases com sub-tank (02/04/06/08 por CLAUDE.md). NÃO usar 4 (placeholder
-	# do plano, não confirmado contra o grep real).
 	subtank.set("subtank_index", 3)
-	subtank.global_position = Vector2(8950.0, FLOOR_Y - 138.0)
+	# O sub-tank agora fica DENTRO da alcova do `Z3_CryovexGate` (Plano 17; ver
+	# SECRET_ALCOVES): a regra do spec é que o `AbilityGate` guarde o 1UP/sub-tank
+	# da fase. Chão da alcova em 928; 872 deixa o item 56px acima dele. Cannon e
+	# coração seguem à vista na saliência.
+	subtank.global_position = Vector2(10250.0, 872.0)
 	add_child(subtank)
+
+# Subida obrigatória da Z3. Ver o bloco SHAFT_* no topo para o arranjo medido.
+func _build_zone3_shaft() -> void:
+	# Trecho da parede obrigatória abaixo do teto da zona (do fundo do shaft, 448,
+	# até dentro do piso, 992). É a face que o player agarra para sair do chão:
+	# jamais em "no_wall_grab".
+	_solid_block("z3", "Z3_ShaftWall", SHAFT_WALL_X + SHAFT_WALL_W * 0.5, 720.0,
+		SHAFT_WALL_W, 544.0)
+	# Parede direita da calha de descida: pendurada no teto (fundo em y448), para o
+	# piso seguir passável por baixo. Sem ela, quem cai do topo pela direita pousa
+	# sobre a LINHA de colisão do teto.
+	_solid_block("z3", "Z3_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
+		SHAFT_WALL_W, 1440.0)
+	# Borda esquerda da tampa do shaft (mesma cura das fases 02/03/04/06/07): sem ela
+	# o overshoot na saída da boca vira bolso sem volta do lado de ENTRADA.
+	_solid_block("z3", "Z3_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
+		-784.0, SHAFT_WALL_W, 416.0)
+	var shaft := ShaftSection.new()
+	shaft.name = "Z3Shaft"
+	shaft.tileset = _cached_override_tex(_zone_tile_path("z3"))
+	shaft.outside_fill = 0.0        # sobe em céu aberto: fora das paredes não há rocha
+	shaft.shaft_rect = SHAFT_RECT
+	shaft.mouth_rect = SHAFT_MOUTH
+	shaft.plat_depth = SHAFT_PLAT_DEPTH
+	shaft.wall_plats = SHAFT_WALL_PLATS
+	shaft.footholds = SHAFT_FOOTHOLDS
+	shaft.spikes = []               # sem instant-kill: o perigo é o apoio que cede
+	shaft.crumbles = SHAFT_CRUMBLES
+	shaft.shaft_mode_requested.connect(_on_shaft_mode)
+	shaft.player_reached_top.connect(_on_shaft_topped)
+	add_child(shaft)
+	shaft.setup(_player)
+	_rubble_wall(SHAFT_RUBBLE[0], "z3", SHAFT_RUBBLE[1], SHAFT_RUBBLE[2], SHAFT_RUBBLE[3], 3)
+	# Passo D-bis do Plano 17: UM pickup de munição de habilidade na rota principal,
+	# DEPOIS do shaft e ANTES da alcova (que fica em 10112). No meio da calha de
+	# descida (8192–8384), onde o player pousa ao descer do topo. Reaparece a cada
+	# entrada e recarrega só a habilidade selecionada — conveniência, não rede de
+	# segurança (a recarga garantida é a da entrada na fase,
+	# `GameManager.refill_all_ability_ammo()` em `stage_scene.gd`).
+	var ammo := preload("res://stages/collectible.tscn").instantiate()
+	ammo.name = "AbilityAmmo"
+	ammo.set("collectible_type", Collectible.Type.ABILITY_AMMO)
+	ammo.set("stage_id", 8)
+	ammo.global_position = Vector2(8288.0, 760.0)
+	add_child(ammo)
+
+func _on_shaft_mode(active: bool) -> void:
+	if _cam_ctrl != null:
+		_cam_ctrl.set_shaft_mode(active)
+
+# Chegar ao topo grava o respawn do LADO DE ENTRADA da parede: morrer lá em cima
+# devolve o player ao pé da subida, nunca do lado de saída. O shaft fica DEPOIS do
+# CP1 (índice 1) e ANTES do CP2 (índice 2), por isso o guarda é `<= 1`: a posição
+# do CP1 (x4160) é substituída pela do pé da subida, e o CP2 depois sobrescreve com
+# índice 2 sem que este nó volte a mexer.
+func _on_shaft_topped() -> void:
+	if StageManager.checkpoint_index <= 1:
+		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
 
 # ── Zona 4 — Corredor final com canhões de pedra ──────────────────────────────
 # Piso contínuo de _CP2_EXIT_X=11392 (saída do corredor CP2, Task 9) até
@@ -525,16 +710,24 @@ func _on_terragor_ground_smash() -> void:
 
 # ── Teto por zona ─────────────────────────────────────────────────────────────
 # Cobertura de Z2+Z3 (desabamentos+armadura / túnel de mineração+entulho): a
-# entrada "Z2" abaixo cobre [_CP1_EXIT_X, _CP2_ENTRY_X] = [4096, 10496].
+# entrada "Z2" abaixo cobre [_CP1_EXIT_X, _CP2_ENTRY_X] = [4096, 10496], MENOS o vão da
+# subida obrigatória da Z3 (SHAFT_CEIL_GAP_L..R = 7552..8448), aberto de propósito.
 # Confirmado contra os _floor_seg REAIS escritos nas Tasks 8/9 (não os números
 # de exemplo do plano):
 #   Z2 (_build_zone2): 4096→4700, 4700→6000, 6000→7296 → piso real 4096→7296.
 #   Z3 (_build_zone3): 7296→8700, 8700→10496          → piso real 7296→10496.
 #   Combinado: 4096→10496 — bate exatamente com [_CP1_EXIT_X, _CP2_ENTRY_X],
-#   sem gap nem overlap. Mesmo padrão de stage_06/07 (sem entrada "Z3" própria).
+#   sem gap nem overlap, tirando o vão do shaft. Mesmo padrão de stage_06/07 (sem
+#   entrada "Z3" própria).
 const _CEIL08_SEGS := {
 	"Z1":   [[0.0, _CP1_ENTRY_X, FLOOR_Y - 500.0]],
-	"Z2":   [[_CP1_EXIT_X, _CP2_ENTRY_X, FLOOR_Y - 500.0]],
+	# Vão da subida obrigatória (SHAFT_CEIL_GAP_L/R). A tabela é colisão E fonte do
+	# desenho por marching-squares, então tirar o trecho daqui é o que abre o teto de
+	# verdade, arte inclusa.
+	"Z2":   [
+		[_CP1_EXIT_X, SHAFT_CEIL_GAP_L, FLOOR_Y - 500.0],
+		[SHAFT_CEIL_GAP_R, _CP2_ENTRY_X, FLOOR_Y - 500.0],
+	],
 	"Z4":   [[_CP2_EXIT_X, _BOSS_L, FLOOR_Y - 500.0]],
 	"Boss": [[_BOSS_L, _BOSS_R, FLOOR_Y - 448.0 - 256.0]],
 }

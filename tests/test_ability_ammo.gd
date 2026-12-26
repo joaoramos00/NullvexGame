@@ -9,6 +9,15 @@
 extends Node
 
 var _fail := 0
+# Nós criados por `_spawn`/`_spawn_player`; liberados no fim de cada caso (sem
+# isso o ObjectDB acusa nós vazados na saída).
+var _spawned: Array[Node] = []
+
+func _cleanup() -> void:
+    for n in _spawned:
+        if is_instance_valid(n):
+            n.free()
+    _spawned.clear()
 
 func _check(cond: bool, msg: String) -> bool:
     if cond:
@@ -19,12 +28,21 @@ func _check(cond: bool, msg: String) -> bool:
     return cond
 
 func _ready() -> void:
+    # O pickup toca SFX; um stream ainda tocando na saída vaza AudioStreamMP3 e
+    # playbacks no ObjectDB. Este teste não mede áudio, e play_sfx(null) é no-op.
+    AudioLibrary.sfx_collectible = null
     test_recarga_enche_todas_as_desbloqueadas()
+    _cleanup()
     test_recarga_nao_cria_chave_de_habilidade_nao_desbloqueada()
+    _cleanup()
     test_pickup_recarrega_a_selecionada()
+    _cleanup()
     test_pickup_com_municao_cheia_nao_estoura()
+    _cleanup()
     test_pickup_sem_habilidade_nao_cria_chave()
+    _cleanup()
     test_pickup_reaparece()
+    _cleanup()
     if _fail > 0:
         print("FAILED: %d" % _fail)
         get_tree().quit(1)
@@ -103,10 +121,12 @@ func _spawn(type: Collectible.Type, props: Dictionary = {}) -> Collectible:
     for key in props:
         c.set(key, props[key])
     add_child(c)
+    _spawned.append(c)
     return c
 
 func _spawn_player() -> CharacterBase:
     var scene := load("res://characters/base/character_base.tscn")
     var p: CharacterBase = scene.instantiate()
     add_child(p)
+    _spawned.append(p)
     return p

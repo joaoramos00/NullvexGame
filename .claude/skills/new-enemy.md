@@ -221,6 +221,6 @@ script = ExtResource("1_script")
 ## Pós-Criação
 
 Após criar os 4 arquivos:
-1. Rodar: `"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_<nome>.tscn`
+1. Rodar: `godot4 --headless --path . res://tests/test_<nome>.tscn`  (`godot4` = binário Linux; no Windows do autor: `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`)
 2. Verificar saída contém `ALL TESTS PASSED`
 3. Commitar: `git add characters/enemies/<nome>.* tests/test_<nome>.* && git commit -m "feat: novo inimigo <nome>"`

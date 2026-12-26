@@ -16,25 +16,28 @@ func path() -> Array:
 		# Correntes de vento: Z1Wind_A empurra a favor (+140), Z1Wind_B contra (-160).
 		# Piso contínuo de 0 a 3136, então é só andar — o vento só muda o ritmo.
 		{"t": "walk_to", "x": 1500.0, "patience": 20.0},
-		{"t": "walk_to", "x": 2800.0, "patience": 25.0},
+		{"t": "walk_to", "x": 2796.0, "patience": 25.0},
+		# Poço 2688-2816 com catch em 864 = entrada da alcova do portão do Gravitus
+		# (Plano 17), que guarda o 1UP. O portão some sob o bot, abrindo a coluna
+		# 2816-2880 (chão 928): pula de 2796 por cima dela e pousa na laje de teto da
+		# alcova (2880-3104, topo 800). Mesmo gabarito das fases 04, 06, 07 e 08.
+		{"t": "jump_to", "x": 3000.0, "jump_x": 2796.0, "patience": 15.0},
 		{"t": "screenshot", "label": "01_z1_fim"},
 		{"t": "walk_to", "x": 3900.0, "patience": 25.0},                  # corredor do CP1
 		{"t": "zone", "n": 2},
 		{"t": "walk_to", "x": 4256.0, "land": true, "patience": 20.0},    # fundo do shaft
 		{"t": "screenshot", "label": "02_z2_base"},
-		# Subida do shaft (1600px, de y800 até o piso de chegada em y-800). Dentro do
-		# updraft o empuxo vence o wall slide: agarrado na parede o player SOBE em vez de
-		# escorregar (medido na torre da fase 04), então o climb_to vira um elevador.
-		# exit_x leva ele pra direita no topo, onde o piso de chegada começa (x4480) — a
-		# Z2_WallR para em y-672 justamente pra abrir essa saída.
-		# side=right e não left: pela esquerda o player SOBE igual (medido: chute de -817
-		# leva ao apex -1036, 236px acima do piso de chegada), mas o piso só começa em
-		# x4480 e o controle aéreo a 200px/s só avança ~138px na queda — ele nunca cruza.
-		# E ao cair de volta abaixo do alvo o climb_to volta a apertar a direção da
-		# parede, então oscila pra sempre (BOT_STUCK:climb_to@4305,-661). Pela direita o
-		# topo da parede (-672) já fica a ~50px do piso, e apertar "direita" na queda
-		# empurra PRA CIMA do piso em vez de pra longe dele.
-		{"t": "climb_to", "y": -860.0, "side": "right", "exit_x": 4600.0, "patience": 45.0},
+		# Subida em DOIS regimes. De y800 a -384 é a câmara de empuxo: agarrado na parede
+		# o empuxo vence o wall slide e o player SOBE (medido na torre da fase 04). Acima
+		# de -384 ela acaba (Plano 17) e são 416px de ESCADA DE CHUTES pela mesma face:
+		# cada chute de parede sobe ~131px e o regrab segura o resto. A face R fica livre
+		# até o topo da parede (-800); o baffle da Z2ShaftPlat1 (L, topo -608) é só
+		# descanso e fica do outro lado.
+		# side=right e não left, como antes: a saída é pela direita, onde o piso de pouso
+		# começa (x4480) e a parede acaba rente a ele. Pela esquerda o player nunca cruza
+		# os 384px do interior. exit_x leva ele pra direita quando já está acima do alvo.
+		# Alvo -870 = em pé sobre o topo da parede (-800, origem -882) com folga de 12px.
+		{"t": "climb_to", "y": -870.0, "side": "right", "exit_x": 4600.0, "patience": 60.0},
 		{"t": "screenshot", "label": "03_z2_topo"},
 		{"t": "zone", "n": 3},
 		# Z3 — deslizantes sobre o abismo. Elas só deslizam COM alguém em cima (140 px/s,

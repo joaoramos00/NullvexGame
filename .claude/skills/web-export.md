@@ -6,16 +6,18 @@ Use quando o usuário quiser exportar o build web, publicar no GitHub Pages e te
 
 ### 1. Export Godot (headless)
 
+> `godot4` é o binário Linux deste repo; no Windows do autor use `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`. Templates em `~/.local/share/godot/export_templates/4.6.2.stable/`.
+
 A partir da raiz do projeto (NullvexGame):
 
 ```bash
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . --export-release "Web" "export/web/index.html" 2>&1
+godot4 --headless --path . --export-release "Web" "export/web/index.html" 2>&1
 ```
 
 ### 2. Verificar PCK atualizado
 
-```powershell
-powershell -Command "Get-Item 'export\web\index.pck' | Select-Object LastWriteTime, Length"
+```bash
+ls -l export/web/index.pck   # Linux; no Windows: powershell Get-Item 'export\web\index.pck'
 ```
 
 `LastWriteTime` deve ser recente. Se não mudou → erro no export, parar.
@@ -37,6 +39,8 @@ sendo trackeado por engano, rode `git rm -r --cached export/web/` para
 destrackear (sem apagar do disco).
 
 ### 4. Reiniciar servidor local (port 8080)
+
+> Esta etapa é PowerShell/Windows. No Linux: `cd export/web && python3 -m http.server 8731 --bind 127.0.0.1` e abra `http://127.0.0.1:8731/index.html`.
 
 ```powershell
 powershell -Command "

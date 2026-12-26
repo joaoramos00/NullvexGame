@@ -241,7 +241,7 @@ script = ExtResource("1_script")
 
 ## Pós-Criação
 
-1. Rodar: `"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_stage_<id>.tscn`
+1. Rodar: `godot4 --headless --path . res://tests/test_stage_<id>.tscn`  (`godot4` = binário Linux; no Windows do autor: `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`)
 2. Verificar `ALL TESTS PASSED`
 3. Commitar: `git add stages/stage_<id>/ tests/test_stage_<id>.* && git commit -m "feat: nova fase stage_<id> (<nome>)"`
 

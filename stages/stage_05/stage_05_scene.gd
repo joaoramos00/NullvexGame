@@ -38,11 +38,15 @@ const _BOSS_R := 11648.0
 const Z1_ENEMIES := {
 	"runner": [Vector2(700.0, 760.0), Vector2(2100.0, 760.0)],
 	"glider": [Vector2(1400.0, 760.0)],
-	"lancer": [Vector2(2700.0, 760.0)],
+	# 2450 e não 2700: a alcova do Gravitus ocupa 2688–3104 (poço + coluna do portão).
+	"lancer": [Vector2(2450.0, 760.0)],
 }
 const Z2_ENEMIES := {
-	"harrier": [Vector2(4200.0, 400.0), Vector2(4300.0, -300.0)],
-	"wisp":    [Vector2(4100.0, 0.0), Vector2(4350.0, -500.0)],
+	# Nada voador acima de y-200: o trecho de wall jump (-800..-384) é de precisão e
+	# levar um golpe em pleno chute não tem resposta. (A wisp estava em -500, o
+	# harrier em -300.)
+	"harrier": [Vector2(4200.0, 400.0), Vector2(4300.0, -100.0)],
+	"wisp":    [Vector2(4100.0, 0.0), Vector2(4350.0, 200.0)],
 	# enemy_updraft_fan (Task 5) não era spawnado em zona nenhuma — órfão até
 	# a revisão final da Task 10. Shaft interior x:[4064,4448]; alturas
 	# espaçadas ao longo da subida, complementando o lift_zone.
@@ -305,7 +309,33 @@ func _sliding_plat(n: String, zone: String, pos: Vector2, dir: float = 1.0, dist
 # ── Zona 1 — Entrada / corrente de vento horizontal ──────────────────────────
 
 func _build_zone1() -> void:
-	_floor_seg("z1", 0.0, _CP1_ENTRY_X, FLOOR_Y)
+	# Piso normal até o poço de entrada da alcova do Gravitus; de _ALCOVE_WELL_X a
+	# x_in o piso cai 64px (topo 864) e de x_in em diante tudo sai de
+	# `SecretAlcove.build`. A laje de teto dela devolve o piso a 800 até 3104.
+	var alcove: Dictionary = SECRET_ALCOVES[0]
+	_floor_seg("z1", 0.0, _ALCOVE_WELL_X, FLOOR_Y)
+	_floor_seg("z1", _ALCOVE_WELL_X, alcove["x_in"], alcove["entry_top"])
+	SecretAlcove.build(self, alcove["zone"], alcove["x_in"], alcove["x_end"],
+		alcove["gate"], alcove["required"], alcove["gate_script"])
+	# 1UP DENTRO da alcova (chão 928; 872 deixa o item 56px acima dele). O coração
+	# segue à vista na Z3_ExtraLedge.
+	var life := preload("res://stages/collectible.tscn").instantiate()
+	life.name = "LifeUp"
+	life.set("collectible_type", Collectible.Type.LIFE_UP)
+	life.set("stage_id", 5)
+	life.global_position = Vector2(2960.0, 872.0)
+	add_child(life)
+	# Passo D-bis do Plano 17: UM pickup de munição de habilidade na rota principal,
+	# ANTES da alcova. Na fase 05 a alcova fica na Z1 (a peça só conhece o piso y800),
+	# então não há "depois da subida": o pickup vai no trecho de piso que leva ao poço.
+	# Reaparece a cada entrada e recarrega só a habilidade selecionada — conveniência,
+	# não rede de segurança (a recarga garantida é `refill_all_ability_ammo()`).
+	var ammo := preload("res://stages/collectible.tscn").instantiate()
+	ammo.name = "AbilityAmmo"
+	ammo.set("collectible_type", Collectible.Type.ABILITY_AMMO)
+	ammo.set("stage_id", 5)
+	ammo.global_position = Vector2(2300.0, 760.0)
+	add_child(ammo)
 	# Trechos de corrente: empurra a favor (ajuda travessia) e contra
 	# (obriga cronometrar pulo) alternados ao longo da zona.
 	_wind_current("Z1Wind_A", Vector2(900.0, 700.0), Vector2(700.0, 200.0), Vector2(140.0, 0.0))
@@ -313,8 +343,60 @@ func _build_zone1() -> void:
 
 # ── Zona 2 — Coluna de updraft vertical ──────────────────────────────────────
 # Shaft estreito (448px, 7 tiles) subindo de FLOOR_Y (piso) até FLOOR_Y2 (topo,
-# 1600px acima) — câmara de empuxo cobre quase toda a altura, erguendo o
-# jogador. Alcova lateral no meio do shaft guarda a armadura de Braços do Zael.
+# 1600px acima) — câmara de empuxo cobre os primeiros 1184px (até y-384) e ergue
+# o jogador; os 416px finais são de wall jump (Plano 17, ver SHAFT_* abaixo). Alcova lateral no meio do shaft guarda a armadura de Braços do Zael.
+
+# ── Alcova de portão (Plano 17) ──────────────────────────────────────────────
+# Portão do Gravitus, guardando o 1UP da fase (que ficava à vista na Z3_ExtraLedge).
+# `SecretAlcove` só sabe o piso y800, e na fase 05 SÓ a Z1 tem piso nessa altura
+# (a Z3/Z4 ficam em y-800): a alcova fica no fim da Z1, antes do corredor do CP1.
+# x_end 3104 = face esquerda da parede do corredor (centrada em 3136); o poço de
+# entrada são 2 tiles (2688–2816) com catch em 864. A geometria inteira sai de
+# `SecretAlcove.build`; esta tabela é a fonte do x e a que o gate lê.
+# `gate_script` null ⇒ `AbilityGate` (só abre com o projétil do Gravitus).
+const SECRET_ALCOVES := [
+	{"zone": "z1", "x_in": 2816.0, "x_end": 3104.0, "gate": "Z1_GravitusGate",
+	 "required": "gravitus", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
+]
+const _ALCOVE_WELL_X := 2688.0
+
+# ── Subida obrigatória no TOPO da coluna de updraft (Plano 17, Tarefa 9) ─────
+# A fase 05 já sobe: a Z2 é um shaft de 1600px erguido por câmara de empuxo, e a
+# Z3 nasce em y-800. Não ganha um segundo poço. O que ela ganha é o ÚLTIMO TRECHO
+# sem vento: a `Z2_Updraft` deixou de chegar ao piso de pouso (antes ia a y-850, 50px
+# ACIMA da superfície -800, e levava o player até a saída sem um único chute) e
+# agora morre em `SHAFT_BOTTOM` (-384). Dali ao piso de pouso (-800) são 416px de
+# wall jump por baffles, na mesma coluna e entre as MESMAS paredes (interior 384:
+# 4064–4448, medido com `--geom=05`). Interior 384 com baffle de 192 deixa vão livre
+# 192, o mesmo vão de todo o rollout.
+# O topo do shaft (-800) é o topo do piso de pouso: a `Shaft_Wall_R` fica rente à
+# superfície do `z2_Floor_4480` (x4480–4800): quem escala a face R chega ao topo da
+# parede, passa por cima e anda ao piso de pouso.
+# Tabelas no formato das `_Z4_*` da fase 01 (topos ≡ 32 mod 64); o gate de dimensões
+# `tests/test_shaft_dims.gd` lê ESTAS constantes.
+const SHAFT_RECT := Rect2(4064.0, -800.0, 384.0, 416.0)   # interior 384, fundo y-384
+const SHAFT_MOUTH := Rect2(0.0, 0.0, 0.0, 0.0)            # sem boca: sai por cima da parede R
+const SHAFT_CEIL_GAP := Vector2(4064.0, 4448.0)           # sem tampa: o interior é a saída
+const SHAFT_PLAT_DEPTH := 192.0                           # vão livre 384-192 = 192
+const SHAFT_BOTTOM := -384.0                              # = SHAFT_RECT.end.y; topo do empuxo
+# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64). UM baffle, L, topo -608,
+# no meio dos 416px: é o descanso. A subida em si é a ESCADA DE CHUTES pela face R, que
+# fica inteira livre até o topo (-800): cada chute de parede sobe ~131px, e a parede
+# acaba rente ao piso de pouso, então o último chute já passa por cima dela e o player
+# anda pra Z3. Medido com o bot: um baffle ACIMA da face que se escala (R em cima de
+# um chute vindo da L, ou o contrário) barra o chute pela base — a 1ª versão desta
+# tabela (R,L,R a cada 128) travou o bot a 543px de altura por isso.
+const SHAFT_WALL_PLATS := [
+	["Z2ShaftPlat1", "L", -608.0, false],
+]
+# Sem saliências: o baffle é o descanso (o sujeito do gate declara `rests_are_baffles`).
+const SHAFT_FOOTHOLDS := []
+# O QUE SEGURA ESTA SUBIDA: só o bot (`tests/bot/paths/stage_05.gd`). O gate de
+# dimensões modela escada de parede como ALCANCE, não como escada, e não tem limite
+# inferior para o descanso: zerar o baffle é pego, mas um baffle único longe demais
+# da saída passa verde. Que 416px de chutes pela face R sobem de verdade foi medido
+# pela corrida de bot, nenhum teste de aritmética prova isso.
+const SHAFT_CRUMBLES := []
 
 const _Z2_SHAFT_L := 4032.0
 const _Z2_SHAFT_R := 4480.0
@@ -331,32 +413,38 @@ func _build_zone2() -> void:
 	# Parede ESQUERDA do shaft: começa na linha do teto do corredor (y608), não no chão.
 	# Descendo até y832 ela tapava a porta de saída do CP1 — o vão livre do corredor é
 	# y[608,800] em x~4032, exatamente onde a parede ficava — e a zona 2 virava
-	# inalcançável (o corredor terminava em parede). Mesma ideia da Z2_WallR, que para
-	# em y-672 justamente pra não tapar a saída pra Z3.
-	var shaft_h := 608.0 - _Z2_SHAFT_TOP - 32.0
-	var shaft_cy := (608.0 + _Z2_SHAFT_TOP - 32.0) * 0.5
+	# inalcançável (o corredor terminava em parede). Mesma ideia da Z2_WallR, que
+	# não pode tapar a saída pra Z3 (ver abaixo).
+	# Plano 17: as paredes de BAIXO terminam em SHAFT_BOTTOM (-384); de lá até -800
+	# quem as constrói é o `ShaftSection` do topo (mesmas faces, 4064 e 4448).
+	var shaft_h := 576.0 - SHAFT_BOTTOM
+	var shaft_cy := (576.0 + SHAFT_BOTTOM) * 0.5
 	_solid_block("z2", "Z2_WallL", _Z2_SHAFT_L, shaft_cy, 64.0, shaft_h)
-	# Z2_WallR fica mais curta que Z2_WallL: ela só precisa conter o jogador
-	# durante a subida (do fundo do shaft até perto do topo), mas NÃO pode
-	# tampar a saída pra Z3, que sai pela direita bem na altura do piso de
-	# aterrissagem (y = FLOOR_Y2 = -800, ver _floor_seg abaixo). Topo da
-	# parede em y = -672 deixa 128px de folga livre acima do piso pra o
-	# jogador atravessar sem prender na borda.
+	# Z2_WallR (do fundo até SHAFT_BOTTOM) e o trecho de cima, do `ShaftSection`,
+	# formam uma parede só até y-800, rente à superfície do piso de pouso: a saída
+	# pra Z3 é POR CIMA dela (a antiga parede parava em -672 e deixava o empuxo
+	# fazer o serviço). `z2_Floor_4480` cobre 4480–4800, então a parede nunca
+	# veda a saída — só o interior 4064–4448 fica sem teto.
 	var wallr_bottom := _Z2_SHAFT_BOTTOM + 32.0
-	var wallr_top := -672.0
+	var wallr_top := SHAFT_BOTTOM
 	var wallr_h := wallr_bottom - wallr_top
 	var wallr_cy := (wallr_bottom + wallr_top) * 0.5
 	_solid_block("z2", "Z2_WallR", _Z2_SHAFT_R, wallr_cy, 64.0, wallr_h)
-	# Câmara de empuxo cobrindo quase toda a coluna (deixa uma folga no topo
-	# pra desacelerar antes de aterrissar na plataforma de Z2->Z3).
-	# Y-span [250-1100, 250+1100] = [-850, 1350]: topo 50px acima da saída
-	# (y=-800, superfície do piso de aterrissagem) — dá folga de momento pra
-	# o jogador chegar na plataforma; base inalterada (1350) cobre a entrada
-	# do shaft. Ver task-10-final-review-fix-report.md pra aritmética completa.
-	_updraft_column("Z2_Updraft", Vector2((_Z2_SHAFT_L + _Z2_SHAFT_R) * 0.5, 250.0),
-		Vector2(_Z2_SHAFT_R - _Z2_SHAFT_L - 32.0, 2200.0), 700.0)
-	# Alcova lateral pro colectável (armadura Braços do Zael), acessível saindo
-	# um pouco do fluxo principal do updraft no meio do shaft.
+	# Câmara de empuxo: cobre a coluna do fundo (1350) até SHAFT_BOTTOM. Era
+	# [-850, 1350], 50px ACIMA da superfície do piso de pouso (-800), de propósito
+	# (folga de momento pra chegar na plataforma) — e por isso a subida inteira era
+	# de vento. Ver task-10-final-review-fix-report.md pra a aritmética antiga.
+	# Plano 17: o empuxo MORRE em SHAFT_BOTTOM (-384) — antes ia a y-850 e erguia o
+	# player até a saída. Base inalterada (1350); o último trecho é de wall jump.
+	var lift_bottom := 1350.0
+	_updraft_column("Z2_Updraft", Vector2((_Z2_SHAFT_L + _Z2_SHAFT_R) * 0.5, (SHAFT_BOTTOM + lift_bottom) * 0.5),
+		Vector2(_Z2_SHAFT_R - _Z2_SHAFT_L - 32.0, lift_bottom - SHAFT_BOTTOM), 700.0)
+	_build_shaft_top()
+	# Alcova lateral pro colectável (armadura Braços do Zael). ATENÇÃO, DEFEITO
+	# PRÉ-EXISTENTE E NÃO CORRIGIDO: ela NUNCA foi conectada ao fluxo. `Z2_WallR`
+	# é sólida de y832 a y-384 sem abertura, e a `Z2_ArmorLedge` (x4512..4640,
+	# y0..32) é o único sólido da sua coluna: a armadura é INALCANÇÁVEL (medido no
+	# motor). Ver "Planos Pendentes", item 2, em CLAUDE.md.
 	_fixed_plat("Z2_ArmorLedge", "z2", _Z2_SHAFT_R + 96.0, _Z2_ARMOR_ALCOVE_Y, 128.0)
 	var armor := preload("res://stages/collectible.tscn").instantiate()
 	armor.set("collectible_type", Collectible.Type.ARMOR_ZAEL)
@@ -368,6 +456,28 @@ func _build_zone2() -> void:
 	# interior do shaft [4064,4448] com essa laje (y:[-800,-608]), selando a
 	# subida por baixo — bug crítico corrigido na revisão final da Task 10.
 	_floor_seg("z2", _Z2_SHAFT_R, 4800.0, FLOOR_Y2)
+
+# Trecho de wall jump do topo da coluna: `ShaftSection` entre y-800 e SHAFT_BOTTOM.
+func _build_shaft_top() -> void:
+	var shaft := ShaftSection.new()
+	shaft.name = "Z2Shaft"
+	shaft.tileset = _cached_override_tex(_zone_tile_path("z2"))
+	shaft.outside_fill = 0.0        # sobe em céu aberto: fora das paredes não há rocha
+	shaft.shaft_rect = SHAFT_RECT
+	shaft.mouth_rect = SHAFT_MOUTH
+	shaft.ceiling_gap = SHAFT_CEIL_GAP
+	shaft.plat_depth = SHAFT_PLAT_DEPTH
+	shaft.wall_plats = SHAFT_WALL_PLATS
+	shaft.footholds = SHAFT_FOOTHOLDS
+	shaft.spikes = []               # sem instant-kill: o perigo da fase é o vento
+	shaft.crumbles = SHAFT_CRUMBLES
+	shaft.shaft_mode_requested.connect(_on_shaft_mode)
+	add_child(shaft)
+	shaft.setup(_player)
+
+func _on_shaft_mode(active: bool) -> void:
+	if _cam_ctrl != null:
+		_cam_ctrl.set_shaft_mode(active)
 
 # ── Zona 3 — Plataformas deslizantes sobre abismo ────────────────────────────
 # Piso fixo nas pontas (chegada de Z2 e chegada no corredor CP2), 3
@@ -412,12 +522,8 @@ func _build_zone3() -> void:
 	# tem 32px — 6px de folga total entre "caber embaixo" e "alcançar o topo". No apex
 	# a cabeça chega a -1030, então a face de baixo precisa ficar acima disso.
 	_fixed_plat("Z3_ExtraLedge", "z3", 5850.0, FLOOR_Y2 - 288.0, 160.0)
-	var claws := preload("res://stages/collectible.tscn").instantiate()
-	claws.name = "LifeUp"
-	claws.set("collectible_type", Collectible.Type.LIFE_UP)
-	claws.set("stage_id", 5)
-	claws.global_position = Vector2(5810.0, FLOOR_Y2 - 200.0)
-	add_child(claws)
+	# O 1UP que ficava AQUI mudou-se para dentro da alcova do `Z1_GravitusGate`
+	# (ver SECRET_ALCOVES): portão que não guarda nada contraria a regra do spec.
 	var heart := preload("res://stages/collectible.tscn").instantiate()
 	heart.set("collectible_type", Collectible.Type.HEART)
 	heart.set("stage_id", 5)

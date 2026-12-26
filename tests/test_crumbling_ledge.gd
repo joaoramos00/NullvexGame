@@ -1,7 +1,7 @@
 extends Node
 
 func _ready() -> void:
-	var ledge = preload("res://stages/stage_01/crumbling_ledge.gd").new()
+	var ledge = preload("res://stages/crumbling_ledge.gd").new()
 	ledge.crumble_delay = 0.5
 	ledge.respawn_delay = 1.0
 	var cs := CollisionShape2D.new()

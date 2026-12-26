@@ -8,7 +8,7 @@ Referência completa para Claude. Leia este arquivo antes de criar ou modificar 
 
 - **Engine:** Godot 4.6.2 (GDScript)
 - **Resolução:** 1920×1080
-- **Godot exe:** `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`
+- **Godot exe:** `godot4` (Linux, `~/.local/bin/godot4`); Windows do autor: `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`
 - **Gênero:** Plataforma/ação 2D — Mega Man X4 como referência
 - **Personagens:** Zael (ranged, tiro carregável) e Zara (melee, combo)
 - **Fases:** 00 (intro) → 01-08 (stage select) → 09-11 (finais)
@@ -74,10 +74,15 @@ ShaftSection.spike_depth(side) / strip_band(top_y)   # estáticos, usados pelo g
 # AbilityGate (stages/ability_gate.gd) — StaticBody2D, layer 1, HitDetector (Area2D) mask 8
 var g := AbilityGate.new()
 g.required_ability = "terragor"   # id do boss; só o projétil com source_id igual abre
-g.size = Vector2(64, 128)         # default; fallback usado só se a cena não trouxer shapes (a alcova da fase 03 passa 64x64; a da fase 04 usa o `ice_gate` antigo e não define `size`)
-g.gate_destroyed                  # sinal
+g.size = Vector2(64, 128)         # default; fallback só se a cena não trouxer shapes (SecretAlcove passa 64x64)
 g.try_destroy(source_id) -> bool  # exige habilidade desbloqueada
+g.gate_destroyed                  # sinal
 # some (queue_free) sob DebugBoot.bot_enabled
+
+# SecretAlcove (stages/secret_alcove.gd) — alcova de portão, peça única e verificada
+SecretAlcove.build(stage, zone, x_in, x_end, gate_name, required, gate_script)  # gate_script null ⇒ AbilityGate
+SecretAlcove.geometry(x_in, x_end, floor_y = FLOOR_Y /*800*/) -> Dictionary   # todo chamador usa o default; outro floor_y é NÃO SUPORTADO (a peça assume piso y800, o teste não cobre); solids/gate_rect/cover_rect/walk_x
+SecretAlcove.node_names(zone, x_in, x_end, gate_name) -> Dictionary # nomes dos nós construídos
 ```
 
 ### Munição de habilidade
@@ -319,7 +324,7 @@ script = ExtResource("1")
 
 **Rodar teste individual:**
 ```
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_xxx.tscn
+godot4 --headless --path . res://tests/test_xxx.tscn
 ```
 
 **Saída esperada:** exit code 0, nenhuma linha `FAIL:` e o marcador de sucesso do teste. O projeto tem DUAS convenções: a maioria imprime `ALL TESTS PASSED`; outros imprimem a sua (`test_game_manager` termina em `=== All GameManager tests passed ===`, `test_stage_bot` em `N passed, 0 failed`, vários só `PASS: <nome>`). Ver skill `run-tests`.
@@ -346,7 +351,7 @@ script = ExtResource("1")
 - `body_entered` em Area2D não dispara para overlaps pré-existentes ao spawn → usar `get_overlapping_bodies()` como fallback
 - `params.exclude` em PhysicsRayQueryParameters2D exige `Array[RID]` tipado — não passar Array genérico
 - Teto de colisão das fases é `SegmentShape2D` — pisável por cima (limitação conhecida, ver CLAUDE.md)
-- `AbilityGate` some sob `DebugBoot.bot_enabled`: o bot nunca testa o interior de uma alcova — confira a saída por geometria
+- `AbilityGate`/`ice_gate` somem sob `DebugBoot.bot_enabled`: o bot nunca testa o interior de uma alcova — a saída é conferida por geometria em `tests/test_secret_alcove.gd`; e o caminho do bot tem de PULAR a coluna aberta do portão, senão o `walk_to` cai lá e trava
 - `patience` de segmento do bot = segundos PARADO, não orçamento; subir não conserta passo impossível
 - Testes usam `extends Node`, NÃO `extends SceneTree` — SceneTree não carrega autoloads
 - Export web: caminho correto é `export/web/index.html`, não `.godot/exported/`

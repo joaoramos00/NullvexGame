@@ -19,16 +19,18 @@ var _bomber_scene: PackedScene = null
 var _shield_scene: PackedScene = null
 var _wisp_scene: PackedScene = null
 
-const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")   # mesmo PNG; tingido de azul
+const _SPIKES_TEX := preload("res://stages/spikes.png")   # mesmo PNG; tingido de azul
 const _ICE_TINT := Color(0.62, 0.85, 1.0)
-const _CRUMBLE := preload("res://stages/stage_01/crumbling_ledge.gd")   # script genérico
+const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")   # script genérico
+const _GATE := preload("res://stages/stage_02/ice_gate.gd")             # portão legado da fase
 
 # Posições ajustadas ao relevo novo: inimigos sobre plataformas elevadas ficam
 # no topo delas (y700 = topo 736 - spawn), não dentro da massa sólida.
 const Z1_GRUNTS := [Vector2(700, 700), Vector2(1500, 700), Vector2(2700, 760), Vector2(3700, 760), Vector2(4800, 760)]
 const Z1_FLYERS := [Vector2(1100, 600), Vector2(2900, 560), Vector2(4400, 600)]
 const Z1_ARCHERS := [Vector2(1700, 760), Vector2(5100, 700)]
-const Z2_GRUNTS := [Vector2(5900, 760), Vector2(6900, 760), Vector2(8000, 700), Vector2(9000, 760), Vector2(10200, 760)]
+# 6900 caía DENTRO da parede direita da calha do shaft (6848-6912) → 7000.
+const Z2_GRUNTS := [Vector2(5900, 760), Vector2(7000, 760), Vector2(8000, 700), Vector2(9000, 760), Vector2(10200, 760)]
 const Z2_FLYERS := [Vector2(6300, 560), Vector2(8600, 540), Vector2(10000, 580)]
 const Z2_ARCHERS := [Vector2(6100, 760), Vector2(10300, 760)]
 const Z2_SHIELDS := [Vector2(8350, 760)]   # guarda a entrada do campo de espinhos A
@@ -45,6 +47,92 @@ const Z4_WISPS := [Vector2(19500, 520), Vector2(21400, 520)]
 
 # Superfície de piso única (zonas E corredores) — corrige o desalinhamento de 88px.
 const FLOOR_Y := 800.0          # topo do piso (player origin fica ~40px acima)
+
+# Alcovas de portão da fase. A geometria (chão, laje, selo, portão, cobertura)
+# vem inteira de `stages/secret_alcove.gd`; esta tabela é a ÚNICA fonte dos x/
+# habilidade — `tests/test_secret_alcove.gd` mede a escapabilidade a partir DELA,
+# e `entry_top` é o mesmo topo usado no catch do poço que serve de entrada.
+# `gate_script` = _GATE: os portões seguem sendo os nós da .tscn com o ice_gate
+# (comportamento inalterado); só a geometria da alcova passou a ser a da peça.
+const SECRET_ALCOVES := [
+	{"zone": "z2", "x_in": 7300.0, "x_end": 7800.0, "gate": "Z2_IgnarathGate",
+	 "required": "ignarath", "entry_top": FLOOR_Y + 96.0, "gate_script": _GATE},
+	{"zone": "z4", "x_in": 22600.0, "x_end": 22900.0, "gate": "Z4_LuxarGate",
+	 "required": "luxar", "entry_top": FLOOR_Y + 96.0, "gate_script": _GATE},
+]
+
+# ── Subida obrigatória da Z2 (Plano 17) ──────────────────────────────────────
+# Arranjo MEDIDO com `--geom=02` (nenhuma coordenada estimada). A Z2 corre plana
+# de 5600 a 7050 com teto em y448; o shaft nasce em cima desse teto, no vão que
+# `_CEIL02_SEGS` abre entre SHAFT_CEIL_GAP_L e SHAFT_CEIL_GAP_R, e sobe em céu
+# aberto (por isso `outside_fill = 0`: fora das paredes não há rocha a pintar).
+#   · x6592–6656 = parede obrigatória. De y992 (dentro do piso) ao topo da boca
+#     (y-992) ela veda o caminho: o trecho 448..992 é da stage (`Z2_ShaftWall`),
+#     de 448 pra cima é a parede direita do próprio ShaftSection + a da boca.
+#     Não há como passar andando nem por baixo — passa-se POR CIMA.
+#   · interior 6016–6592 (576px) com baffles de 384 ⇒ vão livre 192 = alcance de
+#     pulo no grid. É a medida que faz a subida fechar (a travessia de chute anda
+#     ~190px e monta a BORDA do baffle oposto). Baffle de 384 é o mais LARGO que
+#     esse vão permite — o caráter de gelo é apoio largo que acaba de repente.
+#   · boca de 96px alinhada à DIREITA (6496–6592): sai-se no topo da parede.
+#   · descida pela calha 6656–6848, fechada à direita por `Z2_ShaftChuteR`
+#     (pendurada no teto, fundo em y448, pra o piso seguir passável por baixo).
+# `spikes = []` — decisão do Plano 17 para esta fase: nada de instant-kill aqui.
+# Os campos de espinho de gelo da Z2 já cobrem esse papel mais adiante (8416+).
+const SHAFT_RECT := Rect2(6016.0, -576.0, 576.0, 1024.0)   # interior 576, fundo y448
+const SHAFT_MOUTH := Rect2(6496.0, -992.0, 96.0, 416.0)    # boca à direita
+const SHAFT_PLAT_DEPTH := 384.0                            # vão livre 576-384 = 192
+const SHAFT_WALL_X := 6592.0                               # face esquerda da parede obrigatória
+const SHAFT_WALL_W := 64.0
+const SHAFT_CHUTE_X := 6848.0                              # parede direita da calha de descida
+# Vão aberto no teto da zona. Vive aqui e é LIDO por `_CEIL02_SEGS` — o número
+# não é redigitado lá. (Não confundir com `ShaftSection.ceiling_gap`, que é o vão
+# da tampa do próprio shaft: lá vale o default, a boca.)
+const SHAFT_CEIL_GAP_L := 6016.0    # = SHAFT_RECT.position.x
+const SHAFT_CEIL_GAP_R := 6912.0    # = face direita da Z2_ShaftChuteR
+const SHAFT_RESPAWN := Vector2(5888.0, 768.0)              # lado de ENTRADA da parede
+# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64). Cadência 256: mais
+# apertada que a da fase 03 (320) e que a da 01 (~448), com baffles mais largos.
+const SHAFT_WALL_PLATS := [
+	["Z2ShaftPlat1", "L",  352.0, false],
+	["Z2ShaftPlat2", "R",   96.0, false],
+	["Z2ShaftPlat3", "L", -160.0, false],
+	["Z2ShaftPlat4", "R", -416.0, false],
+]
+# SEM saliências, DE PROPÓSITO, e a razão vale para as outras fases do rollout:
+#  1. Vão livre. Interior 576 com baffle de 384 deixa EXATOS 192px, então
+#     qualquer projeção de 64px na parede OPOSTA na mesma faixa de y derruba o
+#     MIN_CLEAR_H do gate (576-384-64 = 128). Sobram poucas faixas.
+#  2. Entalamento. Na MESMA parede o corpo da saliência tem de deixar 80px (a
+#     altura do player) de folga sobre o baffle de baixo; com os baffles a 512px
+#     de distância na mesma parede, quase nada satisfaz (1) e (2) juntos.
+#  3. Sombra. O que sobra cai DENTRO de uma via de escalada: as duas paredes são
+#     escaladas em todos os cinco trechos da subida, e saliência numa via é a
+#     "armadilha da sombra" da fase 03 (o player bate a cabeça na base dela em
+#     vez de subir). Aqui ela bloquearia o cruzamento baffle2→baffle3.
+# O descanso desta subida são os crumbles. A fase 03 (interior 512, baffle 320,
+# mesma parede a 640px) é que tem folga de grade para saliência.
+const SHAFT_FOOTHOLDS := []
+# [nome, cx, topo, w] — o apoio que cede sob o peso: o caráter do gelo. Cada um
+# fica no MEIO do vão entre dois baffles (128px acima do de baixo), e do lado em
+# que o céu acima está livre — crumble colado sob um baffle seria pouso onde não
+# se pode nem ficar em pé, e crumble 64px acima de um baffle entala quem está em
+# pé nele. Nunca são a única rota: a subida fecha só com parede + baffle, e o
+# crumble volta depois de ceder (`crumble_delay` 0.35s).
+# NÃO são degrau a partir do baffle de baixo: 128px contra os 117.6px do pulo
+# simples. Chega-se neles pela FACE da parede (chute), não subindo do baffle —
+# são respiro no meio da travessia, não um atalho que encurte a escalada.
+# w = 64 (e não os 128 da fase 03) porque o vão livre é de 192px e o crumble tem
+# de ficar fora do alcance da CÁPSULA de quem escala a parede: colado na face, o
+# centro do player fica a ~21px dela e o corpo vai a ~41px. Com 128 o crumble
+# encostaria na via de escalada de um lado ou na faixa x do baffle de cima do
+# outro, e aí vira batida de cabeça em vez de pouso.
+const SHAFT_CRUMBLES := [
+	["Z2ShaftCrumble1", 6144.0,  224.0, 64.0],   # vão baffle1→baffle2, faixa esquerda
+	["Z2ShaftCrumble2", 6480.0,  -32.0, 64.0],   # vão baffle2→baffle3, faixa direita
+	["Z2ShaftCrumble3", 6144.0, -288.0, 64.0],   # vão baffle3→baffle4, faixa esquerda
+]
+
 const _CORR_INTERIOR := 192.0   # vão interno do corredor (piso↔teto)
 
 const _CP1_ENTRY_X := 10600.0
@@ -476,40 +564,16 @@ func _ice_crumble(n: String, cx: float, top_y: float, w: float = 128.0) -> void:
 	body.add_child(det)
 	add_child(body)
 
-# ALCOVA SECRETA sob o piso, entrada pelo catch de um poço recuperável à
-# esquerda: gate vertical (64×192) sela o vão; dentro, degrau de escape (@960;
-# chão @1056 → degrau 96 → catch 896 → piso 800, tudo ≤ pulo de 118) e o
-# colecionável. Teto = piso fino (64px) no nível do corredor; selo à direita.
-func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String) -> void:
-	_floor_seg(zone, x_in, x_end, FLOOR_Y, 1)                        # teto da alcova (800..864)
-	_floor_seg(zone, x_in, x_end, FLOOR_Y + 256.0)                   # chão (top 1056)
-	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y + 64.0, 3)         # selo direito (864..1056)
-	_floor_seg(zone, x_in + 64.0, x_in + 128.0, FLOOR_Y + 160.0, 1)  # degrau de escape (top 960)
-	var gate := get_node_or_null(gate_name) as Node2D
-	if gate:
-		gate.position = Vector2(x_in + 32.0, FLOOR_Y + 160.0)        # sela x_in..x_in+64, y864..1056
-		var gcs := gate.get_node_or_null("CollisionShape2D") as CollisionShape2D
-		if gcs:
-			var gsh := RectangleShape2D.new()   # shape próprio (GateShape do tscn é compartilhado)
-			gsh.size = Vector2(64.0, 192.0)
-			gcs.shape = gsh
-		var det := gate.get_node_or_null("HitDetector/CollisionShape2D") as CollisionShape2D
-		if det:
-			var dsh := RectangleShape2D.new()
-			dsh.size = Vector2(192.0, 192.0)    # pega tiros dos dois lados do vão
-			det.shape = dsh
-			det.position = Vector2.ZERO
-
 # Gates saem do MEIO do caminho (bloqueavam a progressão de quem não tinha a
 # habilidade — a fase precisa ser completável em qualquer ordem) e passam a
 # selar as alcovas secretas; os colecionáveis gated vão pra dentro delas.
 func _relocate_gated_secrets() -> void:
 	var helm := get_node_or_null("LifeUp") as Node2D
 	if helm:
-		helm.position = Vector2(7550.0, 1010.0)
+		helm.position = Vector2(7550.0, 872.0)
 	var spread := get_node_or_null("SpreadZael") as Node2D
 	if spread:
-		spread.position = Vector2(22770.0, 1010.0)
+		spread.position = Vector2(22770.0, 872.0)
 
 # Nevasca da Z3 em DOIS ventos alternados (a favor até x15500; CONTRA a partir
 # de x15700), cobrindo só o ar acima do piso (y440..800): dentro dos poços não
@@ -556,7 +620,11 @@ const _CEIL02_SEGS := {
 		[5312.0, 5600.0, 448.0],
 	],
 	"Z2": [
-		[ 5600.0,  7744.0, 448.0],
+		# Vão da subida obrigatória (SHAFT_CEIL_GAP_L/R). A tabela é colisão E
+		# fonte do desenho por marching-squares, então tirar as linhas daqui é o
+		# que abre o teto de verdade, arte inclusa.
+		[ 5600.0, SHAFT_CEIL_GAP_L, 448.0],
+		[SHAFT_CEIL_GAP_R, 7744.0, 448.0],
 		[ 7744.0,  8384.0, 384.0],   # degrau x7800-8300
 		[ 8384.0,  8896.0, 352.0],   # plataformas de gelo sobre o campo A (topo 704)
 		[ 8896.0, 10600.0, 448.0],
@@ -697,8 +765,10 @@ func _build_zone1() -> void:
 func _build_zone2() -> void:
 	_floor_seg("Z2", 5600.0, 6600.0, FLOOR_Y)
 	_floor_seg("Z2", 6600.0, 7050.0, FLOOR_Y)
-	_floor_seg("Z2", 7050.0, 7300.0, FLOOR_Y + 96.0)     # catch do poço (entrada da alcova)
-	_secret_alcove("z2", 7300.0, 7800.0, "Z2_IgnarathGate")
+	_floor_seg("Z2", 7050.0, 7300.0, SECRET_ALCOVES[0]["entry_top"])   # catch do poço = entrada da alcova (topo 896)
+	var alcove0: Dictionary = SECRET_ALCOVES[0]
+	SecretAlcove.build(self, alcove0["zone"], alcove0["x_in"], alcove0["x_end"],
+		alcove0["gate"], alcove0["required"], alcove0["gate_script"])
 	_step_up("Z2", 7800.0, 8300.0)
 	_floor_seg("Z2", 8300.0, 9400.0, FLOOR_Y)
 	_ice_spike_field("Z2_SpikesA", 8416.0, 8864.0)       # 14 clusters; 2 plataformas
@@ -707,6 +777,51 @@ func _build_zone2() -> void:
 	_ice_spike_field("Z2_SpikesB", 9024.0, 9344.0)       # 10 clusters; 1 plataforma central
 	_ice_plat("Z2_IcePlat3", "z2", 9184.0, 704.0, 128.0)
 	_recoverable_pit("Z2", 9400.0, 10600.0, 9850.0, 10100.0)
+	_build_zone2_shaft()
+
+# Subida obrigatória da Z2. Ver o bloco SHAFT_* no topo para o arranjo medido.
+func _build_zone2_shaft() -> void:
+	# Trecho da parede obrigatória abaixo do teto (de 448 ao piso). É a face que
+	# o player agarra para sair do chão: jamais em "no_wall_grab".
+	_solid_block("Z2", "Z2_ShaftWall", SHAFT_WALL_X + SHAFT_WALL_W * 0.5, 720.0,
+		SHAFT_WALL_W, 544.0)
+	# Parede direita da calha de descida: pendurada no teto (fundo em y448), para
+	# o piso seguir passável por baixo. Sem ela, quem cai do topo pela direita
+	# pousa sobre a LINHA de colisão do teto (SegmentShape2D em y416).
+	_solid_block("Z2", "Z2_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
+		SHAFT_WALL_W, 1440.0)
+	# Borda esquerda da tampa do shaft (mesma cura da fase 03): sem ela o
+	# overshoot na saída da boca vira bolso sem volta do lado de ENTRADA. Com ela
+	# a tampa é um U entre duas paredes agarráveis de 416px.
+	_solid_block("Z2", "Z2_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
+		-784.0, SHAFT_WALL_W, 416.0)
+	var shaft := ShaftSection.new()
+	shaft.name = "Z2Shaft"
+	shaft.tileset = _cached_override_tex(_zone_tile_path("z2"))
+	shaft.outside_fill = 0.0        # sobe em céu aberto: fora das paredes não há rocha
+	shaft.shaft_rect = SHAFT_RECT
+	shaft.mouth_rect = SHAFT_MOUTH
+	shaft.plat_depth = SHAFT_PLAT_DEPTH
+	shaft.wall_plats = SHAFT_WALL_PLATS
+	shaft.footholds = SHAFT_FOOTHOLDS
+	shaft.spikes = []               # Plano 17: a fase 02 não ganha instant-kill no shaft
+	shaft.crumbles = SHAFT_CRUMBLES
+	shaft.shaft_mode_requested.connect(_on_shaft_mode)
+	shaft.player_reached_top.connect(_on_shaft_topped)
+	add_child(shaft)
+	shaft.setup(_player)
+
+func _on_shaft_mode(active: bool) -> void:
+	if _cam_ctrl != null:
+		_cam_ctrl.set_shaft_mode(active)
+
+# Chegar ao topo grava o respawn do LADO DE ENTRADA da parede: morrer lá em cima
+# devolve o player ao pé da subida, nunca do lado de saída. O shaft fica ANTES do
+# CP1 (índice 1, corredor em 10600), então só grava enquanto não há checkpoint
+# nenhum — o CP1 depois sobrescreve a posição com o mesmo índice.
+func _on_shaft_topped() -> void:
+	if StageManager.checkpoint_index <= 0:
+		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
 
 # Z3 — nevasca alternada (ver _setup_blizzards; poços = refúgios sem vento) +
 # ilha elevada. Coração sobre o degrau, no meio do vento contrário.
@@ -735,8 +850,10 @@ func _build_zone4() -> void:
 	_rough_patch("Z4_Rough2a", 21016.0)
 	_rough_patch("Z4_Rough2b", 21484.0)
 	_floor_seg("Z4", 22200.0, 22400.0, FLOOR_Y)
-	_floor_seg("Z4", 22400.0, 22600.0, FLOOR_Y + 96.0)   # catch (entrada da alcova)
-	_secret_alcove("z4", 22600.0, 22900.0, "Z4_LuxarGate")
+	_floor_seg("Z4", 22400.0, 22600.0, SECRET_ALCOVES[1]["entry_top"])   # catch = entrada da alcova (topo 896)
+	var alcove1: Dictionary = SECRET_ALCOVES[1]
+	SecretAlcove.build(self, alcove1["zone"], alcove1["x_in"], alcove1["x_end"],
+		alcove1["gate"], alcove1["required"], alcove1["gate_script"])
 	_deadly_pit(22900.0, 23600.0, 23080.0, 23480.0)
 	_ice_crumble("Z4_Crumble2", 23180.0, FLOOR_Y)
 	_ice_crumble("Z4_Crumble3", 23380.0, FLOOR_Y)
