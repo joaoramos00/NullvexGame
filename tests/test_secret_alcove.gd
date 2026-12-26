@@ -25,6 +25,7 @@ extends Node
 const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
 const _STAGE_04 := preload("res://stages/stage_04/stage_04_scene.gd")
+const _STAGE_06 := preload("res://stages/stage_06/stage_06_scene.gd")
 
 # Projétil de mentira: o `source_id` é o que `AbilityGate` lê do Area2D que
 # entra no detector. Um Area2D pelado devolveria null e o portão ignoraria o tiro,
@@ -45,6 +46,7 @@ const _STAGE_SCRIPTS := [
 	["stage_02", _STAGE_02],
 	["stage_03", _STAGE_03],
 	["stage_04", _STAGE_04],
+	["stage_06", _STAGE_06],
 ]
 
 func _subjects() -> Array:

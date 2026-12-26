@@ -78,6 +78,10 @@ func _subjects() -> Array:
 		# de espinho ocupam 8672–8800 em três alturas, e saliência sob uma tira é
 		# morte invisível. Ver a nota em stage_04_scene.gd.
 		{"name": "stage_04_z2", "shaft": _stage_04_shaft(), "expects_footholds": false},
+		# Fase 06: envelope da fase 03 deslocado −3584 em x, com os y intactos —
+		# interior 512 com baffle de 320 deixa faixa legal para saliência, então
+		# `expects_footholds` fica no estrito (default) e ela DECLARA três.
+		{"name": "stage_06_z2", "shaft": _stage_06_shaft(), "expects_footholds": true},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -175,6 +179,24 @@ func _stage_04_shaft() -> ShaftSection:
 	s.footholds  = _STAGE_04.SHAFT_FOOTHOLDS
 	s.spikes     = []
 	s.crumbles   = _STAGE_04.SHAFT_CRUMBLES
+	return s
+
+# Fase 06: mesma leitura direta das constantes `SHAFT_*` da fase. Sem espinho de
+# espécie alguma (nem de face, nem sob baffle), por isso sem `spike_tex`: o perigo
+# daquela subida é o apoio que FASEIA, e as piscantes não entram aqui de propósito
+# — elas não são apoio da rota obrigatória, e o gate modela todo apoio como
+# permanente (ver a nota de caráter em stage_06_scene.gd).
+const _STAGE_06 := preload("res://stages/stage_06/stage_06_scene.gd")
+
+func _stage_06_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = _STAGE_06.SHAFT_RECT
+	s.mouth_rect = _STAGE_06.SHAFT_MOUTH
+	s.plat_depth = _STAGE_06.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_06.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_06.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_06.SHAFT_CRUMBLES
 	return s
 
 # ─── API do gate ──────────────────────────────────────────────────────────────
@@ -1688,6 +1710,11 @@ func _respawn_subjects() -> Array:
 		# lado de SAÍDA de propósito — a essa altura a subida já foi atravessada.
 		["stage_04 topo do shaft", (_STAGE_04.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_04.SHAFT_WALL_X, (_STAGE_04.SHAFT_RECT as Rect2).get_center().x],
+		# Fase 06: idem. O CP1 dela (corredor 3136–4032) fica muito antes da parede
+		# (x7616); é o `_on_shaft_topped` que troca a posição dele pela do pé da
+		# subida ao chegar no topo, e é esse respawn que a invariante mede.
+		["stage_06 topo do shaft", (_STAGE_06.SHAFT_RESPAWN as Vector2).x,
+			_STAGE_06.SHAFT_WALL_X, (_STAGE_06.SHAFT_RECT as Rect2).get_center().x],
 	]
 
 ## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida
