@@ -53,7 +53,21 @@ const _SPIKES_TEX := preload("res://stages/spikes.png")
 # por sujeito é o único lugar onde isso aparece.
 func _subjects() -> Array:
 	return [
-		{"name": "stage_01_z4", "shaft": _stage_01_shaft(), "expects_footholds": true},
+		# EXCEÇÃO DECLARADA (Plano 17, Tarefa 5, decisão do coordenador do plano).
+		# Z4Foot2 (topo -352, 64px de largura) tem os 4 de 4 pontos de pé mortais sob
+		# a banda do Z4SpikeR4 (-636..-476): folga 124 contra os 197.6 exigidos, ou
+		# seja o pulo simples dali mete a cabeça no espinho de qualquer ponto da
+		# saliência. É NÍVEL A e está medido, não silenciado. Fica como exceção, e não
+		# como conserto de geometria, porque: os espinhos ali são ARTE VISÍVEL, e a
+		# rota obrigatória não pede aquele pulo — o próprio caminho de bot da fase 01
+		# pivota na Z4Crumble2 em vez de subir reto da saliência. Perigo visível fora
+		# da rota obrigatória é dificuldade, não defeito, e a dificuldade da fase 01
+		# (conteúdo já publicado e playtestado) é decisão do dono do projeto, não
+		# deste plano. Está sendo levada a ele como questão de desenho em separado.
+		# Se o layout da fase 01 mudar e isto parar de disparar, `_stale_jump_traps`
+		# reprova o sujeito até alguém remover a linha.
+		{"name": "stage_01_z4", "shaft": _stage_01_shaft(), "expects_footholds": true,
+		 "allowed_jump_traps": [["Z4Foot2", "Z4SpikeR4Hurt"]]},
 		{"name": "stage_03_z3", "shaft": _stage_03_shaft(), "expects_footholds": true},
 		# Fase 02 é a exceção declarada: interior 576 com baffle de 384 não deixa
 		# faixa legal para saliência (vão livre, entalamento e sombra de via de
@@ -102,6 +116,12 @@ func _stage_01_shaft() -> ShaftSection:
 	]
 	s.crumble_delay = 0.35
 	return s
+
+## Exceção declarada da fase 01 (ver a justificativa medida em `_subjects()`).
+## As fixtures negativas abaixo mutam as tabelas DA FASE 01 e contam violações,
+## então têm de declarar a mesma exceção do sujeito — senão a armadilha conhecida
+## do Z4Foot2 entra na conta e o fixture passa a medir outra coisa.
+const _STAGE_01_ALLOWED_TRAPS := [["Z4Foot2", "Z4SpikeR4Hurt"]]
 
 # Fase 03: a subida nasce das constantes `SHAFT_*` da própria fase, lidas do
 # script. Ao contrário da fixture da fase 01 (sintética, pois lá os valores vivem
@@ -158,7 +178,10 @@ func _stage_04_shaft() -> ShaftSection:
 # ─── API do gate ──────────────────────────────────────────────────────────────
 
 ## Devolve as violações de `shaft`; vazio = ok.
-func check(shaft: ShaftSection) -> Array[String]:
+## `allowed_jump_traps` = exceções DECLARADAS da folga de pulo, pares
+## [apoio, kill]; ver `_subjects()`, onde cada uma vem com a medição que a
+## justifica. Default vazio: quem não declara nada é medido por inteiro.
+func check(shaft: ShaftSection, allowed_jump_traps: Array = []) -> Array[String]:
 	var out: Array[String] = []
 	var gap_err := shaft.ceiling_gap_error()
 	if gap_err != "":
@@ -169,7 +192,8 @@ func check(shaft: ShaftSection) -> Array[String]:
 	out.append_array(_check_clearance(shaft))
 	out.append_array(_check_cadence(shaft))
 	out.append_array(_check_headroom(shaft))
-	out.append_array(_check_jump_clearance(shaft))
+	out.append_array(_check_jump_clearance(shaft, allowed_jump_traps))
+	out.append_array(_stale_jump_traps(shaft, allowed_jump_traps))
 	return out
 
 # Cadência vertical = ALCANCE, não continuidade de face. O climber não precisa de
@@ -592,38 +616,138 @@ func _check_headroom(shaft: ShaftSection) -> Array[String]:
 # Só vale para faixa de KILL: rocha sólida acima segue medida por BODY_H — bater a
 # cabeça em pedra custa o pulo, bater em espinho custa a vida.
 #
-# LIMITE CONHECIDO, e é uma peça de trabalho aberta: hoje a regra só enxerga a
-# TIRA SOB BAFFLE, pelo sufixo do nó. O espinho de FACE (`shaft.spikes`, nó
-# "<espinho>Hurt") fica de fora. Estender o filtro é uma linha, mas o MODELO EM X
-# que esta regra usa ("inseguro se QUALQUER ponto de pé do apoio fica sob o kill")
-# não serve para espinho de face, e isso precisa de decisão antes de entrar: ver
-# o relatório da Tarefa 5 do Plano 17 (medição em `_supports` × kill da fase 01).
-const _KILL_SUFFIX := "SpikesHurt"
+# AS DUAS FORMAS DE KILL. `_kill_rects` cobre a tira sob baffle E o espinho de
+# FACE (`shaft.spikes`). A primeira versão desta regra filtrava pelo sufixo do nó
+# da tira e era CEGA para espinho de face; as fases 06/07/08 ainda vão nascer, e
+# qualquer uma que puser um espinho de face acima de um apoio embarcaria
+# exatamente a morte que o bot da fase 04 pagou para achar.
+#
+# ─── POR QUE A REGRA TEM DOIS NÍVEIS (não relitigar: foi medido) ──────────────
+# Cobrir espinho de face obrigou a repensar o MODELO EM X, porque "inseguro se
+# QUALQUER ponto de pé fica sob o kill" reprova a fase 01 inteira. A causa é
+# geométrica: um espinho de face avança só `embed + SPIKE_HURT_W/2` (~28-33px) da
+# parede, então ele SEMPRE raspa a borda encostada na parede de qualquer apoio
+# preso àquela MESMA parede. Medido na fase 01, contando pontos de pé de 8 em 8:
+#     Z4WallPlat2/3/4/5 (256px de largura): 4 a 5 pontos mortais de 28
+#     Z4Foot2            (64px de largura): 4 pontos mortais de 4
+# Três modelos foram pesados:
+#  1. "só falha se NENHUM ponto de pé é seguro" — permissivo no lugar errado: NÃO
+#     teria pego a morte da fase 04 (a Plat2 tinha 184px de faixa segura e o bot
+#     morreu mesmo assim, porque pulou onde pousou). É o único caso que esta
+#     regra existe para pegar.
+#  2. modelo estrito + cinco exceções na fase 01 — cinco lugares onde um defeito
+#     de verdade se esconde, e proíbe por construção a linguagem de desenho da
+#     fase 01 (espinho de face acima de baffle da mesma parede).
+#  3. DOIS NÍVEIS, adotado: é a distinção física que a medição expôs. Uma faixa de
+#     kill no MEIO da área de pé (a tira de 128px no miolo de um baffle de 384, na
+#     fase 04) é outra coisa que uma lasca de ~30px encostada na parede (o espinho
+#     de face da fase 01).
+# Níveis:
+#  · NÍVEL A, falha dura: nenhum ponto de pé do apoio é seguro.
+#  · NÍVEL B, falha: a faixa insegura não está confinada a uma LASCA DE BORDA —
+#    ou ela não encosta em nenhuma das duas pontas da área de pé (está no meio),
+#    ou é mais larga do que uma projeção colada à parede consegue produzir.
+# A largura da lasca NÃO é um número escolhido: é o máximo que um kill colado na
+# parede alcança em centros de cápsula, derivado de `ShaftSection`
+# (`_edge_sliver_w`). Passar disso já não é "a borda junto à parede".
 
-func _check_jump_clearance(shaft: ShaftSection) -> Array[String]:
+## [nome, x0, x1, y_top, y_bot] de cada ÁREA DE KILL que a peça constrói. São DUAS
+## formas, e cobrir só uma era o buraco da primeira versão desta regra:
+##  · tira sob baffle (`_add_spikes_under`) — nó "<baffle>SpikesHurt", faixa
+##    `strip_band`, largura STRIP_W a partir de `strip_x0`;
+##  · espinho de FACE (`_add_spike_face`) — nó "<espinho>Hurt", faixa = a própria
+##    linha da tabela, e largura SPIKE_HURT_W (o kill é MAIS LARGO que o bloco
+##    sólido de SPIKE_W; medir pelo sólido subestimaria o alcance do kill).
+## Tudo derivado de `ShaftSection`: nenhum offset redigitado aqui.
+func _kill_rects(shaft: ShaftSection) -> Array:
+	var xl := shaft.shaft_rect.position.x
+	var xr := shaft.shaft_rect.end.x
+	var out: Array = []
+	for bf in shaft.wall_plats:
+		if not bf[3]:
+			continue
+		var bx0: float = xl if bf[1] == "L" else xr - shaft.plat_depth
+		var band := ShaftSection.strip_band(bf[2])
+		var sx: float = ShaftSection.strip_x0(bf[1], bx0, shaft.plat_depth)
+		out.append(["%sSpikesHurt" % bf[0], sx, sx + ShaftSection.STRIP_W,
+			band.x - band.y * 0.5, band.x + band.y * 0.5])
+	for sp in shaft.spikes:
+		var cx: float = (sp[1] as float) + (ShaftSection.SPIKE_EMBED_L if sp[3] == "L" \
+				else -ShaftSection.SPIKE_EMBED_R)
+		out.append(["%sHurt" % sp[0],
+			cx - ShaftSection.SPIKE_HURT_W * 0.5, cx + ShaftSection.SPIKE_HURT_W * 0.5,
+			(sp[2] as float) - (sp[4] as float) * 0.5,
+			(sp[2] as float) + (sp[4] as float) * 0.5])
+	return out
+
+## Largura máxima, em CENTROS de cápsula, que um kill colado na parede consegue
+## tornar insegura: o alcance do espinho de face para dentro do shaft (embed +
+## meia largura do hurt) mais a meia cápsula. Derivado de `ShaftSection`, não
+## escolhido — é o que separa "lasca na borda" de "faixa na área de pé".
+func _edge_sliver_w() -> float:
+	var embed: float = maxf(ShaftSection.SPIKE_EMBED_L, ShaftSection.SPIKE_EMBED_R)
+	return embed + ShaftSection.SPIKE_HURT_W * 0.5 + CAPSULE_HALF_W
+
+## `allowed` = exceções DECLARADAS, como pares [nome_do_apoio, nome_do_kill]. Ver
+## `_subjects()`: cada uma carrega a justificativa medida ao lado. `_stale_jump_traps`
+## garante que uma exceção que parou de disparar vire erro, para não apodrecer em
+## silenciador permanente.
+func _check_jump_clearance(shaft: ShaftSection, allowed: Array = []) -> Array[String]:
 	var out: Array[String] = []
 	var need := BODY_H + JUMP_RISE
+	var sliver := _edge_sliver_w()
+	var eps := 0.001
 	for sup: Array in _supports(shaft):
 		var sname: String = sup[0]
-		var sx0: float = sup[1]
-		var sx1: float = sup[2]
 		var top: float = sup[3]
-		if sx1 - sx0 < CAPSULE_HALF_W * 2.0:
-			continue   # largura já acusada por _check_headroom
-		for sol: Array in _solid_rects(shaft):
-			if not (sol[0] as String).ends_with(_KILL_SUFFIX):
-				continue
-			var band_bot: float = sol[4]
-			if band_bot > top + 0.001:
+		var lo: float = (sup[1] as float) + CAPSULE_HALF_W   # centro de cápsula mais à esquerda
+		var hi: float = (sup[2] as float) - CAPSULE_HALF_W   # idem à direita
+		if hi < lo:
+			continue   # apoio mais estreito que a cápsula: já acusado por _check_headroom
+		for kill: Array in _kill_rects(shaft):
+			var kname: String = kill[0]
+			var band_bot: float = kill[4]
+			if band_bot > top + eps:
 				continue   # não está ACIMA do apoio
-			# Sobreposição em x com a cápsula em QUALQUER ponto de pé do apoio.
-			if (sol[2] as float) <= sx0 + CAPSULE_HALF_W + 0.001 \
-					or (sol[1] as float) >= sx1 - CAPSULE_HALF_W - 0.001:
-				continue
 			var clear := top - band_bot
-			if clear < need - 0.001:
-				out.append("jump: pular em pé no apoio %s (topo %.0f) mete a cabeça em %s (fundo %.0f): %.0fpx de %.1f"
-					% [sname, top, sol[0], band_bot, clear, need])
+			if clear >= need - eps:
+				continue   # o pulo passa longe da faixa
+			# Centros de cápsula inseguros: aqueles cujo corpo sobrepõe o kill.
+			var u0: float = maxf(lo, (kill[1] as float) - CAPSULE_HALF_W)
+			var u1: float = minf(hi, (kill[2] as float) + CAPSULE_HALF_W)
+			if u1 <= u0 + eps:
+				continue   # nenhum ponto de pé do apoio fica sob o kill
+			var no_safe: bool = u0 <= lo + eps and u1 >= hi - eps
+			var touches_edge: bool = u0 <= lo + eps or u1 >= hi - eps
+			var width := u1 - u0
+			if not no_safe and touches_edge and width <= sliver + eps:
+				continue   # NÍVEL B absolvido: lasca estreita numa borda, meio limpo
+			if allowed.has([sname, kname]):
+				continue   # exceção declarada em _subjects() (com justificativa medida)
+			if no_safe:
+				out.append("jump/A: nenhum ponto de pé do apoio %s (topo %.0f, %.0fpx de pé) escapa de %s (fundo %.0f): folga %.0f de %.1f"
+					% [sname, top, hi - lo, kname, band_bot, clear, need])
+			else:
+				out.append("jump/B: em %s (topo %.0f) a faixa de kill de %s (fundo %.0f) ocupa %.0fpx da área de pé (%.0fpx)%s: folga %.0f de %.1f"
+					% [sname, top, kname, band_bot, width, hi - lo,
+					" NO MEIO" if not touches_edge else "", clear, need])
+	return out
+
+## Exceções declaradas que NÃO disparam mais. Uma exceção que apodrece deixa de
+## ser decisão registrada e vira silenciador: o sujeito falha até alguém a tirar.
+func _stale_jump_traps(shaft: ShaftSection, allowed: Array) -> Array[String]:
+	var out: Array[String] = []
+	if allowed.is_empty():
+		return out
+	var raw := _check_jump_clearance(shaft, [])
+	for pair: Array in allowed:
+		var hit := false
+		for msg: String in raw:
+			if msg.contains("%s " % pair[0]) and msg.contains(pair[1] as String):
+				hit = true
+		if not hit:
+			out.append("jump: exceção declarada [%s, %s] não corresponde a nenhuma violação — retire-a"
+				% [pair[0], pair[1]])
 	return out
 
 # ─── Testes ───────────────────────────────────────────────────────────────────
@@ -645,6 +769,10 @@ func _ready() -> void:
 	_test_headroom_rule()
 	_test_headroom_counts_spikes_under()
 	_test_jump_clearance_over_kill_band()
+	_test_jump_clearance_over_face_spike()
+	_test_jump_clearance_two_tiers()
+	_test_stale_jump_trap_is_caught()
+	_test_stage04_original_death_still_caught()
 	_test_respawn_on_entry_side()
 	if _fails > 0:
 		get_tree().quit(1)
@@ -797,6 +925,173 @@ func _test_jump_clearance_over_kill_band() -> void:
 				print("PASS: folga de pulo — o caso mortal passa na folga de pé (regra não é redundante)")
 		shaft.free()
 
+# A MESMA regra na outra forma de kill: ESPINHO DE FACE (`shaft.spikes`), cujo nó
+# se chama "<espinho>Hurt" e não "<baffle>SpikesHurt". A primeira versão da regra
+# filtrava pelo sufixo da tira e era CEGA para ele.
+# Fixture isolada: saliência na parede R (topo 192, x384..448 ⇒ 24px de área de
+# pé, que o espinho cobre inteira ⇒ NÍVEL A) e o espinho na MESMA parede acima.
+func _face_spike_fixture(spike_cy: float, spike_side: String) -> ShaftSection:
+	var s := ShaftSection.new()
+	s.spike_tex  = _SPIKES_TEX
+	s.shaft_rect = Rect2(0.0, -576.0, 448.0, 1024.0)
+	s.mouth_rect = Rect2()
+	s.wall_plats = []
+	s.footholds  = [["Foot1", 448.0, 224.0, "R", 64.0]]   # topo 192
+	s.crumbles   = []
+	s.spikes     = [["SpFace", s.wall_face_x(spike_side), spike_cy, spike_side, 64.0]]
+	return s
+
+func _test_jump_clearance_over_face_spike() -> void:
+	# [rótulo, cy do espinho, parede, tem de falhar?]
+	# cy 0   ⇒ banda −32..32,  fundo 32  ⇒ folga 160 < 197.6 e cobre os 4 pontos ⇒ MATA
+	# cy −64 ⇒ banda −96..−32, fundo −32 ⇒ folga 224 >= 197.6 ⇒ ok
+	# o terceiro põe a MESMA banda mortal na parede OPOSTA: fora da faixa x da
+	# cápsula, então a regra não pode acusar (prova que ela não é cega em x).
+	for case: Array in [
+		["espinho de face na MESMA parede, folga 160",     0.0, "R", true],
+		["espinho de face na MESMA parede, folga 224",   -64.0, "R", false],
+		["mesma banda mortal na parede OPOSTA (fora em x)", 0.0, "L", false],
+	]:
+		var shaft := _face_spike_fixture(case[1], case[2])
+		var caught := false
+		for msg: String in _check_jump_clearance(shaft):
+			if msg.contains("Foot1"):
+				caught = true
+		if caught != bool(case[3]):
+			_fail("jump/face: %s %s" % [case[0],
+				"passou (devia falhar)" if case[3] else "falhou (devia passar)"])
+		else:
+			print("PASS: folga de pulo (face) — %s ⇒ %s" % [case[0],
+				"falha" if case[3] else "ok"])
+		# O caso mortal também tem de escapar da folga de PÉ, senão a regra nova
+		# não acrescenta nada nesta forma de kill.
+		if bool(case[3]):
+			var standing_ok := true
+			for msg: String in _check_headroom(shaft):
+				if msg.contains("apoio Foot1"):
+					standing_ok = false
+			if not standing_ok:
+				_fail("jump/face: o caso mortal já era pego pela folga de pé")
+			else:
+				print("PASS: folga de pulo (face) — o caso mortal passa na folga de pé")
+		shaft.free()
+
+# OS DOIS NÍVEIS, FIXADOS UM CONTRA O OUTRO. Sem estas duas a distinção do nível
+# B não está testada e a regra volta a ser o modelo estrito de antes.
+# Envelope 0..448 nos dois casos; o apoio é largo de propósito, para SOBRAR ponto
+# de pé seguro — é isso que separa o nível B do nível A.
+#  · MEIO: crumble de 384 (x32..416 ⇒ área de pé 52..396) sob a tira de um baffle
+#    R espinhado (strip 224..352 ⇒ centros inseguros 204..372). Seguro nos DOIS
+#    lados e mortal no meio: é a forma do defeito da fase 04. TEM de falhar.
+#  · LASCA: baffle R (x192..448 ⇒ área de pé 212..428) sob um espinho de FACE na
+#    mesma parede (kill 415..455 ⇒ centros inseguros 395..428). Encosta só na
+#    ponta junto à parede, 33px de 216, meio limpo: é a forma da fase 01. TEM de
+#    passar.
+func _test_jump_clearance_two_tiers() -> void:
+	# MEIO ⇒ falha (nível B), e com ponto de pé seguro nos dois lados (não é nível A)
+	var mid := ShaftSection.new()
+	mid.spike_tex  = _SPIKES_TEX
+	mid.shaft_rect = Rect2(0.0, -576.0, 448.0, 1024.0)
+	mid.mouth_rect = Rect2()
+	mid.plat_depth = 256.0
+	mid.wall_plats = [["PlatUp", "R", 32.0, true]]       # tira em 224..352, fundo 121
+	mid.footholds  = []
+	mid.spikes     = []
+	mid.crumbles   = [["CWide", 224.0, 288.0, 384.0]]    # x32..416, topo 288 ⇒ folga 167
+	var mid_msgs := _check_jump_clearance(mid)
+	var mid_hit := ""
+	for msg: String in mid_msgs:
+		if msg.contains("CWide"):
+			mid_hit = msg
+	if mid_hit == "":
+		_fail("dois níveis: faixa de kill NO MEIO da área de pé passou — nível B não existe")
+	elif not mid_hit.begins_with("jump/B"):
+		_fail("dois níveis: faixa no meio acusada como %s, esperado nível B" % mid_hit.substr(0, 7))
+	else:
+		print("PASS: dois níveis — kill no MEIO da área de pé (seguro nos dois lados) ⇒ falha de nível B")
+	mid.free()
+	# LASCA na borda junto à parede ⇒ passa
+	var edge := ShaftSection.new()
+	edge.spike_tex  = _SPIKES_TEX
+	edge.shaft_rect = Rect2(0.0, -576.0, 448.0, 1024.0)
+	edge.mouth_rect = Rect2()
+	edge.plat_depth = 256.0
+	edge.wall_plats = [["PlatLow", "R", 288.0, false]]   # área de pé 212..428
+	edge.footholds  = []
+	edge.crumbles   = []
+	edge.spikes     = [["SpEdge", 448.0, 96.0, "R", 64.0]]   # banda 64..128, fundo 128 ⇒ folga 160
+	var edge_hit := ""
+	for msg: String in _check_jump_clearance(edge):
+		if msg.contains("PlatLow"):
+			edge_hit = msg
+	if edge_hit != "":
+		_fail("dois níveis: lasca de borda junto à parede acusada (%s)" % edge_hit)
+	else:
+		print("PASS: dois níveis — kill só na LASCA junto à parede (meio limpo) ⇒ ok")
+	edge.free()
+
+# REGRESSÃO DA MORTE QUE ORIGINOU A REGRA, na forma EXATA em que ela nasceu: as
+# tabelas da fase 04 com a cadência de 256 que ela tinha antes do bot morrer
+# (Plat2 R topo 96 sob a tira da Plat3 L topo -160, died@8784,-77). Aqui SOBRA
+# área de pé segura (184 de 344px), então é o nível B que tem de pegar — e é
+# justamente por isso que o modelo "só falha se NENHUM ponto é seguro" foi
+# recusado: ele deixaria passar isto, que é o único caso que a regra existe para
+# impedir. Se alguém trocar os níveis, este teste fica vermelho.
+func _test_stage04_original_death_still_caught() -> void:
+	var s := ShaftSection.new()
+	s.spike_tex  = _SPIKES_TEX
+	s.shaft_rect = Rect2(8448.0, -576.0, 576.0, 1024.0)
+	s.mouth_rect = Rect2(8928.0, -992.0, 96.0, 416.0)
+	s.plat_depth = 384.0
+	s.wall_plats = [
+		["Plat1", "L",  352.0, false],
+		["Plat2", "R",   96.0, true],
+		["Plat3", "L", -160.0, true],
+		["Plat4", "R", -416.0, true],
+	]
+	s.footholds = []
+	s.spikes    = []
+	s.crumbles  = []
+	var hit := ""
+	for msg: String in _check_jump_clearance(s):
+		if msg.contains("Plat2") and msg.contains("Plat3SpikesHurt"):
+			hit = msg
+	if hit == "":
+		_fail("regressão fase 04: a cadência de 256 sob tira voltou a passar — a morte do bot embarcaria de novo")
+	elif not hit.begins_with("jump/B"):
+		_fail("regressão fase 04: acusada como %s, esperado nível B" % hit.substr(0, 7))
+	else:
+		print("PASS: regressão — o layout original da fase 04 (cadência 256) falha no nível B (%s)"
+			% hit.substr(hit.find("ocupa"), 40))
+	# E a cadência de 320 que a fase 04 EMBARCOU continua limpa.
+	var fixed: Array = s.wall_plats.duplicate(true)
+	fixed[1][2] = 32.0
+	fixed[2][2] = -288.0
+	fixed[3][2] = -480.0
+	fixed[3][3] = false
+	s.wall_plats = fixed
+	if _check_jump_clearance(s).is_empty():
+		print("PASS: regressão — a cadência de 320 que a fase 04 embarcou passa limpa")
+	else:
+		_fail("regressão fase 04: a cadência de 320 embarcada acusa %s" % str(_check_jump_clearance(s)))
+	s.free()
+
+# Uma exceção declarada que parou de disparar tem de virar erro, senão ela deixa
+# de ser decisão registrada e vira silenciador permanente.
+func _test_stale_jump_trap_is_caught() -> void:
+	var shaft := _stage_01_shaft()
+	var bogus := _stale_jump_traps(shaft, [["NaoExiste", "TambemNao"]])
+	if bogus.size() == 1:
+		print("PASS: exceção de folga de pulo que não dispara mais ⇒ erro (%s)" % bogus[0])
+	else:
+		_fail("exceção morta: esperava 1 erro, veio %s" % str(bogus))
+	var live := _stale_jump_traps(shaft, _STAGE_01_ALLOWED_TRAPS)
+	if live.is_empty():
+		print("PASS: a exceção declarada da fase 01 ainda corresponde a uma violação real")
+	else:
+		_fail("exceção viva da fase 01 acusada como morta: %s" % str(live))
+	shaft.free()
+
 func _test_subjects_clean() -> void:
 	var subjects := _subjects()
 	if subjects.is_empty():
@@ -813,7 +1108,7 @@ func _test_subjects_clean() -> void:
 		if _projections(shaft).is_empty():
 			_fail("%s: nenhuma projeção medida (regressão de tabela?)" % subj["name"])
 			continue
-		var v := check(shaft)
+		var v := check(shaft, subj.get("allowed_jump_traps", []) as Array)
 		if not v.is_empty():
 			for msg: String in v:
 				_fail("%s: %s" % [subj["name"], msg])
@@ -832,7 +1127,7 @@ func _test_closed_gap_is_caught() -> void:
 	var plats: Array = shaft.wall_plats.duplicate(true)
 	plats[0][2] = (plats[0][2] as float) + 192.0
 	shaft.wall_plats = plats
-	var v := check(shaft)
+	var v := check(shaft, _STAGE_01_ALLOWED_TRAPS)
 	var clear_hits := 0
 	for msg: String in v:
 		if msg.begins_with("clear:"):
@@ -849,7 +1144,7 @@ func _test_off_grid_top_is_caught() -> void:
 	var plats: Array = shaft.wall_plats.duplicate(true)
 	plats[0][2] = (plats[0][2] as float) + 32.0   # 1760 → 1792 (≡0, não ≡32)
 	shaft.wall_plats = plats
-	var v := check(shaft)
+	var v := check(shaft, _STAGE_01_ALLOWED_TRAPS)
 	var grid_hits := 0
 	for msg: String in v:
 		if msg.begins_with("grid:"):
@@ -866,7 +1161,7 @@ func _test_wall_x_mismatch_is_caught() -> void:
 	var foots: Array = shaft.footholds.duplicate(true)
 	foots[0][1] = (foots[0][1] as float) + 64.0   # face direita "errada"
 	shaft.footholds = foots
-	var v := check(shaft)
+	var v := check(shaft, _STAGE_01_ALLOWED_TRAPS)
 	var hits := 0
 	for msg: String in v:
 		if msg.begins_with("wall_x:"):
@@ -882,7 +1177,7 @@ func _test_wall_x_mismatch_is_caught() -> void:
 func _test_tile_multiple_is_caught() -> void:
 	var shaft := _stage_01_shaft()
 	shaft.plat_depth = 224.0   # 3.5 tiles
-	var v := check(shaft)
+	var v := check(shaft, _STAGE_01_ALLOWED_TRAPS)
 	var hits := 0
 	for msg: String in v:
 		if msg.begins_with("tile:"):
@@ -1041,7 +1336,7 @@ func _test_sealed_ceiling_is_caught() -> void:
 	var shaft := _stage_01_shaft()
 	shaft.mouth_rect  = Rect2()        # sem boca
 	shaft.ceiling_gap = Vector2.ZERO   # e sem vão explícito
-	var v := check(shaft)
+	var v := check(shaft, _STAGE_01_ALLOWED_TRAPS)
 	var hits := 0
 	for msg: String in v:
 		if msg.begins_with("ceiling_gap:"):
@@ -1052,7 +1347,7 @@ func _test_sealed_ceiling_is_caught() -> void:
 		_fail("teto selado: esperava 1 violação de ceiling_gap, veio %s" % str(v))
 	# Vão explícito estreito demais também não é saída.
 	shaft.ceiling_gap = Vector2(17424.0, 17456.0)   # 32px
-	var v2 := check(shaft)
+	var v2 := check(shaft, _STAGE_01_ALLOWED_TRAPS)
 	var hits2 := 0
 	for msg: String in v2:
 		if msg.begins_with("ceiling_gap:"):
