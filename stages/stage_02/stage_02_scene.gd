@@ -22,6 +22,7 @@ var _wisp_scene: PackedScene = null
 const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")   # mesmo PNG; tingido de azul
 const _ICE_TINT := Color(0.62, 0.85, 1.0)
 const _CRUMBLE := preload("res://stages/stage_01/crumbling_ledge.gd")   # script genérico
+const _GATE := preload("res://stages/stage_02/ice_gate.gd")             # portão legado da fase
 
 # Posições ajustadas ao relevo novo: inimigos sobre plataformas elevadas ficam
 # no topo delas (y700 = topo 736 - spawn), não dentro da massa sólida.
@@ -45,6 +46,20 @@ const Z4_WISPS := [Vector2(19500, 520), Vector2(21400, 520)]
 
 # Superfície de piso única (zonas E corredores) — corrige o desalinhamento de 88px.
 const FLOOR_Y := 800.0          # topo do piso (player origin fica ~40px acima)
+
+# Alcovas de portão da fase. A geometria (chão, laje, selo, portão, cobertura)
+# vem inteira de `stages/secret_alcove.gd`; esta tabela é a ÚNICA fonte dos x/
+# habilidade — `tests/test_secret_alcove.gd` mede a escapabilidade a partir DELA,
+# e `entry_top` é o mesmo topo usado no catch do poço que serve de entrada.
+# `gate_script` = _GATE: os portões seguem sendo os nós da .tscn com o ice_gate
+# (comportamento inalterado); só a geometria da alcova passou a ser a da peça.
+const SECRET_ALCOVES := [
+	{"zone": "z2", "x_in": 7300.0, "x_end": 7800.0, "gate": "Z2_IgnarathGate",
+	 "required": "ignarath", "entry_top": FLOOR_Y + 96.0, "gate_script": _GATE},
+	{"zone": "z4", "x_in": 22600.0, "x_end": 22900.0, "gate": "Z4_LuxarGate",
+	 "required": "luxar", "entry_top": FLOOR_Y + 96.0, "gate_script": _GATE},
+]
+
 const _CORR_INTERIOR := 192.0   # vão interno do corredor (piso↔teto)
 
 const _CP1_ENTRY_X := 10600.0
@@ -476,40 +491,16 @@ func _ice_crumble(n: String, cx: float, top_y: float, w: float = 128.0) -> void:
 	body.add_child(det)
 	add_child(body)
 
-# ALCOVA SECRETA sob o piso, entrada pelo catch de um poço recuperável à
-# esquerda: gate vertical (64×192) sela o vão; dentro, degrau de escape (@960;
-# chão @1056 → degrau 96 → catch 896 → piso 800, tudo ≤ pulo de 118) e o
-# colecionável. Teto = piso fino (64px) no nível do corredor; selo à direita.
-func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String) -> void:
-	_floor_seg(zone, x_in, x_end, FLOOR_Y, 1)                        # teto da alcova (800..864)
-	_floor_seg(zone, x_in, x_end, FLOOR_Y + 256.0)                   # chão (top 1056)
-	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y + 64.0, 3)         # selo direito (864..1056)
-	_floor_seg(zone, x_in + 64.0, x_in + 128.0, FLOOR_Y + 160.0, 1)  # degrau de escape (top 960)
-	var gate := get_node_or_null(gate_name) as Node2D
-	if gate:
-		gate.position = Vector2(x_in + 32.0, FLOOR_Y + 160.0)        # sela x_in..x_in+64, y864..1056
-		var gcs := gate.get_node_or_null("CollisionShape2D") as CollisionShape2D
-		if gcs:
-			var gsh := RectangleShape2D.new()   # shape próprio (GateShape do tscn é compartilhado)
-			gsh.size = Vector2(64.0, 192.0)
-			gcs.shape = gsh
-		var det := gate.get_node_or_null("HitDetector/CollisionShape2D") as CollisionShape2D
-		if det:
-			var dsh := RectangleShape2D.new()
-			dsh.size = Vector2(192.0, 192.0)    # pega tiros dos dois lados do vão
-			det.shape = dsh
-			det.position = Vector2.ZERO
-
 # Gates saem do MEIO do caminho (bloqueavam a progressão de quem não tinha a
 # habilidade — a fase precisa ser completável em qualquer ordem) e passam a
 # selar as alcovas secretas; os colecionáveis gated vão pra dentro delas.
 func _relocate_gated_secrets() -> void:
 	var helm := get_node_or_null("LifeUp") as Node2D
 	if helm:
-		helm.position = Vector2(7550.0, 1010.0)
+		helm.position = Vector2(7550.0, 872.0)
 	var spread := get_node_or_null("SpreadZael") as Node2D
 	if spread:
-		spread.position = Vector2(22770.0, 1010.0)
+		spread.position = Vector2(22770.0, 872.0)
 
 # Nevasca da Z3 em DOIS ventos alternados (a favor até x15500; CONTRA a partir
 # de x15700), cobrindo só o ar acima do piso (y440..800): dentro dos poços não
@@ -697,8 +688,10 @@ func _build_zone1() -> void:
 func _build_zone2() -> void:
 	_floor_seg("Z2", 5600.0, 6600.0, FLOOR_Y)
 	_floor_seg("Z2", 6600.0, 7050.0, FLOOR_Y)
-	_floor_seg("Z2", 7050.0, 7300.0, FLOOR_Y + 96.0)     # catch do poço (entrada da alcova)
-	_secret_alcove("z2", 7300.0, 7800.0, "Z2_IgnarathGate")
+	_floor_seg("Z2", 7050.0, 7300.0, SECRET_ALCOVES[0]["entry_top"])   # catch do poço = entrada da alcova (topo 896)
+	var alcove0: Dictionary = SECRET_ALCOVES[0]
+	SecretAlcove.build(self, alcove0["zone"], alcove0["x_in"], alcove0["x_end"],
+		alcove0["gate"], alcove0["required"], alcove0["gate_script"])
 	_step_up("Z2", 7800.0, 8300.0)
 	_floor_seg("Z2", 8300.0, 9400.0, FLOOR_Y)
 	_ice_spike_field("Z2_SpikesA", 8416.0, 8864.0)       # 14 clusters; 2 plataformas
@@ -735,8 +728,10 @@ func _build_zone4() -> void:
 	_rough_patch("Z4_Rough2a", 21016.0)
 	_rough_patch("Z4_Rough2b", 21484.0)
 	_floor_seg("Z4", 22200.0, 22400.0, FLOOR_Y)
-	_floor_seg("Z4", 22400.0, 22600.0, FLOOR_Y + 96.0)   # catch (entrada da alcova)
-	_secret_alcove("z4", 22600.0, 22900.0, "Z4_LuxarGate")
+	_floor_seg("Z4", 22400.0, 22600.0, SECRET_ALCOVES[1]["entry_top"])   # catch = entrada da alcova (topo 896)
+	var alcove1: Dictionary = SECRET_ALCOVES[1]
+	SecretAlcove.build(self, alcove1["zone"], alcove1["x_in"], alcove1["x_end"],
+		alcove1["gate"], alcove1["required"], alcove1["gate_script"])
 	_deadly_pit(22900.0, 23600.0, 23080.0, 23480.0)
 	_ice_crumble("Z4_Crumble2", 23180.0, FLOOR_Y)
 	_ice_crumble("Z4_Crumble3", 23380.0, FLOOR_Y)

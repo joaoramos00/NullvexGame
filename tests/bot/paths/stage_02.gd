@@ -16,7 +16,11 @@ func path() -> Array:
 		{"t": "walk_to", "x": 5450.0},
 		{"t": "screenshot", "label": "02_z1_end"},
 		{"t": "zone", "n": 2},
-		{"t": "walk_to", "x": 7400.0},
+		# Poço recuperável 7050–7300 (catch 896) = entrada da alcova do 1UP. O portão
+		# some sob o bot, abrindo a coluna 7300–7364 (chão 928): pula de 7280 por cima
+		# dela e pousa no teto da alcova (piso normal, topo 800, em 7364–7800).
+		{"t": "walk_to", "x": 7180.0, "land": true},
+		{"t": "jump_to", "x": 7500.0, "jump_x": 7280.0},
 		{"t": "screenshot", "label": "03_z2_mid"},
 		# Campos de espinhos de gelo (instant kill, ice_spikes.gd): Z2_SpikesA 8416–8864
 		# e Z2_SpikesB 9024–9344, ambos numa faixa y776–808 colada na superfície do piso
@@ -76,6 +80,10 @@ func path() -> Array:
 		{"t": "screenshot", "label": "07_z4_jump1"},
 		{"t": "walk_to", "x": 20950.0},
 		{"t": "jump_to", "x": 21500.0, "jump_x": 21080.0},
+		# Catch 22400–22600 (896) = entrada da alcova do Spread; a coluna 22600–22664
+		# fica aberta sob o bot (chão 928): pula de 22580 e pousa no teto (topo 800).
+		{"t": "walk_to", "x": 22480.0, "land": true},
+		{"t": "jump_to", "x": 22800.0, "jump_x": 22580.0},
 		{"t": "walk_to", "x": 22950.0},
 		{"t": "jump_to", "x": 23500.0, "jump_x": 23080.0},
 		{"t": "screenshot", "label": "08_z4_end"},

@@ -209,24 +209,40 @@ Shaft que o bot pula é shaft que ninguém verificou: a peça não ganha bypass.
 `StaticBody2D`, `@export var required_ability: String`, sinal `gate_destroyed`. Abre SÓ com o
 projétil daquela habilidade (`source_id` do projétil == `required_ability`) e com a habilidade
 desbloqueada. `try_destroy(source_id)` é público. Generaliza `stages/stage_02/ice_gate.gd`
-(que abre com qualquer tiro e ainda é usado pela fase 02; migração fica para o Plano 17).
+(que abre com qualquer tiro e segue nas fases 02 e 04 — a geometria da alcova é compartilhada,
+o script do portão não).
 
 Regra: toda fase tem pelo menos um portão com a fraqueza do boss da fase; extras podem exigir
 qualquer habilidade. O prêmio é o opcional da fase MOVIDO para trás do portão (sub-tank onde
 existe, 1UP onde não) — nunca armadura nem tiro. Piloto: `_secret_alcove` em
-`stage_03_scene.gd:429` (1UP atrás de Terragor).
+`stage_03_scene.gd` (1UP atrás de Terragor).
 
-**`_secret_alcove` NÃO é um helper compartilhado:** cada fase tem a SUA cópia, e hoje não existe
-versão central (o Plano 17 pode extraí-la). A GEOMETRIA da alcova é a mesma nas fases 03
-(`stage_03_scene.gd:429`) e 04 (`stage_04_scene.gd:360`), mas o SCRIPT do portão não:
-- fase 03: `AbilityGate.new()` (`stages/ability_gate.gd`) com `gate.size` — a peça deste plano,
-  coberta por testes de física com projéteis reais das oito habilidades;
-- fase 04 (e o portão da fase 02): `set_script(_GATE)` com
-  `const _GATE := preload("res://stages/stage_02/ice_gate.gd")`, o gate genérico antigo, sem
-  `size` (shape inline). É pré-existente e NÃO é padrão a copiar.
-**Fase nova: copie a alcova de `stage_03_scene.gd:429` e use `AbilityGate`.** Não copie a da 04: você
-herdaria o script antigo. Migrar a fase 04 (e o `ice_gate` da 02) é decisão do Plano 17, com
-verificação própria; as duas cópias já divergem, não há sincronia a manter.
+**A alcova é UMA peça: `SecretAlcove` (`stages/secret_alcove.gd`).** Era copiada à mão em três
+fases (02, 03, 04) com duas assinaturas; a cópia foi o que espalhou o soft-lock. Hoje a geometria
+inteira (chão, laje, selo, portão, cobertura) sai de `SecretAlcove.build()` e cada fase só declara
+a sua tabela:
+
+```gdscript
+const SECRET_ALCOVES := [
+	{"zone": "z1", "x_in": 3100.0, "x_end": 3400.0, "gate": "Z1_TerragorGate",
+	 "required": "terragor", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
+]
+...
+_floor_seg("Z1", 2900.0, 3100.0, SECRET_ALCOVES[0]["entry_top"])   # catch do poço = entrada
+var a: Dictionary = SECRET_ALCOVES[0]
+SecretAlcove.build(self, a["zone"], a["x_in"], a["x_end"], a["gate"], a["required"], a["gate_script"])
+```
+
+`gate_script = null` ⇒ `AbilityGate` (use isto em fase nova). As fases 02 e 04 passam
+`preload("res://stages/stage_02/ice_gate.gd")` de propósito: a geometria é compartilhada, o portão
+legado delas (abre com qualquer tiro, desde que a habilidade esteja desbloqueada) **não** mudou.
+
+**O gate: `tests/test_secret_alcove.gd`.** Ele anda sobre as tabelas `SECRET_ALCOVES` de todas as
+fases, então uma fase nova entra na verificação só por declarar a sua — e nenhum número é
+redigitado no teste. Mede, a cada 32px: folga de 80px de pé em todo ponto interior, continuidade do
+chão, coluna de saída livre com o pulo de 117.6px passando o topo do poço de entrada, grade ≡32
+(mod 64) e que o portão ainda seja incontornável. O teste também confere o MODELO contra o que
+`build()` constrói de verdade.
 
 ### Padrão da alcova (valores medidos; tops 800/864/928)
 
@@ -241,8 +257,10 @@ não saía (fases 03 e 04). Foi corrigido movendo a laje do teto para deixar a c
 **O ponto cego:** `ability_gate.gd` faz `queue_free()` sob `DebugBoot.bot_enabled`, então o bot nunca
 entra numa alcova e **nenhuma execução automatizada acha defeito lá dentro**. Só conferência de
 geometria acha (`stage_geom` + a aritmética de saída: queda para a coluna, pulo de 117.6 passa o
-topo do poço por folga). Faça essa conta para cada alcova nova. O caminho do bot da 03/04 pula o
-entalhe (`jump_to`, `jump_x 3080`) porque o portão some sob o bot.
+topo do poço por folga) — hoje feita por `tests/test_secret_alcove.gd`, não na mão. A terceira
+cópia (fase 02) seguia com o defeito até esse teste existir. O caminho do bot de cada fase precisa
+PULAR a coluna aberta do portão (`jump_to` com `jump_x` 20px antes da borda), porque o portão some
+sob o bot e o `walk_to` cai no entalhe e trava.
 
 ### Munição: o pickup NÃO é a rede de segurança
 
