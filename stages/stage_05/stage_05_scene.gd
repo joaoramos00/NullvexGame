@@ -425,8 +425,11 @@ func _build_zone2() -> void:
 	var wallL_win_bot := 32.0
 	_solid_block("z2", "Z2_WallL", _Z2_SHAFT_L,
 		(wallL_win_bot + 576.0) * 0.5, 64.0, 576.0 - wallL_win_bot)
-	_solid_block("z2", "Z2_WallL_Upper", _Z2_SHAFT_L,
+	var wall_l_upper := _solid_block("z2", "Z2_WallL_Upper", _Z2_SHAFT_L,
 		(SHAFT_BOTTOM + wallL_win_top) * 0.5, 64.0, wallL_win_top - SHAFT_BOTTOM)
+	# Face externa lisa: sem wall grab, quem sai pela janela nao escala por fora ate
+	# o topo da parede e atravessa o vao de dash — atalho da subida obrigatoria.
+	wall_l_upper.add_to_group("no_wall_grab")
 	# Z2_WallR (do fundo até SHAFT_BOTTOM) e o trecho de cima, do `ShaftSection`,
 	# formam uma parede só até y-800, rente à superfície do piso de pouso: a saída
 	# pra Z3 é POR CIMA dela (a antiga parede parava em -672 e deixava o empuxo
