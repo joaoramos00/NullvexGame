@@ -88,6 +88,11 @@ func _subjects() -> Array:
 		# então `expects_footholds` fica no estrito.
 		{"name": "stage_07_z1", "shaft": _stage_07_shaft(), "expects_footholds": true},
 		{"name": "stage_08_z3", "shaft": _stage_08_shaft(), "expects_footholds": true},
+		# Fase 05: três baffles em 416px de subida, sem saliência nem crumble — nenhuma
+		# faixa legal para saliência entre baffles de 192 num interior de 384 (vão
+		# livre, entalamento e faixa de baffle oposto não têm y em comum).
+		{"name": "stage_05_z2", "shaft": _stage_05_shaft(), "expects_footholds": false,
+		 "rests_are_baffles": true},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -238,6 +243,26 @@ func _stage_08_shaft() -> ShaftSection:
 	s.footholds  = _STAGE_08.SHAFT_FOOTHOLDS
 	s.spikes     = []
 	s.crumbles   = _STAGE_08.SHAFT_CRUMBLES
+	return s
+
+# Fase 05 (Galerix): o TOPO da coluna de updraft, y-800..-384. Não é um shaft novo
+# de ponta a ponta: o empuxo da Z2 leva o player até SHAFT_BOTTOM e dali são 416px de
+# wall jump. Interior 384 com baffle de 192 (vão livre 192), sem boca (sai por cima
+# da parede direita, rente ao piso de pouso) e SEM tampa (`ceiling_gap` = interior).
+# O fundo do envelope não é piso, é onde o vento solta: a fonte "fundo" do modelo de
+# cadência faz o papel do player chegando ali com o pulo do empuxo.
+const _STAGE_05 := preload("res://stages/stage_05/stage_05_scene.gd")
+
+func _stage_05_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = _STAGE_05.SHAFT_RECT
+	s.mouth_rect = _STAGE_05.SHAFT_MOUTH
+	s.ceiling_gap = _STAGE_05.SHAFT_CEIL_GAP
+	s.plat_depth = _STAGE_05.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_05.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_05.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_05.SHAFT_CRUMBLES
 	return s
 
 # ─── API do gate ──────────────────────────────────────────────────────────────
@@ -518,7 +543,12 @@ func _subject_guard_error(subj: Dictionary) -> String:
 		return "tabela de baffles vazia (layout não carregou?)"
 	if shaft.footholds.is_empty() and bool(subj.get("expects_footholds", true)):
 		return "tabela de saliências vazia, mas o sujeito declara ter saliência (layout não carregou?)"
-	if shaft.footholds.is_empty() and shaft.crumbles.is_empty():
+	# `rests_are_baffles`: o sujeito DECLARA que os descansos são os próprios baffles
+	# (fase 05: três baffles em 416px, sem saliência nem crumble). A tabela de baffles
+	# vazia já foi barrada acima, então o detector de "layout não carregou" continua
+	# de pé; só a exigência de um descanso EXTRA é dispensada, e só a quem declara.
+	if shaft.footholds.is_empty() and shaft.crumbles.is_empty() \
+			and not bool(subj.get("rests_are_baffles", false)):
 		return "sem saliência E sem crumble: a subida não tem um único descanso (layout não carregou?)"
 	return ""
 
@@ -942,6 +972,21 @@ func _test_subject_guard_requires_footholds() -> void:
 		_fail("guarda: default de expects_footholds não é estrito")
 	else:
 		print("PASS: guarda — default de expects_footholds é estrito")
+	# Sem footholds E sem crumbles: só passa quem declara `rests_are_baffles`.
+	shaft.crumbles = []
+	if _subject_guard_error({"name": "x", "shaft": shaft, "expects_footholds": false}) == "":
+		_fail("guarda: sem saliência e sem crumble passou sem declarar rests_are_baffles")
+	elif _subject_guard_error({"name": "x", "shaft": shaft, "expects_footholds": false,
+			"rests_are_baffles": true}) != "":
+		_fail("guarda: rests_are_baffles não dispensou o descanso extra")
+	else:
+		print("PASS: guarda — sem saliência/crumble só passa com rests_are_baffles declarado")
+	shaft.wall_plats = []
+	if _subject_guard_error({"name": "x", "shaft": shaft, "expects_footholds": false,
+			"rests_are_baffles": true}) == "":
+		_fail("guarda: rests_are_baffles dispensou a tabela de baffles vazia")
+	else:
+		print("PASS: guarda — rests_are_baffles não dispensa a tabela de baffles")
 	shaft.free()
 
 # Folga de pé: 80px é a altura do corpo. 64 entala, 96 não. O crumble tem 32px de
