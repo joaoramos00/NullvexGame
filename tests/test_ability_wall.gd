@@ -5,6 +5,13 @@ extends Node
 
 var _fail := 0
 
+# Captura erros do motor: a dupla conexao do mesmo callable NAO muda a contagem de
+# conexoes (a primeira sobrevive), so deixa um erro no log; este Logger o torna assertavel.
+class _ErrCatcher extends Logger:
+	var count := 0
+	func _log_error(_f: String, _fn: String, _l: int, _c: String, _r: String, _e: bool, _t: int, _bt: Array) -> void:
+		count += 1
+
 func _check(cond: bool, msg: String) -> bool:
 	if cond:
 		print("PASS: ", msg)
@@ -30,6 +37,7 @@ func _ready() -> void:
 	test_emite_uma_vez()
 	await test_some_sob_bot()
 	await test_projetil_real_abre()
+	await test_projetil_real_abre_sem_detector_previo()
 	if _fail > 0:
 		print("FAILED: %d" % _fail)
 		get_tree().quit(1)
@@ -129,7 +137,16 @@ func test_projetil_real_abre() -> void:
 	w._ensure_shapes()
 	var det := w.get_node("HitDetector") as Area2D
 	det.area_entered.connect(w._on_hit)
+	var catcher := _ErrCatcher.new()
+	OS.add_logger(catcher)
 	add_child(w)
+	OS.remove_logger(catcher)
+	_check(catcher.count == 0, "montar com detector pre-ligado nao gera erro de conexao duplicada (guarda is_connected)")
+	# Exatamente UMA conexao: sem a guarda is_connected, a segunda conexao do mesmo
+	# callable e rejeitada (erro no log) e a primeira sobrevive, entao so a contagem acusa.
+	_check(det.area_entered.get_connections().size() == 1, "detector tem exatamente 1 conexao a _on_hit")
+	_check(det.collision_layer == 0, "detector: collision_layer == 0")
+	_check(det.collision_mask == 8, "detector: collision_mask == 8")
 	var p: Area2D = load("res://characters/ranged/player_ice_arrow.gd").new()
 	p.set("dir", 1.0)
 	p.global_position = Vector2(500.0, 0.0)
@@ -137,6 +154,26 @@ func test_projetil_real_abre() -> void:
 	for i in 6:
 		await get_tree().physics_frame
 	_check(not is_instance_valid(w) or w.is_queued_for_deletion(), "projetil real do poder certo abre (detector pre-ligado)")
+	if is_instance_valid(w):
+		w.queue_free()
+	if is_instance_valid(p):
+		p.queue_free()
+
+func test_projetil_real_abre_sem_detector_previo() -> void:
+	# Modo de falha real do projeto: add_child ANTES de existir HitDetector.
+	GameManager.reset()
+	GameManager.unlock_ability("cryovex")
+	var w := AbilityWall.new()
+	w.required_ability = "cryovex"
+	w.global_position = Vector2(500.0, 0.0)
+	add_child(w)
+	var p: Area2D = load("res://characters/ranged/player_ice_arrow.gd").new()
+	p.set("dir", 1.0)
+	p.global_position = Vector2(500.0, 0.0)
+	add_child(p)
+	for i in 6:
+		await get_tree().physics_frame
+	_check(not is_instance_valid(w) or w.is_queued_for_deletion(), "projetil real abre parede sem detector previo")
 	if is_instance_valid(w):
 		w.queue_free()
 	if is_instance_valid(p):
