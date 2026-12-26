@@ -358,20 +358,23 @@ func _crusher(n: String, cx: float, wait_t: float = 1.2) -> void:
 # ALCOVA SECRETA sob o piso (padrão do stage 02), selada por gate de habilidade
 # construído em código (ice_gate genérico) e coberta por SecretCover.
 func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String, required: String) -> void:
-	_floor_seg(zone, x_in, x_end, FLOOR_Y, 1)                        # teto da alcova (800..864)
-	_floor_seg(zone, x_in, x_end, FLOOR_Y + 256.0)                   # chão (top 1056)
-	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y + 64.0, 3)         # selo direito
-	_floor_seg(zone, x_in + 64.0, x_in + 128.0, FLOOR_Y + 160.0, 1)  # degrau de escape (top 960)
+	# Teto fino (800..832) começando em x_in+64: a coluna do portão fica ABERTA em cima,
+	# senão o vão de saída (pit topo 864 vs teto 800..864) mede 32px < corpo de 80px.
+	# Interior x_in+64..x_end-64, chão topo 928, vão livre 96. Saída: da coluna (pé 928)
+	# o pulo de 117.6 chega a 810 e passa o topo do poço (864). Topo do gate = 864 (rente ao poço).
+	_solid_block(zone, "%s_Roof" % gate_name, (x_in + 64.0 + x_end) * 0.5, FLOOR_Y + 16.0, x_end - x_in - 64.0, 32.0)
+	_floor_seg(zone, x_in, x_end, FLOOR_Y + 128.0, 1)                # chão da alcova (top 928)
+	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y, 3)                # selo direito (800..992)
 	var gate := StaticBody2D.new()
 	gate.name = gate_name
 	gate.set_script(_GATE)
 	gate.set("required_ability", required)
 	gate.collision_layer = 1
 	gate.collision_mask = 0
-	gate.position = Vector2(x_in + 32.0, FLOOR_Y + 160.0)
+	gate.position = Vector2(x_in + 32.0, FLOOR_Y + 96.0)
 	var gcs := CollisionShape2D.new()
 	var gsh := RectangleShape2D.new()
-	gsh.size = Vector2(64.0, 192.0)
+	gsh.size = Vector2(64.0, 64.0)
 	gcs.shape = gsh
 	gate.add_child(gcs)
 	var det := Area2D.new()
@@ -390,7 +393,7 @@ func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String, 
 	cover.name = gate_name + "Cover"
 	cover.set("tex", _cached_override_tex(_zone_tile_path(zone)))
 	cover.z_index = 7
-	cover.set("rects", [Rect2(x_in + 64.0, FLOOR_Y + 64.0, x_end - x_in - 128.0, 192.0)])
+	cover.set("rects", [Rect2(x_in + 64.0, FLOOR_Y + 32.0, x_end - x_in - 128.0, 96.0)])
 	add_child(cover)
 	gate.connect("gate_destroyed", func():
 		if is_instance_valid(cover):
@@ -405,7 +408,7 @@ func _build_zone1() -> void:
 	_fp("Z1_FP1", "z1", 1200.0, 3, 5, 3)          # 1200–1904, plat 1392–1712 topo 736
 	_floor_seg("Z1", 1904.0, 2600.0, FLOOR_Y)
 	_floor_seg("Z1", 2600.0, 2900.0, FLOOR_Y)
-	_floor_seg("Z1", 2900.0, 3100.0, FLOOR_Y + 96.0)     # catch do poço (entrada da alcova)
+	_floor_seg("Z1", 2900.0, 3100.0, FLOOR_Y + 64.0)     # catch do poço, topo 864 (entrada da alcova)
 	_secret_alcove("z1", 3100.0, 3400.0, "Z1_VoltrixGate", "voltrix")
 	_deadly_gap("Z1", 3400.0, 4800.0, 4200.0, 4380.0)    # vão pulável, mas com sucção
 	_well_zone("Z1_Well1", Vector2(4290.0, 620.0), 200.0, 240.0)

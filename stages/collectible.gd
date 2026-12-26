@@ -2,7 +2,7 @@ extends Area2D
 class_name Collectible
 
 # Valores fixos: as .tscn guardam o int (3 e 5 eram itens da Zara, removidos).
-enum Type { HEART = 0, SUBTANK = 1, ARMOR_ZAEL = 2, SHOT_ZAEL = 4, LIFE_UP = 6 }
+enum Type { HEART = 0, SUBTANK = 1, ARMOR_ZAEL = 2, SHOT_ZAEL = 4, LIFE_UP = 6, ABILITY_AMMO = 7 }
 
 const COLORS := {
     Type.HEART:       Color.RED,
@@ -10,9 +10,13 @@ const COLORS := {
     Type.ARMOR_ZAEL:  Color.GOLD,
     Type.SHOT_ZAEL:   Color.GREEN,
     Type.LIFE_UP:     Color.WHITE,
+    Type.ABILITY_AMMO: Color.ORANGE,
 }
 
 @export var collectible_type: Type = Type.HEART
+## Chave de "já coletado" por fase. IGNORADO por ABILITY_AMMO (o único não
+## permanente: reaparece a cada entrada, sem registro por fase) — não o preencha
+## nas .tscn desse tipo, lê como se o pickup fosse por fase e não é.
 @export var stage_id: int = 0
 @export var subtank_index: int = 0
 @export var armor_piece: String = ""
@@ -48,6 +52,10 @@ func _collect() -> void:
             GameManager.unlock_zael_shot(ability_id)
         Type.LIFE_UP:
             GameManager.collect_life_up(stage_id)
+        Type.ABILITY_AMMO:
+            var sel: String = GameManager.selected_boss_ability
+            if sel != "" and GameManager.boss_abilities_unlocked.has(sel):
+                GameManager.refill_ability_ammo(sel)
 
 func _already_collected() -> bool:
     match collectible_type:
@@ -61,4 +69,6 @@ func _already_collected() -> bool:
             return GameManager.zael_shot_types.has(ability_id)
         Type.LIFE_UP:
             return GameManager.collected_life_ups.has(stage_id)
+        Type.ABILITY_AMMO:
+            return false  # único não permanente: reaparece a cada entrada na fase
     return false

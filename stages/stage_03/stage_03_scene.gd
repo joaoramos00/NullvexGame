@@ -10,6 +10,7 @@ extends "res://stages/stage_scene.gd"
 
 const _SHOCK_RAIL := preload("res://stages/stage_03/shock_rail.gd")
 const _BOLT := preload("res://stages/stage_03/bolt_strike.gd")
+const _COVER := preload("res://stages/secret_cover.gd")
 const _MOVPLAT := preload("res://stages/stage_01/moving_platform.gd")
 const _ARC := {
 	"guard":   preload("res://characters/enemies/stage_03/enemy_volt_guard.tscn"),
@@ -28,12 +29,70 @@ const _CORR_INTERIOR := 192.0
 
 const _CP1_ENTRY_X := 9600.0
 const _CP1_EXIT_X := 10400.0
+## Respawn do checkpoint de corredor = `exit_x + CP_RESPAWN_DX`. É constante para
+## `tests/test_shaft_dims.gd` ler o valor REAL em vez de redigitar o offset: mudar
+## o deslocamento aqui tem de ser visto pela checagem de lado de entrada.
+const CP_RESPAWN_DX := 128.0
 const _CP2_ENTRY_X := 15200.0
 const _CP2_EXIT_X := 16000.0
 const _CP3_ENTRY_X := 19200.0
 const _CP3_EXIT_X := 20000.0
 const _BOSS_L := 20000.0
 const _BOSS_R := 21400.0
+
+# ── Subida obrigatória da Z3 (ShaftSection) ──────────────────────────────────
+# Medido com `--geom=03` antes de escrever: a Z3 entra com piso corrido de
+# x10400 a x11600 (`Z3_Floor_10400`, y800..992) e o poço recuperável só começa
+# em 11600. Os 1200px desse trecho são o único vão da zona com folga e sem
+# colectável (o Coração está em 13050, sobre o degrau 12800–13300).
+#
+# Arranjo (parede obrigatória no caminho principal, não torre opcional):
+#   · x11200–11264 = parede do piso (y800) até o topo da boca (y-992). O trecho
+#     y448..992 é da stage (`Z3_ShaftWall`); de 448 pra cima é a parede direita
+#     do próprio ShaftSection. Vedada: não há como passar por baixo nem por cima
+#     sem escalar.
+#   · interior 10688–11200 (512px) com baffles de 320 ⇒ vão livre de 192 = alcance
+#     de pulo no grid. Aberto EMBAIXO (fundo do envelope em y448, a superfície do
+#     teto da zona): o player entra andando pelo chão e escala a face da parede.
+#   · boca de 96px alinhada à DIREITA (11104–11200): sai-se no topo da parede, e
+#     não do lado oposto — é o que faz a travessia acontecer POR CIMA dela.
+#   · descida pela calha 11264–11456, fechada à direita por `Z3_ShaftChuteR`
+#     (y-992..448, pendurada no teto): quem passa por cima desce ali e reencontra
+#     o piso da zona.
+# Sem espinho instant-kill (decisão 7 do desenho: na fase 03 perigo dói, não
+# mata — o elemento letal da subida é a queda). A diferenciação vem de baffle,
+# saliência, crumble e dos trilhos elétricos da própria fase, presos aos baffles.
+const SHAFT_RECT := Rect2(10688.0, -576.0, 512.0, 1024.0)   # interior 512, fundo y448
+const SHAFT_MOUTH := Rect2(11104.0, -992.0, 96.0, 416.0)    # boca à direita
+const SHAFT_PLAT_DEPTH := 320.0                             # vão livre 512-320 = 192
+const SHAFT_WALL_X := 11200.0                               # face esquerda da parede obrigatória
+const SHAFT_WALL_W := 64.0
+const SHAFT_CHUTE_X := 11456.0                              # parede direita da calha de descida
+# Vão aberto no teto da zona. Vive aqui e é LIDO por `_CEIL03_SEGS` — o número
+# não é redigitado lá. (Não confundir com `ShaftSection.ceiling_gap`, que é o vão
+# da tampa do próprio shaft: lá vale o default, a boca.)
+const SHAFT_CEIL_GAP_L := 10688.0   # = SHAFT_RECT.position.x
+const SHAFT_CEIL_GAP_R := 11520.0   # = face direita da Z3_ShaftChuteR
+const SHAFT_RESPAWN := Vector2(10560.0, 768.0)              # Review Focus 1: lado de ENTRADA
+# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64); cadência 320 (a da
+# fase 01 é ~448, e "sete escadas iguais" é anti-objetivo). Espinhos SEMPRE false.
+const SHAFT_WALL_PLATS := [
+	["Z3ShaftPlat1", "L", 352.0, false],
+	["Z3ShaftPlat2", "R", 32.0, false],
+	["Z3ShaftPlat3", "L", -288.0, false],
+]
+# [nome, wall_x (face real), cy, lado, h] — respiros entre baffles.
+const SHAFT_FOOTHOLDS := [
+	["Z3ShaftFoot1", 10688.0, 192.0, "L", 64.0],    # topo 160
+	["Z3ShaftFoot2", 11200.0, -128.0, "R", 64.0],   # topo -160
+	["Z3ShaftFoot3", 11200.0, -384.0, "R", 64.0],   # topo -416, última antes da boca
+]
+# [nome, cx, topo, w] — pousos transitórios no meio do vão (atalho, nunca a
+# única rota: a subida fecha só com parede + baffle).
+const SHAFT_CRUMBLES := [
+	["Z3ShaftCrumble1", 10944.0, 224.0, 128.0],
+	["Z3ShaftCrumble2", 10944.0, -96.0, 128.0],
+]
 
 # Roster elétrico por zona: kind (chave de _ARC) → posições. Progressão:
 # Z1 ensina guard/kite/jumper e apresenta a coil no fim; Z2 = runners e
@@ -53,7 +112,7 @@ const Z2_ENEMIES := {
 }
 const Z3_ENEMIES := {
 	"guard":  [Vector2(10600, 760), Vector2(13450, 760)],
-	"relay":  [Vector2(11200, 560), Vector2(12700, 540)],
+	"relay":  [Vector2(11700, 560), Vector2(12700, 540)],   # 1º era 11200 (dentro da parede do shaft); 10560 ficava em cima do respawn
 	"kite":   [Vector2(14800, 560)],
 	"jumper": [Vector2(12500, 760)],
 	"coil":   [Vector2(14500, 760)],
@@ -145,7 +204,7 @@ func _make_corridor(name_prefix: String, entry_x: float, exit_x: float, checkpoi
 	corr.save_checkpoint = true
 	corr.heal_on_entry = false
 	corr.checkpoint_index = checkpoint_index
-	corr.checkpoint_respawn_x = exit_x + 128.0
+	corr.checkpoint_respawn_x = exit_x + CP_RESPAWN_DX
 	corr.cam_center = Vector2(entry_x + width * 0.5, mid_y)
 	corr.cam_zoom = 2.0
 	corr.glass_lateral_x = entry_x - 64.0
@@ -367,12 +426,54 @@ func _bolt(n: String, x: float, surface_y: float, phase: float = 0.0, height: fl
 
 # Z1 — condutores: trilhos eletrificados pulsantes no piso (ensino: 1 isolado,
 # depois 2 alternados) + ilha elevada.
+# ALCOVA do 1UP sob o piso 3100–3400, selada por AbilityGate de Terragor (a
+# fraqueza do Voltrix). Só guarda o prêmio: o caminho (piso topo 800) segue
+# inteiro por cima, então o portão nunca tranca a progressão.
+# Interior x 3164–3336 (vão 96), chão topo 928, teto fino 800–832; coluna do portão 3100–3164 aberta.
+func _secret_alcove(zone: String, x_in: float, x_end: float, gate_name: String, required: String) -> void:
+	# Teto fino (800..832) começando em x_in+64: a coluna do portão fica ABERTA em cima,
+	# senão o vão de saída (pit topo 864 vs teto 800..864) mede 32px < corpo de 80px.
+	# Interior x_in+64..x_end-64, chão topo 928, vão livre 96. Saída: da coluna (pé 928)
+	# o pulo de 117.6 chega a 810 e passa o topo do poço (864). Topo do gate = 864 (rente ao poço).
+	_solid_block(zone, "%s_Roof" % gate_name, (x_in + 64.0 + x_end) * 0.5, FLOOR_Y + 16.0, x_end - x_in - 64.0, 32.0)
+	_floor_seg(zone, x_in, x_end, FLOOR_Y + 128.0, 1)                # chão da alcova (top 928)
+	_floor_seg(zone, x_end - 64.0, x_end, FLOOR_Y, 3)                # selo direito (800..992)
+	var gate := AbilityGate.new()
+	gate.name = gate_name
+	gate.required_ability = required
+	gate.collision_layer = 1
+	gate.collision_mask = 0
+	gate.size = Vector2(64.0, 64.0)
+	gate.position = Vector2(x_in + 32.0, FLOOR_Y + 96.0)
+	var det := Area2D.new()
+	det.name = "HitDetector"
+	var dcs := CollisionShape2D.new()
+	dcs.name = "CollisionShape2D"
+	var dsh := RectangleShape2D.new()
+	dsh.size = Vector2(192.0, 192.0)
+	dcs.shape = dsh
+	det.add_child(dcs)
+	gate.add_child(det)
+	gate.set_meta("lava_override", _zone_tile_path(zone))
+	add_child(gate)
+	var cover: Node2D = _COVER.new()
+	cover.name = gate_name + "Cover"
+	cover.set("tex", _cached_override_tex(_zone_tile_path(zone)))
+	cover.z_index = 7
+	cover.set("rects", [Rect2(x_in + 64.0, FLOOR_Y + 32.0, x_end - x_in - 128.0, 96.0)])
+	add_child(cover)
+	gate.gate_destroyed.connect(func():
+		if is_instance_valid(cover):
+			cover.queue_free())
+
 func _build_zone1() -> void:
 	_floor_seg("Z1", 0.0, 1200.0, FLOOR_Y)
 	_fp("Z1_FP1", "z1", 1200.0, 3, 5, 3)         # 1200–1904, plat 1392–1712 topo 736
 	_floor_seg("Z1", 1904.0, 2600.0, FLOOR_Y)
 	_shock_rail("Z1_Rail1", 2260.0, FLOOR_Y, 320.0)
-	_recoverable_pit("Z1", 2600.0, 3400.0, 2900.0, 3100.0)
+	_floor_seg("Z1", 2600.0, 2900.0, FLOOR_Y)
+	_floor_seg("Z1", 2900.0, 3100.0, FLOOR_Y + 64.0)     # catch do poço, topo 864 (entrada da alcova)
+	_secret_alcove("z1", 3100.0, 3400.0, "Z1_TerragorGate", "terragor")
 	_floor_seg("Z1", 3400.0, 4800.0, FLOOR_Y)
 	_shock_rail("Z1_Rail2", 3760.0, FLOOR_Y, 320.0, 0.0)
 	_shock_rail("Z1_Rail3", 4360.0, FLOOR_Y, 320.0, 1.65)   # alternado com o Rail2
@@ -400,7 +501,7 @@ func _build_zone2() -> void:
 func _build_zone3() -> void:
 	_floor_seg("Z3", 10400.0, 11600.0, FLOOR_Y)
 	_bolt("Z3_Bolt1", 11000.0, FLOOR_Y, 0.0)
-	_bolt("Z3_Bolt2", 11350.0, FLOOR_Y, 1.1)
+	_bolt("Z3_Bolt2", 11550.0, FLOOR_Y, 1.1)   # era 11350: caía na calha de descida do shaft
 	_recoverable_pit("Z3", 11600.0, 12400.0, 11900.0, 12100.0)
 	_floor_seg("Z3", 12400.0, 12800.0, FLOOR_Y)
 	_step_up("Z3", 12800.0, 13300.0)
@@ -411,6 +512,60 @@ func _build_zone3() -> void:
 	_recoverable_pit("Z3", 13600.0, 14400.0, 13900.0, 14100.0)
 	_floor_seg("Z3", 14400.0, 15200.0, FLOOR_Y)
 	_bolt("Z3_Bolt6", 14750.0, FLOOR_Y, 0.2)
+	_build_zone3_shaft()
+
+# Subida obrigatória da Z3. Ver o bloco SHAFT_* no topo para o arranjo medido.
+func _build_zone3_shaft() -> void:
+	# Trecho da parede obrigatória abaixo do teto (de 448 ao chão). É a face que
+	# o player agarra para sair do piso: jamais em "no_wall_grab".
+	_solid_block("z3", "Z3_ShaftWall", SHAFT_WALL_X + SHAFT_WALL_W * 0.5, 720.0,
+		SHAFT_WALL_W, 544.0)
+	# Parede direita da calha de descida: pendurada no teto (fundo em y448), para
+	# o piso seguir passável por baixo. Sem ela, quem cai do topo pela direita
+	# pousa sobre a LINHA de colisão do teto (SegmentShape2D em y416).
+	_solid_block("z3", "Z3_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
+		SHAFT_WALL_W, 1440.0)
+	# Borda esquerda da tampa do shaft. Sem ela, um overshoot comum na saída da
+	# boca cai em Mouth_Wall_L (-992), depois no teto da tampa (-608, de 10688 a
+	# 11104) e, andando à esquerda, desce no topo da Shaft_Wall_L (-576) e despenca
+	# sobre a LINHA de colisão do teto (y416) — o player fica em pé dentro da rocha
+	# desenhada, do lado de ENTRADA. Esta torre espelha a Mouth_Wall_L: a tampa
+	# vira bolso em U entre duas paredes agarráveis de 384px, de onde se sobe de
+	# volta por wall jump. Fecha o caso sem mexer na colisão do teto da fase.
+	_solid_block("z3", "Z3_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
+		-784.0, SHAFT_WALL_W, 416.0)
+	var shaft := ShaftSection.new()
+	shaft.name = "Z3Shaft"
+	shaft.tileset = _cached_override_tex(_zone_tile_path("z3"))
+	shaft.outside_fill = 0.0        # sobe em céu aberto: fora das paredes não há rocha
+	shaft.shaft_rect = SHAFT_RECT
+	shaft.mouth_rect = SHAFT_MOUTH
+	shaft.plat_depth = SHAFT_PLAT_DEPTH
+	shaft.wall_plats = SHAFT_WALL_PLATS
+	shaft.footholds = SHAFT_FOOTHOLDS
+	shaft.spikes = []               # decisão 7: fase 03 não tem instant-kill
+	shaft.crumbles = SHAFT_CRUMBLES
+	shaft.shaft_mode_requested.connect(_on_shaft_mode)
+	shaft.player_reached_top.connect(_on_shaft_topped)
+	add_child(shaft)
+	shaft.setup(_player)
+	# Identidade da Z3 nos descansos: a crosta dos dois baffles de baixo pulsa
+	# (dano 3, não mata; congelado DESLIGADO no modo bot). A tira cobre só a metade
+	# EXTERNA do baffle — o canto junto à parede segue sendo pouso seguro.
+	_shock_rail("Z3_ShaftRail1", 10912.0, 352.0, 192.0, 0.0)
+	_shock_rail("Z3_ShaftRail2", 10976.0, 32.0, 192.0, 1.1)
+
+func _on_shaft_mode(active: bool) -> void:
+	if _cam_ctrl != null:
+		_cam_ctrl.set_shaft_mode(active)
+
+# Review Focus 1: chegar ao topo grava o respawn do LADO DE ENTRADA da parede.
+# Morrer lá em cima devolve o player ao pé da subida, nunca do lado de saída
+# (onde ele não teria como avançar nem como morrer de novo). O índice 1 é o do
+# CP1; se o CP2 já passou, não regride.
+func _on_shaft_topped() -> void:
+	if StageManager.checkpoint_index <= 1:
+		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
 
 # Z4 — capacitores: abismo com plataforma ELETRIFICADA no meio (cruza na janela
 # desligada), trilho rápido e vão pulável limpo no fim.
@@ -472,7 +627,11 @@ const _CEIL03_SEGS := {
 		[7232.0, 9600.0, 448.0],
 	],
 	"Z3": [
-		[10400.0, 12736.0, 448.0],
+		# Vão da subida obrigatória (SHAFT_CEIL_GAP_L/R). A tabela é colisão E
+		# fonte do desenho por marching-squares, então tirar as linhas daqui é o
+		# que abre o teto de verdade, arte inclusa.
+		[10400.0, SHAFT_CEIL_GAP_L, 448.0],
+		[SHAFT_CEIL_GAP_R, 12736.0, 448.0],
 		[12736.0, 13376.0, 384.0],  # degrau do Coração
 		[13376.0, 15200.0, 448.0],
 	],
