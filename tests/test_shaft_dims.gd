@@ -1736,9 +1736,12 @@ func _respawn_subjects() -> Array:
 		# subida ao chegar no topo, e é esse respawn que a invariante mede.
 		["stage_06 topo do shaft", (_STAGE_06.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_06.SHAFT_WALL_X, (_STAGE_06.SHAFT_RECT as Rect2).get_center().x],
-		# Fase 07: idem. O CP1 dela (corredor 3136–4032) fica antes da parede
-		# (x6912); é o `_on_shaft_topped` que troca a posição dele pela do pé da
-		# subida ao chegar no topo, e é esse respawn que a invariante mede.
+		# Fase 07: ÚNICA do rollout em que a subida vem ANTES do CP1 — a parede fica
+		# em x1984 e o corredor do CP1 só começa em 3136. Então aqui o
+		# `_on_shaft_topped` não troca a posição de um checkpoint que já exista: ele
+		# GRAVA o índice 1 pela primeira vez, no pé da subida, e o corredor do CP1
+		# depois o sobrescreve (mesmo índice, mais à frente). É esse respawn do topo
+		# que a invariante mede.
 		["stage_07 topo do shaft", (_STAGE_07.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_07.SHAFT_WALL_X, (_STAGE_07.SHAFT_RECT as Rect2).get_center().x],
 	]

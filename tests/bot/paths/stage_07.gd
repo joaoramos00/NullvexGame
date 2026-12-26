@@ -1,6 +1,6 @@
 # tests/bot/paths/stage_07.gd — segmentos do caminho da fase 07 (Luxar, luz).
 # Piso CONTÍNUO de ponta a ponta (medido com `stage_geom.tscn -- --geom=07`), com DUAS
-# exceções abertas pelo Plano 17: a parede obrigatória da subida da Z2 (x6912–6976, do
+# exceções abertas pelo Plano 17: a parede obrigatória da subida da Z1 (x1984–2048, do
 # piso ao topo da boca) e o poço/alcova do portão do Umbraex no fim da Z3.
 # O resto do que a fase tem é perigo e gate, e tudo isso fica inerte no bot —
 # feixes de luz (light_beam), zona de visão reduzida (vision_limit_zone), interruptores
@@ -32,8 +32,9 @@ func path() -> Array:
 		#   calha      2048-2240, fechada à direita pela Z1_ShaftChuteR (fundo 448,
 		#              então o piso segue passável por baixo dela)
 		# A subida fica ANTES da armadura de pernas (Z2_ArmorLedge, x5100) de
-		# propósito: com ela no bolso o segundo toque de pulo no ar vira caminhada no
-		# ar e a escada de agarres desaba (ver a nota em stage_07_scene.gd).
+		# propósito: com ela no bolso o `wall_cross` DESTE BOT desaba, porque ele toca
+		# pulo a cada frame e gasta a caminhada no ar (ver a nota em
+		# stage_07_scene.gd). Não é bypass de jogador — é navegação de bot.
 		{"t": "zone", "n": 6},
 		# Encosta na face x1984; o alvo 10px além fecha pela TOL de 24.
 		{"t": "walk_to", "x": 1974.0},

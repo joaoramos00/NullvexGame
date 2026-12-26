@@ -59,18 +59,29 @@ const _ALCOVE_WELL_X := 9984.0
 # cada zona correndo plano em y300. A subida nasce no vão que `_CEIL07_SEGS` abre
 # entre SHAFT_CEIL_GAP_L/R e sobe em céu aberto (`outside_fill = 0`).
 #
-# POR QUE NA Z1, e não no trecho vazio da Z2 (5288–8000), que é o maior da fase:
-# a `Z2_ArmorLedge` (x5020–5180) dá a ARMADURA DE PERNAS, e perna = pulo duplo que
-# vira caminhada no ar de 0.6s (`characters/ranged/zael.gd`). Uma subida
-# obrigatória de wall-jump montada DEPOIS dela só é exercitada com a habilidade
-# que a desfigura: o segundo toque de pulo no ar zera a velocidade vertical e o
-# player FLUTUA em vez de chutar a parede. Medido, não suposto — com a armadura no
-# bolso a escada de agarres da mesma geometria cai de 709·475·344 para
-# 709·651·520 e a travessia sai 170px baixa demais (`BOT_STUCK:wall_cross@5199`,
-# com o trace `DBG_WC ... vy=0 w=false f=false` da flutuação). E, pior que o bot: a
-# armadura é OPCIONAL, então uma subida obrigatória atrás dela seria desenhada em
-# cima de um item que metade dos jogadores não terá. Na Z1 a subida acontece com o
-# kit nu — exatamente o modelo que `tests/test_shaft_dims.gd` mede.
+# POR QUE NA Z1, e não no trecho vazio da Z2 (5288–8000), que é o maior da fase.
+# Duas razões, e a ordem importa porque a primeira é a de DESENHO:
+#
+#  1. A `Z2_ArmorLedge` (x5020–5180) dá a ARMADURA DE PERNAS, e ela é OPCIONAL —
+#     fica num desvio elevado. Uma subida obrigatória montada DEPOIS dela só seria
+#     exercitada no estado COM armadura, enquanto metade dos jogadores chega sem.
+#     Na Z1 a subida acontece com o kit nu, que é exatamente o que
+#     `tests/test_shaft_dims.gd` modela (nenhum apoio extra, nenhuma habilidade).
+#  2. Com a armadura no bolso, a NAVEGAÇÃO DESTE BOT desaba. O `wall_cross` de
+#     `tests/bot/stage_bot.gd` toca pulo a cada frame enquanto está na parede, e
+#     perna = um pulo no ar por pulo (`characters/ranged/zael.gd:272-275`) cuja
+#     caminhada zera `velocity.y` enquanto o timer corre
+#     (`characters/base/character_base.gd:178-180`). O toque extra GASTA essa
+#     caminhada e o bot fica flutuando em vez de chutar: medido, a escada de
+#     agarres da mesma geometria cai de 709·475·344 para 709·651·520 e a travessia
+#     sai 170px baixa demais (`BOT_STUCK:wall_cross@5199`, trace
+#     `DBG_WC ... vy=0 w=false f=false`).
+#
+#     ISSO NÃO É BYPASS DE JOGADOR, e a distinção é importante para quem copiar
+#     esta nota: a caminhada no ar dura ~0.6s, não ganha altura nenhuma e não
+#     abre caminho por cima nem por baixo da parede obrigatória. Quem tem perna
+#     sobe a mesma parede, só com uma pausa a mais no ar. O que quebra é a
+#     navegação cega do bot, não a fase.
 # A janela é o vão entre os dois feixes retos da Z1 (áreas medidas em 1052–1148 e
 # 2352–2448): 1204px livres, e o envelope inteiro (tampa 1408 → face direita da
 # calha 2304) cabe com 260px de pista de entrada depois do primeiro feixe.
@@ -142,9 +153,19 @@ const SHAFT_CRUMBLES := [
 ]
 
 # Roster de luz por zona: kind (chave de _LUXAR_ROSTER) → posições.
+# O `guard` ficava em x1400, a 56px do respawn do shaft (`SHAFT_RESPAWN` x1344):
+# quem morresse no alto da subida reaparecia encostado nele. Mudou para x900, no
+# trecho entre o `cub` de 700 e o primeiro feixe (1052–1148), longe tanto do
+# respawn quanto da câmara de entrada do shaft (que começa em 1472).
+# O segundo `cub` ficava em x2100, DENTRO da calha de descida (2048–2240): quem
+# saísse do topo da subida obrigatória pousava em cima dele, e levar dano ao
+# aterrissar de uma escalada é golpe sem resposta possível — a mesma injustiça
+# do caso do respawn, só que chegando por vontade em vez de por morte. Mudou
+# para x2550, depois do segundo feixe (2352–2448) e longe do pickup de munição
+# em x2144.
 const Z1_ENEMIES := {
-	"cub":   [Vector2(700.0, 760.0), Vector2(2100.0, 760.0)],
-	"guard": [Vector2(1400.0, 760.0)],
+	"cub":   [Vector2(700.0, 760.0), Vector2(2550.0, 760.0)],
+	"guard": [Vector2(900.0, 760.0)],
 	"ram":   [Vector2(2700.0, 760.0)],
 }
 const Z2_ENEMIES := {
@@ -520,10 +541,21 @@ func _on_shaft_mode(active: bool) -> void:
 		_cam_ctrl.set_shaft_mode(active)
 
 # Chegar ao topo grava o respawn do LADO DE ENTRADA da parede: morrer lá em cima
-# devolve o player ao pé da subida, nunca do lado de saída. O shaft fica DEPOIS do
-# CP1 (índice 1, corredor 3136–4032) e ANTES do CP2 (índice 2), por isso o guarda
-# é `<= 1`: a posição do CP1 só passa a valer depois, e o CP2 sobrescreve com
-# índice 2 sem que este nó volte a mexer.
+# devolve o player ao pé da subida, nunca do lado de saída.
+#
+# Esta é a ÚNICA fase do rollout em que o shaft vem ANTES do CP1: a parede fica em
+# x1984 e o corredor do CP1 só começa em 3136 (nas fases 02/03/04/06 a subida cai
+# entre os dois checkpoints). Então este nó não substitui um checkpoint existente
+# — ele grava o índice 1 pela primeira vez, no pé da subida, e o corredor do CP1
+# depois o sobrescreve com o mesmo índice, mais à frente. O guarda `<= 1` segue
+# certo: impede só que o CP2 (índice 2) seja puxado de volta pra cá.
+#
+# NÃO "CONSERTE" ISTO PONDO UM CHECKPOINT DEPOIS DO TOPO. Morrer na subida custa
+# refazê-la, e isso é deliberado: um checkpoint no alto ficaria do lado de SAÍDA
+# da parede obrigatória, e a primeira morte depois dele entregaria de graça a
+# travessia que a fase existe para cobrar — é exatamente a invariante que
+# `_test_respawn_on_entry_side` reprova. Antes do CP1 o custo de uma morte é
+# recomeçar a fase, que aqui são ~1400px de piso plano.
 func _on_shaft_topped() -> void:
 	if StageManager.checkpoint_index <= 1:
 		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
