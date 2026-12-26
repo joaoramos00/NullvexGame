@@ -26,6 +26,12 @@ const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
 const _STAGE_04 := preload("res://stages/stage_04/stage_04_scene.gd")
 
+# Projétil de mentira: o `source_id` é o que `AbilityGate` lê do Area2D que
+# entra no detector. Um Area2D pelado devolveria null e o portão ignoraria o tiro,
+# então o stub precisa MESMO do campo.
+class _StubProjectile extends Area2D:
+	var source_id: String = ""
+
 const JUMP_RISE   := 117.6   # altura de pulo medida (pés)
 const BODY_H      := 80.0    # altura do corpo do player
 const SAMPLE_STEP := 32.0    # amostragem dos pontos interiores
@@ -203,6 +209,7 @@ func _ready() -> void:
 	_test_off_grid_top_is_caught()
 	_test_bypassable_gate_is_caught()
 	_test_built_geometry_matches_model()
+	_test_built_gate_is_destructible()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -324,6 +331,54 @@ func _test_built_geometry_matches_model() -> void:
 		if ok:
 			print("PASS: %s — geometria construída bate com o modelo" % subj["name"])
 		stage.free()
+
+# GEOMETRIA CERTA NÃO É PORTÃO FUNCIONANDO. Um portão cujo detector não está
+# ligado a nada é INDESTRUTÍVEL: o prêmio da fase fica inalcançável, nada erra em
+# tempo de jogo, e o bot não vê (o portão some sob `DebugBoot.bot_enabled`). Foi
+# o que aconteceu com a fase 04 quando `build()` montava o detector DEPOIS do
+# `add_child`: o `_ready` do `ice_gate` só liga o sinal se o detector já existir.
+# Este teste é a única prova automatizada de que o portão abre.
+func _test_built_gate_is_destructible() -> void:
+	var saved_abilities: Array[String] = GameManager.boss_abilities_unlocked.duplicate()
+	for subj: Dictionary in _subjects():
+		var spec: Dictionary = subj["spec"]
+		var stage: Node2D = (subj["script"] as GDScript).new()
+		SecretAlcove.build(stage, spec["zone"], spec["x_in"], spec["x_end"],
+			spec["gate"], spec["required"], spec["gate_script"])
+		var gate := stage.get_node_or_null(spec["gate"]) as StaticBody2D
+		if gate == null:
+			_fail("%s: portão não foi construído" % subj["name"])
+			stage.free()
+			continue
+		var det := gate.get_node_or_null("HitDetector") as Area2D
+		if det == null:
+			_fail("%s: portão sem HitDetector" % subj["name"])
+			stage.free()
+			continue
+		var conns := det.area_entered.get_connections().size()
+		if conns != 1:
+			_fail("%s: HitDetector com %d ligações em area_entered (esperado 1) — portão indestrutível"
+				% [subj["name"], conns])
+		if det.collision_mask != SecretAlcove.PROJECTILE_LAYER:
+			_fail("%s: HitDetector na máscara %d, projéteis do player estão na %d"
+				% [subj["name"], det.collision_mask, SecretAlcove.PROJECTILE_LAYER])
+		# Ponta a ponta: habilidade desbloqueada + projétil daquela habilidade no
+		# detector ⇒ o portão emite gate_destroyed e some.
+		GameManager.unlock_ability(spec["required"])
+		var opened := [false]
+		gate.connect("gate_destroyed", func() -> void: opened[0] = true)
+		var shot := _StubProjectile.new()
+		shot.source_id = spec["required"]
+		det.area_entered.emit(shot)
+		if opened[0] and gate.is_queued_for_deletion():
+			print("PASS: %s — portão abre com a habilidade '%s' (detector ligado)"
+				% [subj["name"], spec["required"]])
+		else:
+			_fail("%s: projétil de '%s' no detector não abriu o portão (emitiu=%s, sumiu=%s)"
+				% [subj["name"], spec["required"], opened[0], gate.is_queued_for_deletion()])
+		shot.free()
+		stage.free()
+	GameManager.boss_abilities_unlocked = saved_abilities
 
 func _expect_rect(stage: Node2D, node_name: String, want: Rect2, subj: String) -> bool:
 	var node := stage.get_node_or_null(node_name) as CollisionObject2D

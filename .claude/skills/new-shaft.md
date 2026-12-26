@@ -244,6 +244,22 @@ chão, coluna de saída livre com o pulo de 117.6px passando o topo do poço de 
 (mod 64) e que o portão ainda seja incontornável. O teste também confere o MODELO contra o que
 `build()` constrói de verdade.
 
+**O que o gate NÃO cobre** (saiba antes de confiar nele):
+
+1. **Ele chama `SecretAlcove.build()` direto, não o `_build_zoneN` da fase.** Uma fase que abandone
+   a peça e volte a cravar a geometria na mão passa no teste — o gate prova que a PEÇA está certa e
+   que a tabela da fase está certa, não que a fase use as duas. Ao migrar/criar uma alcova, confira
+   à mão que o `_build_zoneN` chama `SecretAlcove.build` com a linha da tabela.
+2. **Geometria certa não é portão funcionando.** O portão da fase 04 já ficou indestrutível com a
+   geometria perfeita: `ice_gate.gd` só liga `area_entered` se o `HitDetector` existir no `_ready`,
+   e `add_child` dispara `_ready` na hora — montar o detector depois deixava o sinal sem ninguém
+   escutando, sem erro nenhum e sem o bot ver (o portão some sob `DebugBoot.bot_enabled`). Hoje
+   `build()` monta o detector e LIGA antes de pôr o nó na árvore, e
+   `_test_built_gate_is_destructible` dispara um projétil de mentira no detector para provar que
+   abre. **Nenhuma corrida de bot prova isso** — é só esse teste.
+3. Vão interno, espinhos e tudo que esteja DENTRO da alcova além do piso/laje/selo/portão não entra
+   no modelo: a peça não os constrói.
+
 ### Padrão da alcova (valores medidos; tops 800/864/928)
 
 Poço de entrada `top 864` (64 abaixo do piso), portão `y 864..928` rente ao poço com a coluna acima

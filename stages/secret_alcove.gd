@@ -105,21 +105,22 @@ static func build(stage: Node2D, zone: String, x_in: float, x_end: float,
 		stage.call("_floor_seg", zone, r.position.x, r.end.x, r.position.y,
 			int(r.size.y / 64.0))
 
+	# ORDEM IMPORTA: o portão só entra na árvore DEPOIS de ter corpo, detector e
+	# shapes. `ice_gate.gd` (fases 02/04) só liga `area_entered` se o HitDetector
+	# JÁ existir no `_ready` — e `add_child` dispara `_ready` na hora. Montar o
+	# detector depois do add_child deixava o portão da fase 04 INDESTRUTÍVEL
+	# (detector sem ninguém escutando, prêmio inalcançável) com a geometria
+	# perfeita. `_wire_detector` ainda liga explicitamente, para a ligação não
+	# depender de QUANDO o nó entra na árvore (é o que o teste consegue medir).
 	var gate := _make_gate(stage, gate_name, required, gate_script)
 	var gr: Rect2 = g["gate_rect"]
 	gate.position = gr.get_center()
 	gate.set("size", gr.size)
 	_fit_rect_shape(gate, gr.size)
-	var det := gate.get_node_or_null("HitDetector") as Area2D
-	if det == null:
-		det = Area2D.new()
-		det.name = "HitDetector"
-		gate.add_child(det)
-	det.collision_layer = 0
-	det.collision_mask = PROJECTILE_LAYER
-	det.position = Vector2.ZERO
-	_fit_rect_shape(det, DETECTOR_SIZE)
+	_wire_detector(gate)
 	gate.set_meta("lava_override", stage.call("_zone_tile_path", zone))
+	if gate.get_parent() == null:
+		stage.add_child(gate)
 
 	# Cobertura: rocha desenhada sobre o interior até o portão cair (senão o
 	# "segredo" fica à vista pela abertura da coluna).
@@ -160,11 +161,33 @@ static func _make_gate(stage: Node2D, gate_name: String, required: String,
 			gate = StaticBody2D.new()
 			gate.set_script(gate_script)
 		gate.name = gate_name
-		stage.add_child(gate)
+		# SEM add_child aqui: quem constrói termina o nó antes de pôr na árvore.
 	gate.set("required_ability", required)
 	gate.collision_layer = 1
 	gate.collision_mask = 0
 	return gate
+
+## Detector de projétil do portão: Area2D "HitDetector" na máscara dos projéteis
+## do player, com shape próprio, LIGADO ao `_on_hit` do portão. A ligação é feita
+## aqui (e não só no `_ready` do portão) porque um portão sem ela é um portão
+## indestrutível — prêmio da fase inalcançável, sem erro nenhum em tempo de jogo,
+## e invisível para o bot (o portão some sob `DebugBoot.bot_enabled`).
+static func _wire_detector(gate: StaticBody2D) -> void:
+	var det := gate.get_node_or_null("HitDetector") as Area2D
+	if det == null:
+		det = Area2D.new()
+		det.name = "HitDetector"
+		gate.add_child(det)
+	det.collision_layer = 0
+	det.collision_mask = PROJECTILE_LAYER
+	det.position = Vector2.ZERO
+	_fit_rect_shape(det, DETECTOR_SIZE)
+	if not gate.has_method("_on_hit"):
+		push_error("SecretAlcove: portão %s sem _on_hit — não há como destruí-lo" % gate.name)
+		return
+	var cb := Callable(gate, "_on_hit")
+	if not det.area_entered.is_connected(cb):
+		det.area_entered.connect(cb)
 
 # Shape SEMPRE novo: a .tscn da fase 02 compartilha um RectangleShape2D entre o
 # corpo e o detector dos dois portões — mutar o shape mexeria nos dois.
