@@ -1,5 +1,5 @@
 # Plataforma que alterna sólida/vazia num ciclo temporizado — mesma técnica
-# de toggle de colisão de stages/stage_01/crumbling_ledge.gd (set_deferred
+# de toggle de colisão de stages/crumbling_ledge.gd (set_deferred
 # "disabled" + skip_base_draw), só que disparada por tempo, não por contato.
 # phase_offset dessincroniza múltiplas instâncias entre si (Zona 2).
 extends StaticBody2D

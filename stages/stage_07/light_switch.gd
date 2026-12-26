@@ -5,7 +5,7 @@
 #   - um nó com método set_active(bool) (ex: light_beam.gd) — chama direto.
 #   - um StaticBody2D "portão" sem set_active — alterna a CollisionShape2D
 #     filha (disabled) e a meta skip_base_draw diretamente, mesma técnica
-#     de stages/stage_01/crumbling_ledge.gd.
+#     de stages/crumbling_ledge.gd.
 extends Area2D
 class_name LightSwitch
 

@@ -21,7 +21,7 @@ var _wisp_scene: PackedScene = null
 
 const _SPIKES_TEX := preload("res://stages/stage_01/spikes.png")   # mesmo PNG; tingido de azul
 const _ICE_TINT := Color(0.62, 0.85, 1.0)
-const _CRUMBLE := preload("res://stages/stage_01/crumbling_ledge.gd")   # script genérico
+const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")   # script genérico
 const _GATE := preload("res://stages/stage_02/ice_gate.gd")             # portão legado da fase
 
 # Posições ajustadas ao relevo novo: inimigos sobre plataformas elevadas ficam

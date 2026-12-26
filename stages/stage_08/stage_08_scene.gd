@@ -8,7 +8,7 @@
 #   Z4 corredor final   — canhões de pedra até a sala do Terragor
 extends "res://stages/stage_scene.gd"
 
-const _CRUMBLE := preload("res://stages/stage_01/crumbling_ledge.gd")   # script genérico
+const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")   # script genérico
 const _CRUSHER := preload("res://stages/stage_04/crusher.gd")           # script genérico (Task 8)
 const _RUBBLE := preload("res://stages/stage_08/rubble_wall.gd")        # (Task 9)
 const _TERRAGOR_ROSTER := {

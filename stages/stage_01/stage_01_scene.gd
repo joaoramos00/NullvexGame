@@ -1312,7 +1312,7 @@ func _z4_spike_face(n: String, wall_x: float, cy: float, h: float, side: String 
 func _z4_crumble(n: String, center: Vector2, size: Vector2, crumble_delay: float = 0.5) -> void:
 	var body := StaticBody2D.new()
 	body.name = n
-	body.set_script(preload("res://stages/stage_01/crumbling_ledge.gd"))
+	body.set_script(preload("res://stages/crumbling_ledge.gd"))
 	body.set("crumble_delay", crumble_delay)
 	body.collision_layer = 1
 	body.collision_mask = 0

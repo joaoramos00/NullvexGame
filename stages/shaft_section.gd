@@ -19,7 +19,7 @@
 class_name ShaftSection
 extends Node2D
 
-const _CRUMBLE_SCRIPT := preload("res://stages/stage_01/crumbling_ledge.gd")
+const _CRUMBLE_SCRIPT := preload("res://stages/crumbling_ledge.gd")
 
 # ─── Constantes de grid (ver comentários de cada elemento em _build_collision) ─
 const WALL_T        := 64.0    # espessura das paredes laterais

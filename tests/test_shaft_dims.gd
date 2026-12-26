@@ -18,8 +18,8 @@
 # de fora: são pousos transitórios no meio do vão (cai-se pelos dois lados; o modelo
 # "vão a partir de uma parede" não os representa). Já a CADÊNCIA vertical
 # (`_check_cadence`) CONTA os crumbles como apoios. A cadência ignora, por escolha,
-# chute de parede cruzando o shaft e dash jump (ver o cabeçalho dela): gate mais
-# estrito, lado seguro.
+# o dash jump (ver o cabeçalho dela): gate mais estrito, lado seguro. O chute de
+# parede cruzando o shaft É modelado, sob o limite horizontal de 196 px.
 extends Node
 
 const MIN_CLEAR_H := 192.0   # vão livre onde há projeção (= alcance de pulo no grid)
@@ -140,9 +140,11 @@ func check(shaft: ShaftSection) -> Array[String]:
 # de parede nua só passa em shaft estreito (vão livre <= 196).
 # Os fixtures zeram `mouth_rect`: o default de `ShaftSection` tem boca e deslocaria
 # a saída (end.y da boca) em silêncio.
-# DE PROPÓSITO NÃO modelado: chute de parede cruzando o shaft e dash jump. Ambos
-# existem no jogo; omiti-los deixa o gate mais ESTRITO, que é o lado seguro — falso
-# alarme se adjudica barato, subida intransponível que passa não. Parte da ENTRADA (fundo do shaft) e precisa alcançar a SAÍDA
+# Chutes de parede cruzando o shaft SÃO modelados (sob o limite horizontal de 196).
+# DE PROPÓSITO NÃO modelado: o dash jump. Existe no jogo; omiti-lo deixa o gate mais
+# ESTRITO, que é o lado seguro — falso alarme se adjudica barato, subida
+# intransponível que passa não.
+# Parte da ENTRADA (fundo do shaft) e precisa alcançar a SAÍDA
 # (borda inferior da boca, ou o teto se não há boca). Entrada e saída são o que cada
 # fase monta à mão. Falha só se a cadeia não chega: um degrau alto SEM ponto
 # agarrável alcançável.
@@ -156,7 +158,6 @@ func _check_cadence(shaft: ShaftSection) -> Array[String]:
 			% [exit_y, floor_y]]
 	var xl := shaft.shaft_rect.position.x
 	var xr := shaft.shaft_rect.end.x
-	var w := xr - xl
 	# Nó: [lado "L"/"R"/"M", y, subida, x0, x1] — x0..x1 é a extensão HORIZONTAL do
 	# apoio ou ponto de parede. Baffle/saliência colam na própria parede e avançam
 	# `plat_depth`/`FOOTHOLD_D` para dentro; crumble é [cx±w/2]; o fundo é o shaft
