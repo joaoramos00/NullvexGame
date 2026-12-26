@@ -523,14 +523,15 @@ func _build_zone3() -> void:
 	SecretAlcove.build(self, alcove["zone"], alcove["x_in"], alcove["x_end"],
 		alcove["gate"], alcove["required"], alcove["gate_script"])
 	_floor_seg("z3", alcove["x_end"], _CP2_ENTRY_X, FLOOR_Y)
-	# Saliência com os 2 colecionáveis (cannon + coração; o sub-tank mudou-se para a alcova), só alcançável depois de quebrar a
+	# Saliência com os 2 colecionáveis (cannon + coração; o sub-tank mudou-se para a
+	# alcova), só alcançável depois de quebrar a
 	# parede (nenhum desvio/pulo alternativo — piso plano dos dois lados,
 	# única rota é através de x=8700). Ledge x=8800-9000 (200px), início 68px
 	# depois da face direita da parede (8700+32=8732) — sem overlap. Mesmo
 	# offset de altura/alcance de Z2_ArmorLedge (FLOOR_Y-98 = 98px acima do
 	# piso, dentro do alcance de pulo ~117.5px; colecionáveis 40px acima do
-	# topo). Extra do Zael (Cannon, cf. tabela CLAUDE.md Fase 08) + coração +
-	# sub-tank, 50px de espaçamento entre si (colisão raio=12 cada — sem
+	# topo). Extra do Zael (Cannon, cf. tabela CLAUDE.md Fase 08) + coração,
+	# 50px de espaçamento entre si (colisão raio=12 cada — sem
 	# overlap, mesmo padrão de espaçamento usado em stage_06).
 	_fixed_plat("Z3_ExtraLedge", "z3", 8900.0, FLOOR_Y - 98.0, 200.0)
 	var cannon := preload("res://stages/collectible.tscn").instantiate()
