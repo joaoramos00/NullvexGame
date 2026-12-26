@@ -224,8 +224,8 @@ func _stage_07_shaft() -> ShaftSection:
 # Fase 08: mesma leitura direta das constantes `SHAFT_*` da fase. Sem espinho de
 # espécie alguma, por isso sem `spike_tex`. O entulho (`rubble_wall.gd`) NÃO entra
 # aqui, e de propósito: ele se apaga sob o bot e este gate não o modela, então a
-# subida da fase 08 foi desenhada para ter a MESMA geometria com e sem ele (o
-# entulho fica a 220px da face da calha, fora do envelope).
+# subida da fase 08 só deixa o entulho FACILITAR (cabe sob a laje da Plat2, longe
+# de qualquer baffle oposto): bot e gate medem sempre o caso sem entulho, o mais duro.
 const _STAGE_08 := preload("res://stages/stage_08/stage_08_scene.gd")
 
 func _stage_08_shaft() -> ShaftSection:

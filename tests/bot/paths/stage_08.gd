@@ -30,23 +30,23 @@ func path() -> Array:
 		{"t": "walk_to", "x": 6760.0, "land": true, "patience": 15.0},
 		{"t": "walk_to", "x": 7200.0, "patience": 20.0},
 		{"t": "zone", "n": 3},
-		# ── SUBIDA OBRIGATÓRIA DA Z3 (shaft 7616-8128, parede 8128-8192) ────────
+		# ── SUBIDA OBRIGATÓRIA DA Z3 (shaft 7552-8128, parede 8128-8192) ────────
 		# O trecho 7296-8668 deixou de ser plano: a parede x8128-8192 vai do piso (y992)
-		# ao topo da boca (y-992) e veda o caminho — passa-se POR CIMA. É EXATAMENTE o
-		# envelope da fase 06 (que é o da fase 03) deslocado +512 em x com os y INTACTOS
-		# (piso 800, fundo do shaft 448, Plat1 em 352), então TODO y deste trecho é o do
-		# caminho da fase 06 e todo x é o dele + 512 — a escada de agarres medida lá
-		# vale aqui sem conversão.
-		#   baffles  Plat1 L topo 352 (7616-7936) · Plat2 R topo 32 (7808-8128)
-		#            Plat3 L topo -288 (7616-7936) -> projetam 320 => vão livre 192
-		#   saliências Foot1 L 7616-7680 (160..224) · Foot2 R 8064-8128 (-160..-96)
+		# ao topo da boca (y-992) e veda o caminho — passa-se POR CIMA. Interior 576 e
+		# baffles de 384 (vão livre 192 de cada borda à parede oposta): TODO movimento
+		# ancorado na parede direita tem o mesmo x relativo da fase 06; só a esquerda
+		# recuou 64px.
+		#   baffles  Plat1 L topo 352 (7552-7936) · Plat2 R topo 32 (7744-8128)
+		#            Plat3 L topo -288 (7552-7936)
+		#   saliências Foot1 L 7552-7616 (160..256) · Foot2 R 8064-8128 (-160..-64)
 		#            Foot3 R 8064-8128 (-416..-352)
-		#   crumbles 7808-7936 topo 224 · 7808-7936 topo -96
-		#   boca     8032-8128, de -992 a -576; tampa Shaft_TopCap1 7616-8032
+		#   crumbles 7776-7904 topo 224 e topo -96
+		#   boca     8032-8128, de -992 a -576
 		#   calha    8192-8384, fechada à direita pela Z3_ShaftChuteR (fundo 448)
-		# A Z3_RubbleWall (x8668-8732) SOME sob o bot (`queue_free` em _ready): de
-		# propósito ela fica a 220px da face da calha, fora do envelope, para a subida ter
-		# a mesma geometria com e sem ela.
+		# `Z3_ClimbRubble` (R, 8064-8128, y128..256, no bolso sob a laje da Plat2) e a
+		# `Z3_RubbleWall` (x8668-8732) SOMEM sob o bot (`queue_free` em _ready). O gate e
+		# este caminho medem, portanto, o caso SEM entulho — o mais duro: com o entulho
+		# o vão só encolhe, nunca cresce.
 		# Encosta na face x8128; o alvo 10px além fecha pela TOL de 24.
 		{"t": "walk_to", "x": 8118.0, "patience": 30.0},
 		{"t": "screenshot", "label": "03a_z3_pe_do_shaft"},
@@ -59,7 +59,7 @@ func path() -> Array:
 		# Plat2 -> Foot3 (R, topo -416 -> em pé -498). Armadilha herdada da fase 03: a
 		# Plat2 vai ATÉ a parede e a Foot2 fica 48px acima da cabeça de quem está em pé
 		# nela; a saída é parar ANTES da sombra da Foot2 e lançar do chão (`leap`): de
-		# 8018 a coluna 7936-8032 é vazia de 32 a -576.
+		# 8018 a coluna 7936-8032 é vazia de 32 a -576. 
 		{"t": "walk_to", "x": 8018.0, "land": true, "no_hop": true},
 		{"t": "climb_to", "y": -498.0, "side": "right", "dash": true, "leap": true, "patience": 30.0},
 		{"t": "screenshot", "label": "03d_z3_foot3"},

@@ -57,68 +57,91 @@ const _ALCOVE_WELL_X := 9984.0
 # inventar topologia (rota que cruza a parede antes de subir).
 #
 # POR QUE NA Z3, antes da `Z3_RubbleWall`: o trecho 7296–8668 é piso plano e vazio
-# (sem inimigo, sem saliência) entre a saída da Z2 e o entulho. O envelope inteiro
-# (tampa 7552 → face direita da calha 8448) cabe com 220px de piso até o entulho.
-# A subida vem ANTES do entulho de propósito (ver o parágrafo do caráter).
+# entre a saída da Z2 e o entulho. O envelope (tampa 7520 → face direita da calha
+# 8448) deixa 220px de piso até o entulho do caminho.
 #
-# O ENVELOPE é o da FASE 03 (o mesmo da 06), deslocado em x com os y INTACTOS:
-# interior 512 com baffles de 320 ⇒ vão livre de exatos 192px, piso de entrada em
-# 800 e fundo do shaft em 448 — a geometria cuja escada de agarres a fase 03 mediu
-# frame a frame. Reaproveitar a grade playtestada é de propósito.
+# ENVELOPE PRÓPRIO (não é cópia da 03/06): interior 576 (as outras usam 512) com
+# `plat_depth` 384, mantendo o vão livre de exatos 192 entre a borda de um baffle e a
+# parede oposta. A parede obrigatória e a calha ficam onde estavam (x8128–8192 e
+# 8192–8384); só a parede ESQUERDA recuou 64px, de modo que todo movimento ancorado
+# na parede direita é o mesmo da 06 e o que muda é a metade esquerda.
 #   · x8128–8192 = parede obrigatória. De y992 (dentro do piso) ao topo da boca
 #     (y−992) ela veda o caminho: 448..992 é da stage (`Z3_ShaftWall`), de 448 pra
 #     cima é a parede direita do ShaftSection + a da boca. Passa-se POR CIMA.
 #   · boca de 96px alinhada à DIREITA (8032–8128): sai-se no topo da parede.
 #   · descida pela calha 8192–8384, fechada à direita por `Z3_ShaftChuteR`
 #     (pendurada no teto, fundo em y448, pro piso seguir passável por baixo).
+#   · RITMO: baffles em 352 (L) · 32 (R) · −288 (L) e três saliências de 96/96/64
+#     (as 03/06 têm 64 nas três e dois crumbles em outro x). A cadência de baffles
+#     (320/320) é a das 03/06 DE PROPÓSITO e por medida, não por cópia: a quina da
+#     parede direita é onde a escada de agarres do bot cai sob a base da saliência
+#     seguinte. Medido nesta fase: com Plat2 em −32 (cadência 384) e Foot em −416
+#     o agarre cai a 4px da base e o chute rende 5px (BOT_STUCK@8015,−338); com a
+#     Foot em −480 o topo fica a 96px da tampa e a escada não monta (janela de 16px).
+#     A cadência igual vale na chaminé direita; o que é da 08 é a metade esquerda
+#     (interior 576), as saliências altas, o crumble e o entulho.
 #
-# CARÁTER (Plano 17, fase 08): ENTULHO. A subida é a mesma da fase 06 sem as
-# piscantes, com dois crumbles — o apoio que desmorona é o tema da Z1 e continua
-# valendo aqui — e a calha de descida entrega o jogador a ~220px da `Z3_RubbleWall`,
-# que ele tem de quebrar a tiros para seguir. O entulho NÃO foi posto dentro da
-# subida, e a razão é de verificação, não de gosto: `rubble_wall.gd` se apaga
-# sozinho sob `DebugBoot.bot_enabled` (o bot não tem input de ataque) e
-# `tests/test_shaft_dims.gd` não o modela. Qualquer entulho que fosse apoio, ou que
-# barrasse um salto de que a subida depende, esconderia o defeito atrás do que
-# some. Aqui a subida tem a MESMA geometria com e sem entulho: o entulho fica a
-# 220px da face da calha (8448 → 8668), fora do envelope e fora da excursão do chute.
+# CARÁTER (Plano 17, fase 08): ENTULHO DENTRO DA SUBIDA + crumbles. O
+# `Z3_ClimbRubble` fica na parede DIREITA, y128..256, no bolso sob a laje da Plat2 e
+# projetando 64px para dentro. O jogador o quebra agarrado à parede ESQUERDA (ou
+# em pé na Foot1/Plat1), porque o tiro em wall grab sai PARA FORA da parede
+# agarrada (`zael.gd` `_fire`, usa `_wall_normal`): medido, entulho na face que se
+# agarra leva 0 acertos em 4 tiros, e entulho na parede oposta quebra em 3.
+#
+# O ENTULHO SÓ PODE FACILITAR (condição de projeto, porque ele some sob o bot
+# — `rubble_wall.gd` faz `queue_free` em _ready — e o gate de dimensões não o
+# modela, então bot e gate validam sempre o caso SEM entulho, o mais duro):
+#   · não é apoio de que a subida dependa: fica ABAIXO da laje da Plat2 (R), numa
+#     coluna que a rota não usa — a Plat2 é alcançada por CIMA, chutando da parede
+#     esquerda, e a laje barra quem sobe pelo lado direito;
+#   · não toca nenhum baffle: 32px de folga sob a laje (base em 96, topo do entulho
+#     em 128) e nada abaixo na parede direita até o piso;
+#   · COM ele o vão livre continua ≥ 192 em todo y: ele só cruza a faixa de
+#     saliências (64px de projeção contra 64 ⇒ 448), nunca a de um baffle oposto
+#     (o único baffle L abaixo é a Plat1, y352..416, longe de y128..256);
+#   · a folga de pé de qualquer apoio sob ele é ≥ 80 (não há apoio R sob ele).
 # `spikes = []` e nenhum baffle espinhado: o perigo é o apoio que cede, não o
 # instant-kill — por isso `spike_tex` não é necessário aqui.
 #
 # FOLGA DO PISO DE ENTRADA (conta que NENHUM gate faz — `_check_headroom` exclui de
 # propósito o fundo do envelope): piso de entrada com topo em 800 (cabeça em 720); o
 # sólido mais baixo acima da câmara de entrada é a base da Plat1 (topo 352 + 64 =
-# 416), na coluna 7616–7936 ⇒ 384px de folga de pé, muito acima dos 80 do corpo.
-const SHAFT_RECT := Rect2(7616.0, -576.0, 512.0, 1024.0)   # interior 512, fundo y448
+# 416), na coluna 7552–7936 ⇒ 384px de folga de pé, muito acima dos 80 do corpo.
+const SHAFT_RECT := Rect2(7552.0, -576.0, 576.0, 1024.0)   # interior 576, fundo y448
 const SHAFT_MOUTH := Rect2(8032.0, -992.0, 96.0, 416.0)    # boca à direita
-const SHAFT_PLAT_DEPTH := 320.0                            # vão livre 512-320 = 192
+const SHAFT_PLAT_DEPTH := 384.0                            # vão livre 576-384 = 192
 const SHAFT_WALL_X := 8128.0                               # face esquerda da parede obrigatória
 const SHAFT_WALL_W := 64.0
 const SHAFT_CHUTE_X := 8384.0                              # parede direita da calha de descida
 # Vão aberto no teto da zona. Vive aqui e é LIDO por `_CEIL08_SEGS` — o número não
 # é redigitado lá. (Não confundir com `ShaftSection.ceiling_gap`, que é o vão da
 # tampa do próprio shaft: lá vale o default, a boca.)
-const SHAFT_CEIL_GAP_L := 7616.0    # = SHAFT_RECT.position.x
+const SHAFT_CEIL_GAP_L := 7552.0    # = SHAFT_RECT.position.x
 const SHAFT_CEIL_GAP_R := 8448.0    # = face direita da Z3_ShaftChuteR
 # Lado de ENTRADA da parede (x < SHAFT_WALL_X), sobre o piso real 7296–8700.
-const SHAFT_RESPAWN := Vector2(7488.0, 768.0)
-# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64); cadência 320.
+const SHAFT_RESPAWN := Vector2(7424.0, 768.0)
+# [nome, lado, topo, espinhos_embaixo] — topos ≡32 (mod 64).
 const SHAFT_WALL_PLATS := [
 	["Z3ShaftPlat1", "L",  352.0, false],
 	["Z3ShaftPlat2", "R",   32.0, false],
 	["Z3ShaftPlat3", "L", -288.0, false],
 ]
-# [nome, wall_x (face real), cy, lado, h] — respiros entre baffles.
+# [nome, wall_x (face real), cy, lado, h] — respiros entre baffles. Cada uma fica
+# FORA da faixa de y do baffle da parede oposta (senão o vão livre cai de 192).
 const SHAFT_FOOTHOLDS := [
-	["Z3ShaftFoot1", 7616.0,  192.0, "L", 64.0],    # topo 160
-	["Z3ShaftFoot2", 8128.0, -128.0, "R", 64.0],    # topo -160
+	["Z3ShaftFoot1", 7552.0,  208.0, "L", 96.0],    # topo 160, base 256
+	["Z3ShaftFoot2", 8128.0, -112.0, "R", 96.0],    # topo -160, base -64
 	["Z3ShaftFoot3", 8128.0, -384.0, "R", 64.0],    # topo -416, última antes da boca
 ]
-# [nome, cx, topo, w] — pousos transitórios no meio do vão. Atalho, nunca rota.
+# [nome, cx, topo, w] — pousos transitórios no meio do vão livre (7744–7936).
+# Atalho, nunca rota.
 const SHAFT_CRUMBLES := [
-	["Z3ShaftCrumble1", 7872.0,  224.0, 128.0],
-	["Z3ShaftCrumble2", 7872.0,  -96.0, 128.0],
+	["Z3ShaftCrumble1", 7840.0,  224.0, 128.0],
+	["Z3ShaftCrumble2", 7840.0,  -96.0, 128.0],
 ]
+# Entulho DENTRO da subida: [nome, cx, cy, h]. Largura 64 (face em x8064), colado à
+# parede direita (8128). Ver o parágrafo do caráter: só pode facilitar.
+const SHAFT_RUBBLE := ["Z3_ClimbRubble", 8096.0, 192.0, 128.0]
 
 # Roster de terra por zona: kind (chave de _TERRAGOR_ROSTER) → posições.
 const Z1_ENEMIES := {
@@ -127,7 +150,7 @@ const Z1_ENEMIES := {
 	"mole":  [Vector2(2400.0, 760.0)],
 }
 const Z2_ENEMIES := {
-	"wasp":   [Vector2(4700.0, 500.0), Vector2(6800.0, 450.0)],
+	"wasp":   [Vector2(4700.0, 500.0), Vector2(5300.0, 450.0)],
 	"glider": [Vector2(5600.0, 600.0)],
 }
 const Z3_ENEMIES := {
@@ -552,6 +575,7 @@ func _build_zone3_shaft() -> void:
 	shaft.player_reached_top.connect(_on_shaft_topped)
 	add_child(shaft)
 	shaft.setup(_player)
+	_rubble_wall(SHAFT_RUBBLE[0], "z3", SHAFT_RUBBLE[1], SHAFT_RUBBLE[2], SHAFT_RUBBLE[3], 3)
 	# Passo D-bis do Plano 17: UM pickup de munição de habilidade na rota principal,
 	# DEPOIS do shaft e ANTES da alcova (que fica em 10112). No meio da calha de
 	# descida (8192–8384), onde o player pousa ao descer do topo. Reaparece a cada
