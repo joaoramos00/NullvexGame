@@ -2,7 +2,8 @@
 
 Use quando o usuário pedir uma subida vertical obrigatória (wall-jump) numa fase, ou um portão
 de habilidade (`AbilityGate`) que guarda um prêmio. Pilotos: **fase 03** (shaft + portão de
-Terragor), **fase 04** (só o portão, de Voltrix, mesma alcova). O desenho e as decisões estão em
+Terragor), **fase 04** (só o portão, de Voltrix, mesma alcova). O rollout do Plano 17
+(fases 02, 04, 05, 06, 07, 08) está na seção "Caráter de cada fase" no fim deste arquivo. O desenho e as decisões estão em
 `docs/superpowers/specs/2026-12-25-x-verticalidade-e-portoes-design.md` (commitado).
 
 Dois blocos independentes — o shaft fica no caminho principal, o portão guarda um prêmio em OUTRO
@@ -10,7 +11,7 @@ ponto da fase. Nunca acople os dois, e nunca deixe o portão trancar saída, che
 
 ---
 
-> Comandos usam o executável do projeto (ver CLAUDE.md). Em outra máquina, troque pelo seu Godot 4.6.2 (no Linux deste repo, `godot4`).
+> Comandos usam `godot4` (Linux deste repo); no Windows do autor, troque por `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`.
 
 ## Parte A — `ShaftSection` (`stages/shaft_section.gd`)
 
@@ -145,13 +146,13 @@ entrada** da parede obrigatória (senão morrer no topo renasce onde não há co
 `save_checkpoint(SHAFT_RESPAWN, 1)` em `player_reached_top` (com guarda `checkpoint_index <= 1`).
 
 ```bash
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_shaft_dims.tscn
+godot4 --headless --path . res://tests/test_shaft_dims.tscn
 ```
 
 ### Medir ANTES de escrever o caminho do bot
 
 ```bash
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/bot/stage_geom.tscn -- --geom=03 --x=10400,11600
+godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=03 --x=10400,11600
 ```
 
 Imprime `x a..b  y c..d  SOLID|AREA  nome` ponta a ponta. Escolha o vão da zona (ver o piloto: o
@@ -188,7 +189,7 @@ Shaft que o bot pula é shaft que ninguém verificou: a peça não ganha bypass.
 7. `tests/test_stage_bot.gd` não carrega fase alguma: fica verde com caminho quebrado. Só o run real vale:
 
 ```bash
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . -- --stage=03 --bot=1 --noenemies=1   # espere BOT_DONE, zero BOT_STUCK / SCRIPT ERROR
+godot4 --headless --path . -- --stage=03 --bot=1 --noenemies=1   # espere BOT_DONE, zero BOT_STUCK / SCRIPT ERROR
 ```
 
 ### Defeitos de arte e saída (não confiar só no headless)
@@ -291,7 +292,46 @@ quem chegou sem nada.
 ### Testes
 
 ```bash
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_ability_gate.tscn
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_ability_ammo.tscn
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_shaft_dims.tscn
+godot4 --headless --path . res://tests/test_ability_gate.tscn
+godot4 --headless --path . res://tests/test_ability_ammo.tscn
+godot4 --headless --path . res://tests/test_shaft_dims.tscn
 ```
+
+---
+
+## Caráter de cada fase (Plano 17) — leia antes de desenhar a próxima, para não repetir layout
+
+Fonte de cada número: as constantes `SHAFT_*` / `SECRET_ALCOVES` de `stages/stage_NN/stage_NN_scene.gd`.
+Todas as seis são entradas PELA ESQUERDA (respawn x < `SHAFT_WALL_X`). O portão exige a habilidade que é
+a FRAQUEZA do boss da fase.
+
+| Fase | Boss | Portão exige | Envelope | Caráter |
+|------|------|--------------|----------|---------|
+| 02 | Cryovex | Ignarath (`Z2_IgnarathGate`, `ice_gate` legado; o 2º portão da fase, `Z4_LuxarGate`, também é legado) | interior 576, `plat_depth` 384, 4 baffles, cadência 256 | Sem NENHUMA saliência, de propósito (o sujeito do gate declara `expects_footholds: false`, com a razão no comentário: vão 192 + saliência de 64 na parede oposta derruba o `MIN_CLEAR_H`). Descanso = 3 crumbles de 64. `spikes = []`. |
+| 04 | Gravitus | Luxar (`Z4_LuxarGate`, `AbilityGate`; o `Z1_VoltrixGate` é legado) | interior 576, `plat_depth` 384, 4 baffles, 2 crumbles, sem saliência | **ESPINHOS** sob 2 dos 4 baffles (Plat2 e Plat3; o 1º e o 4º ficam limpos), mais um esmagador na Z2. Cadência 320 sob baffle espinhado: com 256 o bot morreu pulando sobre a Plat2. É a fase cuja arte de espinho dá para VER renderizada. `spike_tex` obrigatório. |
+| 05 | Galerix | Gravitus (`Z1_GravitusGate`) | interior 384, `plat_depth` 192, **1 baffle**, sem saliência, sem crumble | O caso especial: NÃO há shaft novo. A coluna de empuxo existente foi encurtada (`Z2_Updraft` agora acaba em y−384, `SHAFT_BOTTOM`); os 416px finais (−384 a −800) sobem por wall jump na face direita livre, e sai-se por cima da parede R. O sujeito declara `rests_are_baffles`. Quem segura a subida é só o bot (`tests/bot/paths/stage_05.gd`): o gate de dimensões não prova uma escada de chutes. |
+| 06 | Umbraex | **Voltrix** (`Z3_VoltrixGate`) — o portão é a habilidade que é a fraqueza do Umbraex, não a do boss da fase | interior 512, `plat_depth` 320, 3 baffles, 3 saliências (64), 2 crumbles | Plataformas que FASEIAM (`SHAFT_PHASE_PLATS`, 2): só atalho/identidade, nunca rota — `phase_platform.gd` fica sólida sob o bot e o gate as modela como permanentes. Posição conferida à mão (uma 3ª na câmara de entrada quebrou a escada de agarres). |
+| 07 | Luxar | **Umbraex** (`Z3_UmbraexGate`) | interior 512, `plat_depth` 320, 2 baffles (cadência 384, a mais alta), 2 saliências de h128, 1 crumble | Poucas e LONGAS: precisão de agarre. É a única em que a subida vem ANTES do CP1 (parede x1984, corredor CP1 só em 3136), então `_on_shaft_topped` grava o índice 1 pela primeira vez. |
+| 08 | Terragor | Cryovex (`Z3_CryovexGate`) | interior 576, `plat_depth` 384, 3 baffles, 3 saliências (96/96/64), 2 crumbles | O ÚNICO entulho quebrável DENTRO de uma subida do jogo (`Z3_ClimbRubble`, parede esquerda, y−224..−160). Ver a regra do bot abaixo: ele some sob o bot, e a escolha do lugar foi medida. |
+
+## Fatos caros do Plano 17 (cada um custou tempo)
+
+1. **O bot não ataca.** `tests/bot/stage_bot.gd` simula só `move_left/move_right/jump/dash`. Por isso `stages/stage_08/rubble_wall.gd` faz `queue_free` sob `DebugBoot.bot_enabled`. **REGRA: tudo que some sob o bot NÃO pode segurar uma subida** — nem o bot nem `tests/test_shaft_dims.gd` o enxergam. Só a sonda `--geom` (que NÃO é o bot) vê essas peças, então meça-as com ela.
+2. **Atirar agarrado à parede dispara PARA FORA da face agarrada**: `_fire` usa `_wall_normal` (`characters/ranged/zael.gd`, ~L775). Medido: entulho na face agarrada leva 0 acertos em 4 tiros; na parede OPOSTA quebra em 3. O tiro nasce ~58px acima dos pés.
+3. **A armadura de Pernas quebra o `wall_cross` do BOT — e isso NÃO é bypass do jogador.** `characters/base/character_base.gd:178-180` zera `velocity.y` só enquanto o timer de andar no ar corre, e `zael.gd:272-275` concede isso 1x por salto; o bot aperta pulo todo frame e gasta a concessão. Um humano ganha ~0.6s de pairo sem ganhar altura. Escreva "o `wall_cross` do bot quebra", nunca "o jogador pula a subida".
+4. **Bot só vale ocioso e em série; o veredito é a presença de `BOT_DONE` com zero `BOT_STUCK` e zero `SCRIPT ERROR`, nunca o exit code.** Antes: `pgrep -c godot4` (sai 1 com zero processos; não é erro).
+5. **O stdout headless do Godot é bufferizado em blocos.** `tail` no log no meio da corrida lê páginas velhas e parece travamento; duas pessoas mataram corridas quase terminadas. Espere o fim e julgue o log completo.
+6. **Formas de comando que funcionam** (as antigas, com `.exe` do Windows, `tests/bot/stage_bot.tscn` e `node run_stage_bot.mjs`, não funcionam aqui): bot = `godot4 --headless --path . -- --stage=NN --bot=1 --noenemies=1` (o `--` é obrigatório, sem cena); sonda = `godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=NN` (flag diferente: `--stage=` é interceptada pelo DebugBoot); teste = `godot4 --headless --path . res://tests/test_X.tscn`.
+7. **Invariante do respawn tem sujeito sintético.** `_respawn_subjects()` em `tests/test_shaft_dims.gd` inclui `_synthetic_mirrored_subject()` (espelho em x=0 dos números da fase 03: entrada pela DIREITA), porque nenhuma fase entregue entra por esse lado. É fixture, não fase; leva um controle negativo (respawn do lado de saída tem de ser acusado). Cegar o ramo `respawn_x < wall_x` de `_respawn_on_exit_side` o põe vermelho.
+
+## Conferência visual via build web
+
+Headless não valida arte. Exporte e abra no navegador (modelos em `~/.local/share/godot/export_templates/4.6.2.stable/`):
+
+```bash
+godot4 --headless --path . --export-release "Web" "export/web/index.html"
+cd export/web && python3 -m http.server 8731 --bind 127.0.0.1
+# abra: http://127.0.0.1:8731/index.html?stage=NN&zone=N&bot=1
+```
+
+`export/` está no `.gitignore`: nada que esteja lá é commitado.

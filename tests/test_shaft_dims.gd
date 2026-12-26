@@ -1821,7 +1821,24 @@ func _respawn_subjects() -> Array:
 		# da subida.
 		["stage_08 topo do shaft", (_STAGE_08.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_08.SHAFT_WALL_X, (_STAGE_08.SHAFT_RECT as Rect2).get_center().x],
+		_synthetic_mirrored_subject(),
 	]
+
+## SUJEITO SINTÉTICO — não é fase. Existe porque NENHUMA fase entregue entra pela
+## DIREITA: todas as seis (02, 04, 05, 06, 07, 08) e as pilotos (01, 03) chegam à
+## parede obrigatória vindo da esquerda, e o desenho que deixaria o player
+## encontrá-la pela direita é level design, não rollout. Sem este sujeito o ramo
+## `respawn_x < wall_x` de `_respawn_on_exit_side` (subida à direita da parede)
+## não teria NENHUM caso real. `ShaftSection` suporta o espelho (boca alinhada à
+## esquerda ⇒ `Shaft_Wall_L` em altura cheia, `Mouth_Wall_R` sempre).
+## Construído ESPELHANDO em x=0 os números da fase 03 (parede, centro da subida,
+## respawn): o lado de entrada vira a direita, a distância ao muro se conserva.
+func _synthetic_mirrored_subject() -> Array:
+	var sr: Rect2 = _STAGE_03.SHAFT_RECT
+	return ["SINTÉTICO espelhado (entrada pela direita)",
+		-(_STAGE_03.SHAFT_RESPAWN as Vector2).x,
+		-(_STAGE_03.SHAFT_WALL_X as float),
+		-sr.get_center().x]
 
 ## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida
 ## fica do lado de `climb_x`.
@@ -1859,5 +1876,24 @@ func _test_respawn_on_entry_side() -> void:
 			_fail("respawn: espelhar a subida de %s não acusou lado de saída — a derivação do lado passa à toa"
 				% subj[0])
 			ok = false
+	# Controle negativo do sujeito sintético: o MESMO fixture com o respawn do lado
+	# de SAÍDA tem de ser acusado. Sem isto o sujeito só passaria quando o código
+	# está certo e continuaria passando com o ramo cego (respawn certo + ramo
+	# morto = verde igual). É este controle que fica vermelho se o ramo da direita
+	# for cegado.
+	var syn := _synthetic_mirrored_subject()
+	var syn_wall: float = syn[2]
+	var syn_climb: float = syn[3]
+	if syn_climb <= syn_wall:
+		_fail("respawn: o sujeito sintético deveria entrar pela DIREITA (subida à direita da parede)")
+		ok = false
+	else:
+		var bad_respawn := 2.0 * syn_wall - (syn[1] as float)   # reflexo pela parede ⇒ lado de saída
+		if not _respawn_on_exit_side(bad_respawn, syn_wall, syn_climb):
+			_fail("respawn: sintético entrado pela direita com respawn x%.0f (lado de SAÍDA, parede x%.0f) NÃO foi acusado — o ramo da direita está cego"
+				% [bad_respawn, syn_wall])
+			ok = false
+		else:
+			print("PASS: sintético (entrada pela direita) — respawn do lado de saída x%.0f é acusado" % bad_respawn)
 	if ok:
 		print("PASS: todo respawn cai do lado de entrada da parede obrigatória")

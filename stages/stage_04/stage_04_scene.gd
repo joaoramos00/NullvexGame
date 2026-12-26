@@ -59,8 +59,8 @@ const SECRET_ALCOVES := [
 #     (pendurada no teto, fundo em y448, pro piso seguir passável por baixo).
 # CARÁTER (Plano 17, fase 04): ESPINHOS SOB OS BAFFLES. Esta é a primeira fase do
 # jogo a usar `spikes_under` — o piloto (fase 03) e a fase 02 passavam tira
-# nenhuma. Três dos quatro baffles penduram tira de espinhos; o primeiro fica
-# limpo para o pé da subida não ser instant-kill. `spike_tex` é OBRIGATÓRIO (kill
+# nenhuma. Dois dos quatro baffles (Plat2 e Plat3) penduram tira de espinhos; o
+# primeiro fica limpo para o pé da subida não ser instant-kill, e o quarto também. `spike_tex` é OBRIGATÓRIO (kill
 # sem arte = morte invisível) e `setup()` grita se faltar.
 const SHAFT_RECT := Rect2(8448.0, -576.0, 576.0, 1024.0)   # interior 576, fundo y448
 const SHAFT_MOUTH := Rect2(8928.0, -992.0, 96.0, 416.0)    # boca à direita

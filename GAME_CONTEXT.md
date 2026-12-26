@@ -8,7 +8,7 @@ Referência completa para Claude. Leia este arquivo antes de criar ou modificar 
 
 - **Engine:** Godot 4.6.2 (GDScript)
 - **Resolução:** 1920×1080
-- **Godot exe:** `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`
+- **Godot exe:** `godot4` (Linux, `~/.local/bin/godot4`); Windows do autor: `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`
 - **Gênero:** Plataforma/ação 2D — Mega Man X4 como referência
 - **Personagens:** Zael (ranged, tiro carregável) e Zara (melee, combo)
 - **Fases:** 00 (intro) → 01-08 (stage select) → 09-11 (finais)
@@ -324,7 +324,7 @@ script = ExtResource("1")
 
 **Rodar teste individual:**
 ```
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_xxx.tscn
+godot4 --headless --path . res://tests/test_xxx.tscn
 ```
 
 **Saída esperada:** exit code 0, nenhuma linha `FAIL:` e o marcador de sucesso do teste. O projeto tem DUAS convenções: a maioria imprime `ALL TESTS PASSED`; outros imprimem a sua (`test_game_manager` termina em `=== All GameManager tests passed ===`, `test_stage_bot` em `N passed, 0 failed`, vários só `PASS: <nome>`). Ver skill `run-tests`.

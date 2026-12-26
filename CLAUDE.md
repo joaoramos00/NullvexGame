@@ -7,7 +7,7 @@ Jogo de plataforma e ação 2D inspirado em Mega Man X4. IP original. Personagem
 **Engine:** Godot 4.6.2 (GDScript)
 **Resolução:** 1920×1080 nativo
 **Estilo Visual:** HD Pixel Art
-**Godot executável:** `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`
+**Godot executável:** `godot4` (Linux, em `~/.local/bin/godot4`). No Windows do autor: `D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe`. Os comandos abaixo usam `godot4`.
 
 ## APIs Externas
 
@@ -33,10 +33,26 @@ Endpoint imagem genérica (Pixflux): `POST https://api.pixellab.ai/v1/generate-i
 
 ```bash
 # A partir da raiz do projeto (NullvexGame)
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_game_manager.tscn
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_stage_manager.tscn
-"D:/Godot_v4.6.2-stable_win64/Godot_v4.6.2-stable_win64.exe" --headless --path . res://tests/test_character_base.tscn
+godot4 --headless --path . res://tests/test_game_manager.tscn
+godot4 --headless --path . res://tests/test_stage_manager.tscn
+godot4 --headless --path . res://tests/test_character_base.tscn
+godot4 --headless --path . res://tests/test_X.tscn          # qualquer cena de teste
 ```
+
+### Bot de fase e sonda de geometria (formas que FUNCIONAM)
+
+```bash
+# Bot (percorre a fase): o `--` é obrigatório e NÃO há argumento de cena.
+godot4 --headless --path . -- --stage=NN --bot=1 --noenemies=1
+# Sonda de geometria: flag DIFERENTE (`--stage=` é interceptada pelo DebugBoot).
+godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=NN
+```
+
+- `tests/bot/stage_bot.tscn` NÃO existe (`tests/bot/` só tem `stage_geom.tscn`), e a rota Playwright `node run_stage_bot.mjs NN` falha por falta de `tests/bot/node_modules`. Não use nenhuma das duas.
+- **Veredito do bot = presença de `BOT_DONE` com zero `BOT_STUCK` e zero `SCRIPT ERROR` no log — nunca o exit code.**
+- Rode o bot só com a máquina ociosa e UM por vez. Antes: `pgrep -c godot4` (sai com 1 quando o resultado é 0; isso não é erro).
+- O stdout headless do Godot é bufferizado em blocos: dar `tail` no log no meio da corrida mostra páginas velhas e parece travamento. Espere o fim e julgue o log completo.
+- O bot só simula `move_left/move_right/jump/dash` — NÃO ataca. Tudo que some sob `DebugBoot.bot_enabled` (`rubble_wall`, `ice_gate`, `AbilityGate`, `phase_platform` sólida) o bot e `tests/test_shaft_dims.gd` não enxergam; a sonda `--geom` enxerga.
 
 **Importante:** Testes usam `extends Node` + `.tscn` associada. NÃO usar `extends SceneTree` — esse modo não carrega autoloads do projeto.
 
@@ -63,11 +79,15 @@ Endpoint imagem genérica (Pixflux): `POST https://api.pixellab.ai/v1/generate-i
 | Plan 13 ✅ | Inimigos nas fases — EnemyBase (grunt) + EnemyFlyer em stages 01-08 (4 grunts + 1 flyer por fase) |
 | Plan 14 ✅ | Polimento — contact damage (ContactZone Area2D), hit flash (branco 0.1s), death_effect.tscn (círculo expansivo), flicker de invencibilidade do player |
 | Plan 15 ✅ | Audio — AudioLibrary autoload (null streams), play_bgm nas 3 cenas base, play_sfx em jump/shoot/attack/damage/death/collectible |
-| Plan 16 ✅ | Verticalidade e portões (piloto fase 03) — `ShaftSection`, `AbilityGate`, munição de habilidade; fase 04 só ganhou a alcova do portão. Rollout nas fases 02, 04-08 = Plano 17 (pendente) |
+| Plan 16 ✅ | Verticalidade e portões (piloto fase 03) — `ShaftSection`, `AbilityGate`, munição de habilidade; fase 04 só ganhou a alcova do portão |
+| Plan 17 ✅ | Rollout de shaft + portão nas fases 02, 04, 05, 06, 07 e 08 — cada uma com caráter próprio (ver skill `new-shaft`); a fase 05 não ganhou shaft novo, só encurtou a coluna de empuxo |
 
 ### Planos Pendentes
 
-Plano 17 — rollout de shaft + portão nas fases 02, 04, 05, 06, 07 e 08 (e decidir se o `ice_gate` migra para o `AbilityGate`), usando a skill `new-shaft`. Desenvolvimento principal concluído.
+Nenhum plano numerado em aberto. Desenvolvimento principal concluído. Itens conhecidos, pré-existentes e FORA do Plano 17:
+
+1. **Teto de colisão `SegmentShape2D` é andável por cima** (`_CEILxx_SEGS`, nas 7 fases com shaft/teto): pode deixar o player em pé dentro de rocha desenhada. A cura é colisão retangular em todos os tetos; peça de trabalho própria.
+2. **Fase 05 — a armadura de Braços é INALCANÇÁVEL** (defeito pré-existente, medido no motor em 2026-12-26; NÃO corrigido). `Z2_ArmorLedge` (x4512..4640, y0..32) é o único sólido da sua coluna, sem nada abaixo até o kill plane. Uma queda a partir da borda do piso de pouso chega a y0 ~560px aquém dela, com ou sem dash; e um player posto nela só escala a face da parede até y−609 (a face de baixo de `z2_Floor_4480`), então a única saída é a morte. O comentário em `stage_05_scene.gd:443-444` diz que a alcova se alcança "saindo um pouco do fluxo principal do updraft no meio do shaft", mas `Z2_WallR` é sólida de y832 a y−384 sem abertura: a alcova foi desenhada e nunca conectada. Importa porque a armadura de Braços libera toda habilidade de boss carregada. Decisão do dono.
 
 ---
 
@@ -121,16 +141,18 @@ Fases 09-11 — Estágios Finais (desbloqueados após completar as 8)
 ### Colectáveis por Fase (01-08)
 Só a Nyxal é jogável (usa o savedata do Zael: `zael_armor`, `zael_shot_types`). Os antigos slots de itens da Zara (removida) viraram **1UP** (`Collectible.Type.LIFE_UP`, 1x por fase via `GameManager.collected_life_ups`).
 
-| Fase | Boss | Armadura | Tiro | 1UP | Coração | Sub-Tank |
-|------|------|----------|------|-----|---------|---------|
-| 01 | Ignarath | Capacete | — | ✓ (sala secreta) | ✓ | — |
-| 02 | Cryovex | — | Spread | ✓ | ✓ | ✓ |
-| 03 | Voltrix | Torso | — | ✓ | ✓ | — |
-| 04 | Gravitus | — | Rapid | ✓ | ✓ | ✓ |
-| 05 | Galerix | Braços | — | ✓ | ✓ | — |
-| 06 | Umbraex | — | Laser | ✓ | ✓ | ✓ |
-| 07 | Luxar | Pernas | — | ✓ | ✓ | — |
-| 08 | Terragor | — | Cannon | ✓ | ✓ | ✓ |
+| Fase | Boss | Armadura | Tiro | 1UP | Coração | Sub-Tank | Portão: habilidade exigida (boss de origem) |
+|------|------|----------|------|-----|---------|---------|---------------------------------------------|
+| 01 | Ignarath | Capacete | — | ✓ (sala secreta) | ✓ | — | Galerix (`CrackedWall` legado) |
+| 02 | Cryovex | — | Spread | ✓ | ✓ | ✓ | Ignarath (`Z2_IgnarathGate`, `ice_gate` legado); 2º portão legado: Luxar (`Z4_LuxarGate`) |
+| 03 | Voltrix | Torso | — | ✓ | ✓ | — | Terragor (`Z1_TerragorGate`, `AbilityGate`) |
+| 04 | Gravitus | — | Rapid | ✓ | ✓ | ✓ | Luxar (`Z4_LuxarGate`, `AbilityGate`); 1º portão legado: Voltrix (`Z1_VoltrixGate`) |
+| 05 | Galerix | Braços | — | ✓ | ✓ | — | Gravitus (`Z1_GravitusGate`) |
+| 06 | Umbraex | — | Laser | ✓ | ✓ | ✓ | Voltrix (`Z3_VoltrixGate`) |
+| 07 | Luxar | Pernas | — | ✓ | ✓ | — | Umbraex (`Z3_UmbraexGate`) |
+| 08 | Terragor | — | Cannon | ✓ | ✓ | ✓ | Cryovex (`Z3_CryovexGate`) |
+
+Regra do portão: exige a habilidade que é a FRAQUEZA do boss da fase (a cadeia da tabela de Bosses). Fonte: a tabela `SECRET_ALCOVES` de cada `stage_NN_scene.gd`.
 
 **Munição (`Collectible.Type.ABILITY_AMMO`):** colectável não permanente (reaparece a cada entrada) que recarrega só a habilidade selecionada; a recarga garantida é a da entrada na fase. Portões de habilidade (`AbilityGate`) guardam o 1UP/sub-tank da fase — ver `new-shaft`.
 
