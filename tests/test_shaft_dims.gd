@@ -87,6 +87,7 @@ func _subjects() -> Array:
 		# duas, de 128px de altura. Interior 512 deixa faixa legal para saliência,
 		# então `expects_footholds` fica no estrito.
 		{"name": "stage_07_z1", "shaft": _stage_07_shaft(), "expects_footholds": true},
+		{"name": "stage_08_z3", "shaft": _stage_08_shaft(), "expects_footholds": true},
 	]
 
 # Fixture sintética com as tabelas playtestadas do shaft Z4 da fase 01
@@ -218,6 +219,24 @@ func _stage_07_shaft() -> ShaftSection:
 	s.footholds  = _STAGE_07.SHAFT_FOOTHOLDS
 	s.spikes     = []
 	s.crumbles   = _STAGE_07.SHAFT_CRUMBLES
+	return s
+
+# Fase 08: mesma leitura direta das constantes `SHAFT_*` da fase. Sem espinho de
+# espécie alguma, por isso sem `spike_tex`. O entulho (`rubble_wall.gd`) NÃO entra
+# aqui, e de propósito: ele se apaga sob o bot e este gate não o modela, então a
+# subida da fase 08 foi desenhada para ter a MESMA geometria com e sem ele (o
+# entulho fica a 220px da face da calha, fora do envelope).
+const _STAGE_08 := preload("res://stages/stage_08/stage_08_scene.gd")
+
+func _stage_08_shaft() -> ShaftSection:
+	var s := ShaftSection.new()
+	s.shaft_rect = _STAGE_08.SHAFT_RECT
+	s.mouth_rect = _STAGE_08.SHAFT_MOUTH
+	s.plat_depth = _STAGE_08.SHAFT_PLAT_DEPTH
+	s.wall_plats = _STAGE_08.SHAFT_WALL_PLATS
+	s.footholds  = _STAGE_08.SHAFT_FOOTHOLDS
+	s.spikes     = []
+	s.crumbles   = _STAGE_08.SHAFT_CRUMBLES
 	return s
 
 # ─── API do gate ──────────────────────────────────────────────────────────────
@@ -1744,6 +1763,12 @@ func _respawn_subjects() -> Array:
 		# que a invariante mede.
 		["stage_07 topo do shaft", (_STAGE_07.SHAFT_RESPAWN as Vector2).x,
 			_STAGE_07.SHAFT_WALL_X, (_STAGE_07.SHAFT_RECT as Rect2).get_center().x],
+		# Fase 08: shaft entrado pela ESQUERDA (a rota é monótona, e o vão de 1600–2080
+		# da Z1 é queda, não rota inferior). Fica DEPOIS do CP1 (corredor 3200–4096) e
+		# antes do CP2, como as fases 02/04/06: o topo troca a posição do CP1 pela do pé
+		# da subida.
+		["stage_08 topo do shaft", (_STAGE_08.SHAFT_RESPAWN as Vector2).x,
+			_STAGE_08.SHAFT_WALL_X, (_STAGE_08.SHAFT_RECT as Rect2).get_center().x],
 	]
 
 ## true se `respawn_x` cai do lado de SAÍDA da parede `wall_x`, dado que a subida

@@ -27,6 +27,7 @@ const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
 const _STAGE_04 := preload("res://stages/stage_04/stage_04_scene.gd")
 const _STAGE_06 := preload("res://stages/stage_06/stage_06_scene.gd")
 const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
+const _STAGE_08 := preload("res://stages/stage_08/stage_08_scene.gd")
 
 # Projétil de mentira: o `source_id` é o que `AbilityGate` lê do Area2D que
 # entra no detector. Um Area2D pelado devolveria null e o portão ignoraria o tiro,
@@ -49,6 +50,7 @@ const _STAGE_SCRIPTS := [
 	["stage_04", _STAGE_04],
 	["stage_06", _STAGE_06],
 	["stage_07", _STAGE_07],
+	["stage_08", _STAGE_08],
 ]
 
 func _subjects() -> Array:
