@@ -138,9 +138,9 @@ Hazards de lava aparecem como tipo `lava` (vermelho). Abra os `.svg` no navegado
 | misc019 | Z3Pass6 | misc | (14320, 2624, 320, 128) |
 | misc020 | Z3Pass7 | misc | (14800, 2624, 320, 128) |
 | misc021 | Z3Exit | misc | (15240, 2624, 1152, 128) |
-| wall004 | HeartChamberWallL | wall | (13440, 2848, 64, 192) |
-| wall005 | HeartChamberFloor | wall | (13472, 2848, 384, 64) |
-| wall006 | HeartChamberWallR | wall | (13824, 2848, 64, 192) |
+| wall004 | HeartChamberWallL (vazio: guardava o Coração antigo, hoje na fresta da Z1; geometria morta sob a maré de lava) | wall | (13440, 2848, 64, 192) |
+| wall005 | HeartChamberFloor (vazio: guardava o Coração antigo, hoje na fresta da Z1; geometria morta sob a maré de lava) | wall | (13472, 2848, 384, 64) |
+| wall006 | HeartChamberWallR (vazio: guardava o Coração antigo, hoje na fresta da Z1; geometria morta sob a maré de lava) | wall | (13824, 2848, 64, 192) |
 | zone005 | (HeartZ3 removido: o Coração agora é o nó `Heart` da fresta no teto da Z1, interior x512..832 y352..544; o antigo ficava sob a lava da Z3) | zone | — |
 
 ## Z4
