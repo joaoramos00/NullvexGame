@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _test_laje_cede_e_volta()
 	await _test_piso_falso_fica_solido_sob_o_bot()
 	await _test_poco_sai_por_wall_kick_com_player_real()
+	await _test_laje_recompoe_com_o_corpo_dentro()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -355,7 +356,7 @@ func _test_rota_nao_precisa_da_laje_nem_perde_vao_livre() -> void:
 					var a: Vector2 = (c as Node2D).position + seg.a
 					var b: Vector2 = (c as Node2D).position + seg.b
 					if minf(a.x, b.x) < 4700.0 and maxf(a.x, b.x) > 4200.0:
-						ceil_y = minf(ceil_y, a.y)
+						ceil_y = minf(ceil_y, minf(a.y, b.y))   # segmento inclinado: vale o ponto mais baixo (menor vão)
 	if ceil_y == INF:
 		_fail("nenhum teto construído sobre o degrau: o vão livre não foi medido"); ok = false
 	elif top - ceil_y < MIN_SPAN - 0.001:
@@ -554,6 +555,133 @@ func _drive_climb(mode: String, frac: float) -> Dictionary:
 	world.free()
 	stage.free()
 	return res
+
+# A laje volta (`CrumblingLedge` re-habilita a colisão sem checar sobreposição) COM o corpo
+# dentro de y736..800. Segura-se o player no vão (posição fixa, sem velocidade) até a
+# laje recompor, solta-se, e observa-se o que acontece: ejetado para fora do sólido e,
+# depois, sai do poço com a policy de kick? Três alturas: corpo todo na laje, meio, e
+# só a cabeça nela.
+func _test_laje_recompoe_com_o_corpo_dentro() -> void:
+	var line := ""
+	var ok := true
+	var sr: Rect2 = _model["wall_rect"]
+	for feet: float in [sr.end.y, sr.end.y - 24.0, sr.end.y + 40.0]:
+		var r := await _drive_inside(feet)
+		line += " [pés %.0f: %s]" % [feet, r["why"]]
+		if not r["ok"]:
+			ok = false
+	if ok:
+		print("PASS: laje recompondo com o corpo dentro ejeta sem prender e o player sai do poço:%s" % line)
+	else:
+		_fail("laje recomposta sobre o corpo prende/empurra mal:%s" % line)
+
+func _drive_inside(feet_y: float) -> Dictionary:
+	var stage := _stage()
+	var t := _in_tree(stage)
+	var world: Node2D = t["world"]
+	var slab: Node = t["slab"]
+	var scene := (load("res://stages/stage_02/stage_02.tscn") as PackedScene).instantiate()
+	var ice := scene.get_node("StageIceFloor")
+	scene.remove_child(ice)
+	scene.free()
+	world.add_child(ice)
+	var p := (load("res://characters/ranged/nyxal/nyxal.tscn") as PackedScene).instantiate() as CharacterBody2D
+	world.add_child(p)
+	var fo := _feet_offset(p)
+	var inn: Rect2 = _model["interior"]
+	var out_top: float = _model["out_top"]
+	var pos := Vector2(inn.get_center().x, feet_y - fo)
+	p.global_position = Vector2(pos.x, out_top - fo - 2.0)
+	for i in 30:
+		await get_tree().physics_frame
+	slab.call("touched")
+	# espera ceder, então segura o corpo dentro do vão da laje até ela recompor
+	var gone := false
+	for i in 120:
+		await get_tree().physics_frame
+		if not _slab_solid(slab):
+			gone = true
+			break
+	var res := {"ok": false, "why": "a laje não cedeu"}
+	if not gone:
+		world.free()
+		stage.free()
+		return res
+	var held := 0
+	var back := false
+	for i in 200:
+		p.global_position = pos
+		p.velocity = Vector2.ZERO
+		await get_tree().physics_frame
+		held += 1
+		if _slab_solid(slab):
+			back = true
+			break
+	if not back:
+		res["why"] = "a laje não recompôs em %d quadros" % held
+		world.free()
+		stage.free()
+		return res
+	# solta e observa
+	for i in 3:
+		await get_tree().physics_frame
+	var settle := p.global_position
+	for i in 60:
+		await get_tree().physics_frame
+	var after := p.global_position
+	var inside_solid := false
+	var body_rect := Rect2(after.x - 20.0, after.y + fo - BODY_H, 40.0, BODY_H)
+	for s: Dictionary in _solids_of(world):
+		if (s["rect"] as Rect2).grow(-1.0).intersects(body_rect) and s["node"] != slab:
+			inside_solid = true
+	if _slab_solid(slab) and (slab as StaticBody2D) != null and _rect_of(slab).grow(-1.0).intersects(body_rect):
+		inside_solid = true
+	# sai do poço (policy de kick) a partir de onde ficou
+	var d := 1.0
+	var release_next := false
+	var kicks := 0
+	var out := false
+	Input.action_press("jump")
+	Input.action_press("move_right")
+	for i in 420:
+		await get_tree().physics_frame
+		var feet := p.global_position.y + fo
+		if release_next:
+			Input.action_release("jump")
+			await get_tree().physics_frame
+			Input.action_press("jump")
+			release_next = false
+			continue
+		if p.is_on_floor() and i % 6 == 0:
+			release_next = true
+			continue
+		if p.get("_is_wall_sliding") == true:
+			kicks += 1
+			d = -d
+			Input.action_release("move_left")
+			Input.action_release("move_right")
+			Input.action_press("move_right" if d > 0.0 else "move_left")
+			release_next = true
+			continue
+		if p.is_on_floor() and absf(feet - out_top) < 3.0 \
+				and (p.global_position.x < inn.position.x - 22.0 or p.global_position.x > inn.end.x + 22.0):
+			out = true
+			break
+	Input.action_release("jump")
+	Input.action_release("move_right")
+	Input.action_release("move_left")
+	res["ok"] = out and not inside_solid
+	res["why"] = "preso %dq, ao soltar %s, 1s depois %s (dentro de sólido=%s), sai=%s (%d kicks)" % [held, str(settle), str(after), inside_solid, out, kicks]
+	world.free()
+	stage.free()
+	return res
+
+func _solids_of(root: Node) -> Array:
+	var out: Array = []
+	for c in root.get_children():
+		if c is StaticBody2D and _rect_of(c).size != Vector2.ZERO:
+			out.append({"name": c.name, "rect": _rect_of(c), "node": c})
+	return out
 
 ## Distância do centro do player até os pés (cápsula/retângulo da colisão).
 func _feet_offset(p: CharacterBody2D) -> float:

@@ -39,7 +39,9 @@ const MIN_WIDTH   := 128.0   # interior: a fresta de 64 + ao menos 1 tile cobert
 # pode ser mais largo que o que o player real transpõe SEMPRE. Medido com o player real
 # (policy de kick, 14 pontos de partida por largura, poço aberto e poço com a laje
 # fechada): 128 passa em todos; 192 e 256 falham em partidas isoladas. 128 é, portanto,
-# a única largura provada; `tests/test_stage_02_secret.gd` repete a prova na fase.
+# a única largura provada. `tests/test_stage_02_secret.gd` dirige o player real a 128 (a
+# largura da fase) mas NÃO afirma limite de largura: o limite é só deste gate.
+# Com MIN_WIDTH = 128 (piso) e este teto, 128 é a ÚNICA largura legal de piso falso.
 const KICK_SHAFT_MAX_W := 128.0
 const KINDS       := ["brittle", "false_floor", "ceiling_crack", "covered_alcove"]
 const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
@@ -381,6 +383,16 @@ func _check_false_floor_parts(stage: Node, e: Dictionary, g: Dictionary, names: 
 		var wsz: float = ((cs.shape as RectangleShape2D).size.x) if cs != null and cs.shape is RectangleShape2D else 0.0
 		if wsz < (g["wall_rect"] as Rect2).size.x - 0.001:
 			out.append("parts: %s cobre %.0fpx, a laje tem %.0f" % [names[key], wsz, (g["wall_rect"] as Rect2).size.x])
+		if key == "underside" and cs != null and cs.shape is RectangleShape2D:
+			# ALCANCE: a faixa tem de ser tocável por quem está no piso do poço. Um pulo
+			# leva a cabeça a (piso − JUMP_RISE − BODY_H); a base da faixa (lida do NÓ
+			# construído) tem de estar abaixo disso. Sem este limite um poço fundo passaria
+			# no gate com a reabertura fora de alcance: soft-lock.
+			var band_bottom: float = slab.position.y + area.position.y + cs.position.y + ((cs.shape as RectangleShape2D).size.y * 0.5)
+			var head: float = (g["interior"] as Rect2).end.y - JUMP_RISE - BODY_H
+			if head > band_bottom + 0.001:
+				out.append("parts: a faixa de baixo da laje termina em y%.0f e a cabeça de quem pula do piso do poço (y%.0f) só chega a y%.0f — fora de alcance, quem fica preso com a laje fechada não a reabre"
+					% [band_bottom, (g["interior"] as Rect2).end.y, head])
 	if stage.get_node_or_null(names["reveal"]) == null:
 		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
 	return out
@@ -435,6 +447,7 @@ func _ready() -> void:
 	_test_up_exit_face_gap_is_caught()
 	_test_up_exit_wide_shaft_is_caught()
 	_test_up_exit_missing_underside_is_caught()
+	_test_up_exit_underside_out_of_reach_is_caught()
 	_test_face_sem_contraste_e_recusada()
 	if _fails > 0:
 		get_tree().quit(1)
@@ -772,6 +785,30 @@ func _test_up_exit_missing_underside_is_caught() -> void:
 		print("PASS: laje sem a faixa de baixo ⇒ exatamente 1 violação (%s)" % v[0])
 	else:
 		_fail("sem underside: esperava exatamente 1 'parts:', veio %s" % str(v))
+
+# Poço fundo demais: o vão passa do mínimo (192) e do resto do gate, mas a faixa de baixo
+# da laje (y800..824) fica fora do alcance de um pulo do piso. Constrói-se a fase com o
+# poço aprofundado (o construído é consistente com a geometria; só o alcance acusa).
+func _test_up_exit_underside_out_of_reach_is_caught() -> void:
+	var subj := _subject(_UP)
+	var base: Dictionary = subj["spec"]
+	for extra: float in [64.0, 128.0]:
+		var spec: Dictionary = base.duplicate()
+		spec["interior_bottom"] = float(spec["interior_bottom"]) + extra
+		var stage: Node2D = (subj["script"] as GDScript).new()
+		stage.call("_step_up", "Z1", 4200.0, spec["x_in"])
+		stage.call("_step_up", "Z1", spec["x_end"], 4700.0)
+		SecretChamber.build(stage, spec)
+		var v := check_built(stage, spec)
+		stage.free()
+		var head: float = float(spec["interior_bottom"]) - JUMP_RISE - BODY_H
+		var reach := _count(v, "parts: a faixa de baixo")
+		# o baseline (piso 992, cabeça 794 <= 824) alcança; +64 (cabeça 858) e +128 (922) não
+		var expect_out := head > float(base["interior_top"]) + SecretChamber.UNDERSIDE_H
+		if reach == (1 if expect_out else 0) and v.size() == reach:
+			print("PASS: poço %.0fpx mais fundo (cabeça %.0f vs base da faixa %.0f) ⇒ %s" % [extra, head, float(base["interior_top"]) + SecretChamber.UNDERSIDE_H, "1 violação de alcance" if expect_out else "limpo (ainda alcança)"])
+		else:
+			_fail("poço +%.0f: esperava %d violação de alcance e mais nada, veio %s" % [extra, 1 if expect_out else 0, str(v)])
 
 func _count(violations: Array[String], prefix: String) -> int:
 	var n := 0
