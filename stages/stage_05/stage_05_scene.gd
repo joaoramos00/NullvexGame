@@ -382,7 +382,7 @@ const SECRETS := [
 ]
 # Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): o piso da Z1,
 # dos dois lados da laje, rente ao topo dela.
-const SECRET_CONTEXT := ["_build_z1_ground"]
+const SECRET_CONTEXT := ["_build_z1_ground", "_build_zone_ceilings05"]
 
 ## O piso da Z1 (0.._ALCOVE_WELL_X) com o trecho do piso falso aberto: vai de 0 até `x_in`
 ## e de `x_end` até o poço da alcova; a laje (`SecretChamber.build`) fecha o vão rente a eles.

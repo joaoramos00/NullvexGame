@@ -37,7 +37,7 @@ const JUMP_RISE   := 117.6   # altura de pulo medida (pés)
 const BODY_H      := 80.0    # altura do corpo do player
 const SAMPLE_STEP := 32.0    # amostragem dos pontos interiores
 const TILE        := 64.0
-const MIN_SPAN    := 192.0   # vão livre mínimo
+const MIN_SPAN    := 192.0   # vão livre mínimo (da rota OBRIGATÓRIA; ver a exceção do kind `ceiling_crack` abaixo)
 const MIN_WIDTH   := 128.0   # interior: a fresta de 64 + ao menos 1 tile coberto
 # Poço de piso falso (saída "up"): a subida é a laje (64) + o vão (>= 192) = >= 256,
 # mais que um pulo (117.6) — o corpo sai por WALL KICK nas duas faces, então o poço não
@@ -54,6 +54,10 @@ const KICK_SHAFT_MAX_W := 128.0
 # 6 partidas por altura): lasca a 160 abaixo da base da laje sobe 6/6; a 192 sobe 4/6 (a cabeça só
 # entra 9px); a 224 sobe 0/6. O limite do gate é a aritmética do pulo medido, e ele cai entre
 # 160 (6/6) e 192 (4/6) — recusa o que o drive real já mostrou que não é confiável.
+# EXCEÇÃO FORÇADA, não concedida: a distância lasca→base da laje da fresta não pode ser >= 192. O gate
+# exige (`_check_escape_down`) que ela seja <= 165.6px (um pulo de 117.6 + corpo de 80 deixam a cabeça
+# 32px dentro da fresta), e na grade de 64 só existem 96 e 160 abaixo disso. 160 é o máximo do kind.
+# Quem escrever uma fresta nova e honrar os 192 recebe "fresta fora de alcance": a causa é esta.
 const KINDS       := ["brittle", "false_floor", "ceiling_crack", "covered_alcove"]
 const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 	"interior_bottom", "piece", "clue"]
@@ -169,9 +173,12 @@ func check_built(stage: Node, e: Dictionary) -> Array[String]:
 	# O que o jogador enfrenta DEPOIS de derrubar a peça de entrada.
 	var world: Array = all.filter(func(s: Dictionary) -> bool: return s["name"] != names["wall"])
 	out.append_array(_check_solid_grid(all, names))
+	out.append_array(_check_brittle_parts(stage, e, g, names))
 	out.append_array(_check_false_floor_parts(stage, e, g, names))
-	out.append_array(_check_crack_parts(stage, e, g, names))
 	out.append_array(_check_covered_parts(stage, e, g, names))
+	out.append_array(_check_reveal(stage, e, g, names))
+	out.append_array(_check_cover_parts(stage, g, names))
+	out.append_array(_check_ceiling_segments(stage, g, world, names))
 	out.append_array(_check_floor_continuous(world, g))
 	out.append_array(_check_headroom(world, g))
 	out.append_array(_check_escape(world, g, names))
@@ -304,6 +311,8 @@ func _check_escape(world: Array, g: Dictionary, names: Dictionary) -> Array[Stri
 		out.append("escape: não há piso de fora sob a coluna de saída (a fase não construiu a saída)")
 		return out
 	var lift := floor_top - out_top
+	# (só o lado ACIMA é limitado: um piso de fora MAIS BAIXO que o do interior não prende — sai-se caindo.
+	# É a diferença deliberada do ramo "down", onde o piso de fora fica sempre abaixo e quem limita é o pulo.)
 	if lift > JUMP_RISE + 0.001:
 		out.append("escape: o piso de fora fica %.0fpx acima do interior, o pulo sobe %.1fpx" % [lift, JUMP_RISE])
 		return out
@@ -416,12 +425,25 @@ func _check_escape_down(world: Array, g: Dictionary, names: Dictionary) -> Array
 	var clear := out_top - under
 	if clear < BODY_H - 0.001:
 		out.append("escape: de pé no piso de fora (topo %.0f) o corpo de %.0fpx não cabe sob a laje (base %.0f, vão %.0f)" % [out_top, BODY_H, under, clear])
+	# O QUE A GRADE FORÇA AQUI (não é concessão, é aritmética): a condição abaixo é
+	#   out_top - 117.6 - 80 <= under - 32   <=>   out_top - under <= 165.6
+	# (a lasca, `out_top`, no máximo 165.6px abaixo da base da laje, `under`). Os dois topos estão na grade
+	# de 64 (≡32 e ≡0 mod 64 entre lasca e base), então a diferença só pode ser 96 ou 160 — 192 é a
+	# próxima, e passa de 165.6. 160 é, portanto, o MÁXIMO que este kind admite, e o vão >= 192 da rota
+	# obrigatória é INALCANÇÁVEL por construção (a fresta é rota OPCIONAL: ver MIN_SPAN). As fases 01 e 06
+	# estão em 160 porque têm de estar; medido com o player real: 6/6 a 160, 4/6 a 192, 0/6 a 224.
 	var head := out_top - JUMP_RISE - BODY_H
 	if head > under - SecretChamber.CRACK_ENTER_MIN + 0.001:
 		out.append("escape: de pé no piso de fora (topo %.0f) um pulo leva a cabeça a y%.0f, a fresta começa em y%.0f: entra %.0fpx, o wall kick pede >= %.0f — fresta fora de alcance"
 			% [out_top, head, under, under - head, SecretChamber.CRACK_ENTER_MIN])
-	if crack.size.x > KICK_SHAFT_MAX_W + 0.001:
-		out.append("escape: fresta de %.0fpx de largura, o wall kick só a transpõe até %.0f" % [crack.size.x, KICK_SHAFT_MAX_W])
+	# a largura da fresta é lida dos DOIS pisos CONSTRUÍDOS que a ladeiam (`crack` sai de geometry(), que a
+	# constrói de uma constante: medi-la ali nunca falharia)
+	var fl: Variant = _find(world, names["floor_l"])
+	var fr: Variant = _find(world, names["floor_r"])
+	if fl != null and fr != null:
+		var built_w: float = (fr["rect"] as Rect2).position.x - (fl["rect"] as Rect2).end.x
+		if built_w > KICK_SHAFT_MAX_W + 0.001:
+			out.append("escape: fresta construída de %.0fpx de largura, o wall kick só a transpõe até %.0f" % [built_w, KICK_SHAFT_MAX_W])
 	var col := _exit_column(ex, floor_top, out_top)
 	var hit := _box_blocked(world, col.position.x, col.end.x, col.position.y, col.end.y)
 	if hit != "":
@@ -440,13 +462,25 @@ func _check_escape_down(world: Array, g: Dictionary, names: Dictionary) -> Array
 			y += SAMPLE_STEP
 	return out
 
-## O teto de colisão de uma fase é de `SegmentShape2D` (invisível a `built_solids`): um segmento
-## sobre a fresta a FECHA, e um segmento dentro da câmara é piso fantasma. Varre os segmentos
-## do CONSTRUÍDO (eixo-alinhados, como os da fase) contra o vão e contra a ocupação da câmara.
-func _check_crack_segments(stage: Node, g: Dictionary) -> Array[String]:
+## O teto de colisão de uma fase é de `SegmentShape2D` (invisível a `built_solids`, que só lê
+## retângulos). Um segmento dentro do interior é piso fantasma (o corpo fica em pé dentro de rocha
+## desenhada), e um segmento sobre a SAÍDA a sela. Vale para TODO kind: a fresta e a câmara (kind
+## `ceiling_crack`, que tem `footprint`), ou o interior e a coluna do corpo ao sair (os outros três —
+## `outside_floor_top` lê o piso de fora do construído, como o resto do gate). Varre os segmentos do
+## CONSTRUÍDO (eixo-alinhados, como os da fase). A fase tem de montar o teto em `SECRET_CONTEXT`:
+## sem ele não há segmento para ver, e o gate passaria à toa.
+func _check_ceiling_segments(stage: Node, g: Dictionary, world: Array, names: Dictionary) -> Array[String]:
 	var out: Array[String] = []
-	var crack: Rect2 = g["crack"]
-	var foot: Rect2 = g["footprint"]
+	# [rótulo, retângulo, toque na borda conta?]
+	var regions: Array = []
+	if g.has("footprint"):
+		regions.append(["a fresta", g["crack"], true])
+		regions.append(["a câmara", g["footprint"], true])
+	else:
+		regions.append(["a câmara", g["interior"], false])
+		var out_top: float = g["out_top"] if g.has("out_top") else outside_floor_top(world, g, names)
+		if out_top != -INF:
+			regions.append(["a saída", _exit_column(g["exit"], (g["interior"] as Rect2).end.y, out_top), false])
 	for c in stage.get_children():
 		if not (c is StaticBody2D):
 			continue
@@ -459,55 +493,130 @@ func _check_crack_segments(stage: Node, g: Dictionary) -> Array[String]:
 			var b := org + sh.b
 			var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y))
 			var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
-			if lo.x < foot.end.x - 0.001 and hi.x > foot.position.x + 0.001 \
-					and lo.y <= foot.end.y + 0.001 and hi.y >= foot.position.y - 0.001:
-				var where := "a fresta" if (lo.x < crack.end.x - 0.001 and hi.x > crack.position.x + 0.001 \
-					and lo.y <= crack.end.y + 0.001 and hi.y >= crack.position.y - 0.001) else "a câmara"
-				out.append("escape: segmento de teto %s [%s → %s] atravessa %s" % [c.name, a, b, where])
+			for reg: Array in regions:
+				var r: Rect2 = reg[1]
+				var edge := 0.001 if reg[2] else -0.001   # borda inclusa (fresta/footprint) ou estrita
+				if lo.x < r.end.x - 0.001 and hi.x > r.position.x + 0.001 \
+						and lo.y <= r.end.y + edge and hi.y >= r.position.y - edge:
+					out.append("escape: segmento de teto %s [%s → %s] atravessa %s" % [c.name, a, b, reg[0]])
+					break
 	return out
 
-## O que a fresta tem de ter ALÉM da geometria: o sensor que revela o interior ao entrar e
-## o teto aberto (sem segmento sobre a fresta nem dentro da câmara).
-func _check_crack_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
+## A peça de entrada do `brittle` tem de ser QUEBRÁVEL, lida do NÓ construído: uma `BrittleWall`
+## (não um `StaticBody2D` qualquer: uma parede que nada quebra sela o Coração para sempre, com o
+## resto do gate verde), com `hits_required >= 1`, um `HitDetector` na máscara do ataque do player
+## que cubra a parede, e a cobertura ligada a `wall_destroyed` (senão a rocha desenhada fica
+## depois de a parede cair).
+func _check_brittle_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
 	var out: Array[String] = []
-	if e["kind"] != "ceiling_crack":
+	if e["kind"] != "brittle":
 		return out
-	if stage.get_node_or_null(names["reveal"]) == null:
-		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
-	out.append_array(_check_crack_segments(stage, g))
+	var wall := stage.get_node_or_null(names["wall"])
+	if wall == null:
+		return out   # `_check_matches_geometry` já gritou
+	if not (wall is BrittleWall):
+		out.append("parts: a peça de entrada %s não é uma BrittleWall (%s): nada a quebra, o Coração fica selado para sempre" % [names["wall"], wall.get_class()])
+		return out
+	var bw := wall as BrittleWall
+	if bw.hits_required < 1:
+		out.append("parts: %s com hits_required %d — nunca quebra" % [names["wall"], bw.hits_required])
+	var det := bw.get_node_or_null("HitDetector") as Area2D
+	if det == null:
+		out.append("parts: %s sem HitDetector — nenhum ataque a atinge" % names["wall"])
+	else:
+		if det.collision_mask != SecretChamber.DETECTOR_LAYER:
+			out.append("parts: HitDetector na máscara %d, o ataque do player está na %d" % [det.collision_mask, SecretChamber.DETECTOR_LAYER])
+		var cs := det.get_child(0) as CollisionShape2D if det.get_child_count() > 0 else null
+		if cs == null or not (cs.shape is RectangleShape2D):
+			out.append("parts: HitDetector sem retângulo de colisão")
+		else:
+			var sz := (cs.shape as RectangleShape2D).size
+			var box := Rect2(bw.position + cs.position - sz * 0.5, sz)
+			if not box.encloses(g["wall_rect"]):
+				out.append("parts: o HitDetector %s não cobre a parede %s — golpe na parte descoberta não a quebra" % [box, g["wall_rect"]])
+	if bw.wall_destroyed.get_connections().is_empty():
+		out.append("parts: nada escuta wall_destroyed em %s — a cobertura ficaria depois de a parede cair" % names["wall"])
 	return out
 
-## O que a alcova coberta tem ALÉM da geometria: o sensor que revela o interior ao entrar (na máscara
-## do player e cobrindo o interior inteiro: um sensor menor deixaria o jogador dentro de rocha
-## desenhada) — e uma boca que ninguém tapou: a fresta de olhar fica fora da cobertura.
-func _check_covered_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
+## O sensor que revela o interior ao entrar (kinds com poço/fresta/boca; o `brittle` revela por
+## `wall_destroyed`): na máscara do player e COBRINDO o interior inteiro — um sensor menor deixa
+## quem entra pelo canto dentro da rocha desenhada.
+func _check_reveal(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
 	var out: Array[String] = []
-	if e["kind"] != "covered_alcove":
+	if e["kind"] == "brittle":
 		return out
 	var inn: Rect2 = g["interior"]
 	var reveal := stage.get_node_or_null(names["reveal"]) as Area2D
 	if reveal == null:
 		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
+		return out
+	if reveal.collision_mask != SecretChamber.PLAYER_MASK:
+		out.append("parts: %s na máscara %d, o player está na %d" % [names["reveal"], reveal.collision_mask, SecretChamber.PLAYER_MASK])
+	var cs := reveal.get_child(0) as CollisionShape2D if reveal.get_child_count() > 0 else null
+	if cs == null or not (cs.shape is RectangleShape2D):
+		out.append("parts: %s sem retângulo de colisão" % names["reveal"])
 	else:
-		if reveal.collision_mask != SecretChamber.PLAYER_MASK:
-			out.append("parts: %s na máscara %d, o player está na %d" % [names["reveal"], reveal.collision_mask, SecretChamber.PLAYER_MASK])
-		var cs := reveal.get_child(0) as CollisionShape2D
-		if cs == null or not (cs.shape is RectangleShape2D):
-			out.append("parts: %s sem retângulo de colisão" % names["reveal"])
-		else:
-			var sz := (cs.shape as RectangleShape2D).size
-			var box := Rect2(reveal.position + cs.position - sz * 0.5, sz)
-			if not box.encloses(inn):
-				out.append("parts: o sensor %s não cobre o interior %s — quem entra pelo canto fica dentro da rocha desenhada" % [box, inn])
-	var cover := stage.get_node_or_null(names["cover"])
-	if cover != null:
-		var gap: Rect2 = g["gap_rect"]
-		var mouth: Rect2 = g["mouth"]
-		for r: Rect2 in cover.get("rects"):
-			if r.intersects(gap):
-				out.append("parts: a cobertura %s tampa a fresta de olhar %s — sem pista" % [r, gap])
-			if r.intersects(mouth):
-				out.append("parts: a cobertura %s tampa a boca %s — a rocha desenhada onde o jogador entra, sem entalhe à vista" % [r, mouth])
+		var sz := (cs.shape as RectangleShape2D).size
+		var box := Rect2(reveal.position + cs.position - sz * 0.5, sz)
+		if not box.encloses(inn):
+			out.append("parts: o sensor %s não cobre o interior %s — quem entra pelo canto fica dentro da rocha desenhada" % [box, inn])
+	return out
+
+## A cobertura (todo kind) é só DESENHO sobre espaço aberto — e é isso que a torna honesta: uma
+## cobertura com colisão seria arte que mente sobre colisão (e prenderia quem entra). Verifica, lendo o
+## NÓ construído: nenhum corpo/área/forma de colisão nela nem acima dela; `z_index` por cima do cenário
+## (2D não tem oclusão: sem isso a rocha não cobre os coletáveis, nós irmãos); e que ela cobre o interior
+## INTEIRO exceto a fresta de olhar (amostrado a cada `SAMPLE_STEP`, sobre os `rects` construídos).
+func _check_cover_parts(stage: Node, g: Dictionary, names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var cover := stage.get_node_or_null(names["cover"]) as Node2D
+	if cover == null:
+		return out   # `_check_matches_geometry` já gritou
+	if cover is CollisionObject2D:
+		out.append("parts: a cobertura %s é um corpo de colisão (%s) — arte que mente sobre colisão" % [names["cover"], cover.get_class()])
+	for n: Node in cover.find_children("*", "", true, false):
+		if n is CollisionObject2D or n is CollisionShape2D or n is CollisionPolygon2D:
+			out.append("parts: a cobertura %s carrega colisão (%s %s)" % [names["cover"], n.get_class(), n.name])
+			break   # uma só violação por cobertura (o corpo e a forma dele são a mesma falta)
+	if cover.z_index < SecretChamber.COVER_Z:
+		out.append("parts: a cobertura com z_index %d, abaixo do cenário da câmara (%d) — coletáveis e inimigos a atravessam à vista" % [cover.z_index, SecretChamber.COVER_Z])
+	var rects_v: Variant = cover.get("rects")
+	if not (rects_v is Array):
+		out.append("parts: a cobertura %s não tem `rects`" % names["cover"])
+		return out
+	var rects: Array = rects_v
+	var inn: Rect2 = g["interior"]
+	var gap: Rect2 = g["gap_rect"]
+	var y := inn.position.y
+	while y < inn.end.y - 0.001:
+		var x := inn.position.x
+		while x < inn.end.x - 0.001:
+			var p := Vector2(x + SAMPLE_STEP * 0.5, y + SAMPLE_STEP * 0.5)
+			var covered := false
+			for r: Rect2 in rects:
+				if r.has_point(p):
+					covered = true
+					break
+			if not covered and not gap.has_point(p):
+				out.append("parts: a cobertura não cobre o ponto %s do interior %s — o interior fica à vista fora da fresta %s" % [p, inn, gap])
+				return out
+			x += SAMPLE_STEP
+		y += SAMPLE_STEP
+	for r: Rect2 in rects:
+		if r.intersects(gap):
+			out.append("parts: a cobertura %s tampa a fresta de olhar %s — sem pista" % [r, gap])
+		if g.has("mouth") and r.intersects(g["mouth"]):
+			out.append("parts: a cobertura %s tampa a boca %s — a rocha desenhada onde o jogador entra, sem entalhe à vista" % [r, g["mouth"]])
+	return out
+
+## A alcova coberta não tem peça própria além do que `_check_reveal` e `_check_cover_parts` medem para
+## todo kind (sensor, cobertura, fresta, boca); fica o gancho para o que só ela tem.
+func _check_covered_parts(_stage: Node, e: Dictionary, g: Dictionary, _names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if e["kind"] != "covered_alcove":
+		return out
+	if g.get("wall_solid", true) or not g.has("mouth"):
+		out.append("parts: a alcova coberta tem de ter uma boca VÃO (wall_solid false, `mouth`)")
 	return out
 
 func _solid_at(world: Array, p: Vector2) -> Variant:
@@ -548,8 +657,6 @@ func _check_false_floor_parts(stage: Node, e: Dictionary, g: Dictionary, names: 
 			if head > band_bottom + 0.001:
 				out.append("parts: a faixa de baixo da laje termina em y%.0f e a cabeça de quem pula do piso do poço (y%.0f) só chega a y%.0f — fora de alcance, quem fica preso com a laje fechada não a reabre"
 					% [band_bottom, (g["interior"] as Rect2).end.y, head])
-	if stage.get_node_or_null(names["reveal"]) == null:
-		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
 	return out
 
 # A caixa que o corpo ocupa ao sair, por direção. Kind novo = ramo novo aqui.
@@ -626,6 +733,11 @@ func _ready() -> void:
 	_test_covered_gap_covered_is_caught()
 	_test_covered_mouth_covered_is_caught()
 	_test_stage_08_sill()
+	_test_brittle_entrance_must_be_a_breakable_brittle_wall()
+	_test_every_kind_cover_has_no_collision_and_covers_the_interior()
+	_test_every_kind_reveal_sensor_is_deep_checked()
+	_test_every_kind_ceiling_segments_are_scanned()
+	_test_crack_width_is_measured_on_the_built_floors()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -1330,3 +1442,158 @@ func _test_stage_08_sill() -> void:
 		print("PASS: fase 08 limpa; soleira 128px acima ⇒ 1 violação (%s); sem soleira ⇒ 1 violação (%s)" % [raised[0], gone[0]])
 	else:
 		_fail("fase 08: base %s, soleira alta %s, sem soleira %s" % [str(base), str(raised), str(gone)])
+
+# ─── Simetria entre kinds (revisão final do Plano 19): peça de entrada, cobertura, sensor, teto ──────────
+
+## Um sujeito por kind, para os negativos que valem a todos.
+const _BY_KIND := [["brittle", "stage_03"], ["false_floor", "stage_02"], ["ceiling_crack", "stage_01"],
+	["covered_alcove", "stage_04"]]
+
+# O pior resultado que o plano reconhece: o Coração SELADO PARA SEMPRE com o gate verde. Uma entrada
+# `brittle` que fosse um `StaticBody2D` comum passava todas as checagens de geometria. Aqui se muta o
+# CONSTRUÍDO: troca-se a BrittleWall por um corpo comum de mesma forma; e, mantida a classe, zera-se
+# o que a torna quebrável.
+func _test_brittle_entrance_must_be_a_breakable_brittle_wall() -> void:
+	for who: String in ["stage_03", "stage_07"]:
+		var plain := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var w := stage.get_node(names["wall"]) as Node2D
+			var p := StaticBody2D.new()
+			p.name = names["wall"]
+			p.collision_layer = 1
+			p.position = w.position
+			for c in w.get_children():
+				if c is CollisionShape2D:
+					p.add_child(c.duplicate())
+			stage.remove_child(w)
+			w.free()
+			stage.add_child(p), who)
+		var no_hits := _mutated(func(stage: Node, names: Dictionary) -> void:
+			(stage.get_node(names["wall"]) as BrittleWall).hits_required = 0, who)
+		var no_det := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var d := stage.get_node(names["wall"]).get_node("HitDetector")
+			d.get_parent().remove_child(d)
+			d.free(), who)
+		var bad_mask := _mutated(func(stage: Node, names: Dictionary) -> void:
+			(stage.get_node(names["wall"]).get_node("HitDetector") as Area2D).collision_mask = 2, who)
+		var small_det := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var d := stage.get_node(names["wall"]).get_node("HitDetector") as Area2D
+			var sh := RectangleShape2D.new()
+			sh.size = Vector2(16.0, 16.0)
+			(d.get_child(0) as CollisionShape2D).shape = sh, who)
+		var deaf := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var w := stage.get_node(names["wall"]) as BrittleWall
+			for c in w.wall_destroyed.get_connections():
+				w.wall_destroyed.disconnect(c["callable"]), who)
+		var cases := {"corpo comum": plain, "hits_required 0": no_hits, "sem HitDetector": no_det,
+			"máscara errada": bad_mask, "detector pequeno": small_det, "sem ouvinte": deaf}
+		var ok := true
+		for label: String in cases:
+			var v: Array[String] = cases[label]
+			if not (_count(v, "parts:") == 1 and v.size() == 1):
+				_fail("%s brittle (%s): esperava exatamente 1 'parts:', veio %s" % [who, label, str(v)])
+				ok = false
+		if ok:
+			print("PASS: %s — entrada brittle: corpo comum ⇒ %s" % [who, (plain[0] as String)])
+			print("PASS: %s — entrada brittle: hits 0 / sem detector / máscara / detector pequeno / sem ouvinte ⇒ exatamente 1 violação cada" % who)
+
+# A cobertura é só DESENHO (premissa da ruling 21: desenhada sobre espaço aberto, não é arte que mente
+# sobre colisão). Muta-se o construído de um sujeito por kind: um corpo com forma pendurado nela; o
+# z_index abaixo do cenário; um retângulo dela removido (o interior ficaria à vista).
+func _test_every_kind_cover_has_no_collision_and_covers_the_interior() -> void:
+	for pair: Array in _BY_KIND:
+		var who: String = pair[1]
+		var with_body := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var b := StaticBody2D.new()
+			var cs := CollisionShape2D.new()
+			cs.shape = RectangleShape2D.new()
+			b.add_child(cs)
+			stage.get_node(names["cover"]).add_child(b), who)
+		var low_z := _mutated(func(stage: Node, names: Dictionary) -> void:
+			(stage.get_node(names["cover"]) as Node2D).z_index = 0, who)
+		var hole := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var cover := stage.get_node(names["cover"])
+			var rects: Array = (cover.get("rects") as Array).duplicate()
+			rects.remove_at(0)
+			cover.set("rects", rects), who)
+		var solid_cover := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var cover := stage.get_node(names["cover"]) as Node2D
+			var b := StaticBody2D.new()
+			b.name = cover.name
+			b.set_script(null)
+			stage.remove_child(cover)
+			cover.free()
+			stage.add_child(b), who)
+		if _count(with_body, "parts: a cobertura") == 1 and with_body[0].contains("carrega colisão") and with_body.size() == 1 \
+				and _count(low_z, "parts: a cobertura") == 1 and low_z.size() == 1 \
+				and _count(hole, "parts: a cobertura não cobre") == 1 and hole.size() == 1 \
+				and _count(solid_cover, "parts: a cobertura") >= 1:
+			print("PASS: %s (%s) — cobertura com corpo ⇒ %s" % [who, pair[0], with_body[0]])
+			print("PASS: %s (%s) — z_index 0 ⇒ %s" % [who, pair[0], low_z[0]])
+			print("PASS: %s (%s) — retângulo da cobertura removido ⇒ %s" % [who, pair[0], hole[0]])
+			print("PASS: %s (%s) — cobertura trocada por um corpo sólido ⇒ %s" % [who, pair[0], solid_cover[0]])
+		else:
+			_fail("%s (%s): cobertura — corpo %s, z %s, buraco %s, sólida %s" % [who, pair[0], str(with_body), str(low_z), str(hole), str(solid_cover)])
+
+# O sensor de revelar, nos três kinds que o têm: máscara do player e cobrindo o interior inteiro.
+func _test_every_kind_reveal_sensor_is_deep_checked() -> void:
+	for pair: Array in _BY_KIND:
+		if pair[0] == "brittle":
+			continue   # revela por wall_destroyed (checado em `_check_brittle_parts`)
+		var who: String = pair[1]
+		var small := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var r := stage.get_node(names["reveal"]) as Area2D
+			((r.get_child(0) as CollisionShape2D).shape as RectangleShape2D).size.x -= 32.0, who)
+		var wrong_mask := _mutated(func(stage: Node, names: Dictionary) -> void:
+			(stage.get_node(names["reveal"]) as Area2D).collision_mask = 8, who)
+		if _count(small, "parts: o sensor") == 1 and small.size() == 1 \
+				and _count(wrong_mask, "parts:") == 1 and wrong_mask.size() == 1:
+			print("PASS: %s (%s) — sensor 32px mais estreito ⇒ %s" % [who, pair[0], small[0]])
+			print("PASS: %s (%s) — sensor na máscara errada ⇒ %s" % [who, pair[0], wrong_mask[0]])
+		else:
+			_fail("%s (%s): sensor — estreito %s, máscara %s" % [who, pair[0], str(small), str(wrong_mask)])
+
+# O teto de colisão é de `SegmentShape2D`: a varredura vale para TODO kind e TODO sujeito (a fase 07 passa
+# a 20px: câmara 288 contra a linha 268 — isso agora é lido do construído). Um segmento atravessando o
+# interior, e um segmento a selar a coluna do corpo ao sair, mutados em cada fase.
+func _test_every_kind_ceiling_segments_are_scanned() -> void:
+	var seen := 0
+	for subj: Dictionary in _subjects():
+		var who: String = String(subj["name"]).split(" ")[0]
+		var spec: Dictionary = subj["spec"]
+		var g := SecretChamber.geometry(spec)
+		var inn: Rect2 = g["interior"]
+		var across := _mutated(func(stage: Node, _names: Dictionary) -> void:
+			var y := inn.position.y + 40.0
+			_add_segment(_ceiling_body(stage), Vector2(inn.position.x + 8.0, y), Vector2(inn.end.x - 8.0, y)), who)
+		if _count(across, "escape: segmento de teto") == 1 and across[0].contains("a câmara") and across.size() == 1:
+			print("PASS: %s (%s) — segmento de teto no interior ⇒ %s" % [who, spec["kind"], across[0]])
+		else:
+			_fail("%s: segmento no interior — esperava 1 'atravessa a câmara', veio %s" % [who, str(across)])
+		if spec["kind"] == "ceiling_crack":
+			seen += 1
+			continue   # a saída dele é a fresta: `_test_down_exit_segment_over_crack_is_caught`
+		var sealed := _mutated(func(stage: Node, names: Dictionary) -> void:
+			var world: Array = built_solids(stage).filter(
+				func(s: Dictionary) -> bool: return s["name"] != names["wall"])
+			var out_top: float = g["out_top"] if g.has("out_top") else outside_floor_top(world, g, names)
+			var col := _exit_column(g["exit"], inn.end.y, out_top)
+			var y := col.position.y + 20.0
+			_add_segment(_ceiling_body(stage), Vector2(col.position.x + 8.0, y), Vector2(col.end.x - 8.0, y)), who)
+		if _count(sealed, "escape: segmento de teto") == 1 and sealed[0].contains("a saída") and sealed.size() == 1:
+			print("PASS: %s (%s) — segmento de teto selando a saída ⇒ %s" % [who, spec["kind"], sealed[0]])
+		else:
+			_fail("%s: segmento na saída — esperava 1 'atravessa a saída', veio %s" % [who, str(sealed)])
+		seen += 1
+	if seen != _subjects().size():
+		_fail("a varredura de teto não cobriu todos os sujeitos (%d de %d)" % [seen, _subjects().size()])
+
+# A largura da fresta é medida nos DOIS pisos CONSTRUÍDOS que a ladeiam, não em `geometry()["crack"]` (que sai
+# de uma constante e nunca poderia falhar): o piso direito 64px mais longe ⇒ fresta de 192, que o kick não transpõe.
+func _test_crack_width_is_measured_on_the_built_floors() -> void:
+	for who: String in ["stage_01", "stage_06"]:
+		var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+			(stage.get_node(names["floor_r"]) as Node2D).position.x += 64.0, who)
+		if _count(v, "escape: fresta construída") == 1:
+			print("PASS: %s — piso direito da fresta 64px adiante ⇒ %s (e %s)" % [who, v.filter(func(m: String) -> bool: return m.begins_with("escape: fresta construída"))[0], "built: FloorR fora de geometry()" if _count(v, "built:") >= 1 else "sem violação de forma"])
+		else:
+			_fail("%s: fresta larga — esperava 1 'escape: fresta construída', veio %s" % [who, str(v)])

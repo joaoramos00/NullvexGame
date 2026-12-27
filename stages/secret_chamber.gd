@@ -40,6 +40,10 @@ extends RefCounted
 # partir de um piso de fora que a FASE constrói sob a fresta (`ledge_top`, a cabeça do
 # jogador de pé nele tem de entrar >= `CRACK_ENTER_MIN` na fresta com um pulo). Opcionais da
 # tabela: `roof_h` (default W), `slab_h` (default `CRACK_SLAB_H`), `ledge_top`.
+# O vão entre a lasca (`ledge_top`) e a base da laje (`crack.end.y`) é FORÇADO a 160 (ou 96): o gate pede
+# que a cabeça de quem pula da lasca entre >= `CRACK_ENTER_MIN` na fresta, ou seja vão <= 117.6 + 80 - 32 =
+# 165.6px, e a grade de 64 só admite 96 ou 160 abaixo disso. 192 (a regra de vão >= 192 da rota obrigatória)
+# é inalcançável por construção — não "conserte" um 160 para 192. A fresta é rota opcional.
 # `footprint` = o retângulo que a câmara ocupa: a fase tem de ABRIR o teto dela ali (colisão
 # e desenho) — é de `geometry()` que sai, não de número na fase.
 
@@ -61,6 +65,7 @@ const DEFAULT_FACE_ZONE := "z2"
 const MODELED_KINDS := ["brittle", "false_floor", "ceiling_crack", "covered_alcove"]
 const DETECTOR_LAYER := 8            # layer "player_attack"
 const PLAYER_MASK := 2               # layer do player (LandDetector / underside / reveal)
+const COVER_Z := 7                   # z_index da cobertura: por cima do cenário e dos nós irmãos
 const LAND_H := 16.0                 # espessura do LandDetector sobre a laje
 const UNDERSIDE_H := 24.0            # faixa sob a laje que reabre o poço por baixo
 const EXIT_LATERAL := "lateral"      # direções de saída: lateral | up | down
@@ -312,7 +317,7 @@ static func build(stage: Node2D, e: Dictionary) -> StaticBody2D:
 	var cover: Node2D = _COVER.new()
 	cover.name = names["cover"]
 	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
-	cover.z_index = 7
+	cover.z_index = COVER_Z
 	cover.set("rects", g["cover_rects"])
 	stage.add_child(cover)
 	wall.wall_destroyed.connect(func() -> void:
@@ -336,7 +341,7 @@ static func _build_covered_alcove(stage: Node2D, e: Dictionary) -> StaticBody2D:
 	var cover: Node2D = _COVER.new()
 	cover.name = names["cover"]
 	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
-	cover.z_index = 7
+	cover.z_index = COVER_Z
 	cover.set("rects", g["cover_rects"])
 	stage.add_child(cover)
 	var inn: Rect2 = g["interior"]
@@ -366,7 +371,7 @@ static func _build_ceiling_crack(stage: Node2D, e: Dictionary) -> StaticBody2D:
 	var cover: Node2D = _COVER.new()
 	cover.name = names["cover"]
 	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
-	cover.z_index = 7
+	cover.z_index = COVER_Z
 	cover.set("rects", g["cover_rects"])
 	stage.add_child(cover)
 	var inn: Rect2 = g["interior"]
@@ -426,7 +431,7 @@ static func _build_false_floor(stage: Node2D, e: Dictionary) -> StaticBody2D:
 	var cover: Node2D = _COVER.new()
 	cover.name = names["cover"]
 	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
-	cover.z_index = 7
+	cover.z_index = COVER_Z
 	cover.set("rects", g["cover_rects"])
 	stage.add_child(cover)
 	var inn: Rect2 = g["interior"]

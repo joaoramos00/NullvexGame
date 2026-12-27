@@ -80,7 +80,7 @@ const SECRETS := [
 ]
 # Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): o piso do
 # degrau, dos dois lados da laje, rente ao topo dela.
-const SECRET_CONTEXT := ["_build_secret_route"]
+const SECRET_CONTEXT := ["_build_secret_route", "_build_zone_ceilings02"]
 
 # ── Subida obrigatória da Z2 (Plano 17) ──────────────────────────────────────
 # Arranjo MEDIDO com `--geom=02` (nenhuma coordenada estimada). A Z2 corre plana

@@ -688,9 +688,12 @@ func _on_boss_defeated(_ability_id: String) -> void:
 # piso) é a lasca: de pé nela o vão até a laje é de 160, e é por ele que se entra na fresta.
 # A saliência JÁ era obstáculo da rota (o caminho sobe nela e desce do outro lado) e continua no
 # mesmo lugar: só ganhou 14/18px de largura e 2px de altura (702 -> 704).
-# ATENÇÃO — sobre a saliência o vão é de 160, MENOR que a regra de 192, DE PROPÓSITO, como na fase
-# 01: com 192 o pulo entra só 5.6px na fresta e o wall kick não engata de forma confiável. Quem
-# anda no piso (rota) tem 256 sobre a cabeça e o pulo inteiro (cabeça a y602) passa 58px sob a laje.
+# ATENÇÃO — sobre a saliência o vão é de 160, MENOR que a regra de 192, mas NÃO é desvio: é o máximo
+# que este kind admite. O gate exige que a cabeça de quem pula da lasca entre >= 32px na fresta (vão
+# <= 165.6) e, com a lasca e a base da laje na grade de 64, só existem 96 e 160 abaixo disso — 192 é
+# INALCANÇÁVEL por construção (com 192 o pulo entra só 5.6px e o wall kick não engata). NÃO "corrija"
+# para 192 (ver `_check_escape_down`). Quem anda no piso (rota) tem 256 sobre a cabeça e o pulo inteiro
+# (cabeça a y602) passa 58px sob a laje.
 # A câmara se estende para a DIREITA, sobre o abismo B (x9200..9660): nada ali é rota (o portal B
 # atravessa por baixo) e a câmara não dá apoio algum a quem vem do piso.
 const SECRETS := [

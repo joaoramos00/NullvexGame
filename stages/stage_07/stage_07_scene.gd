@@ -70,7 +70,7 @@ const SECRETS := [
 ]
 # Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a
 # prateleira, que é o piso de FORA sob a coluna da parede.
-const SECRET_CONTEXT := ["_build_secret_shelf"]
+const SECRET_CONTEXT := ["_build_secret_shelf", "_build_zone_ceilings07"]
 # Face esquerda da prateleira (a face do wall kick): 132px depois da ponta da ledge
 # (5180) e 52px depois da ponta do feixe `Z2_Beam1` (5260, 620).
 const SECRET_SHELF_X0 := 5312.0

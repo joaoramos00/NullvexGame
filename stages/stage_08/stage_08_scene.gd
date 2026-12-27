@@ -621,7 +621,7 @@ const SECRETS := [
 	 "clue": "no cume da subida, do outro lado da calha de descida, um bloco de rocha com um entalhe aberto de 64x192 no alto da parede direita da calha: pela boca vê-se uma câmara com uma janela de 64x64 no canto de baixo onde o piso é de tile escuro (z2) contra a rocha clara (z3)"},
 ]
 # Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a soleira sob a boca.
-const SECRET_CONTEXT := ["_build_summit_sill"]
+const SECRET_CONTEXT := ["_build_summit_sill", "_build_zone_ceilings08"]
 
 ## A soleira: piso de 64 sob a boca (8448..8512), com o topo no do `Z3_ShaftChuteR` (y-992) e no
 ## piso da câmara — uma só linha de pés da parede da calha ao fundo do interior.

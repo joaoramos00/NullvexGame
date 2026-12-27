@@ -564,7 +564,7 @@ const SECRETS := [
 ]
 # Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a parede da calha cortada
 # pela boca — a metade de baixo é a soleira, o piso de fora de onde se sai.
-const SECRET_CONTEXT := ["_build_chute_wall"]
+const SECRET_CONTEXT := ["_build_chute_wall", "_build_zone_ceilings04"]
 
 ## A `Z2_ShaftChuteR` (x9280..9344, -992..448) em duas metades com a boca de `SECRETS` no meio. A de
 ## cima fica em modo `tileset_override` (preenchimento) para que a borda desenhada seja a do corpo

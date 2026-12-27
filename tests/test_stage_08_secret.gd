@@ -58,6 +58,7 @@ func _fail(msg: String) -> void:
 func _stage() -> Node2D:
 	var stage: Node2D = _STAGE_08.new()
 	stage.call("_build_zone3")
+	stage.call("_build_zone_ceilings08")   # o teto de colisão (segmentos): o gate e o teste de interior vazio o enxergam
 	stage.call("_build_secrets")
 	return stage
 
@@ -180,11 +181,17 @@ func _test_cobertura_conceals_o_interior_exceto_a_fresta_e_revela_ao_entrar() ->
 	var gap: Rect2 = _model["gap_rect"]
 	var ok := true
 	var covered_px := 0.0
+	# a fresta de olhar é MEDIDA no construído: a caixa dos pontos que os `rects` da cobertura deixam à vista
+	var open_lo := Vector2(INF, INF)
+	var open_hi := Vector2(-INF, -INF)
 	var x := inn.position.x + 8.0
 	while x < inn.end.x:
 		var y := inn.position.y + 8.0
 		while y < inn.end.y:
 			var p := Vector2(x, y)
+			if not _covered(rects, p):
+				open_lo = open_lo.min(p)
+				open_hi = open_hi.max(p)
 			if gap.has_point(p) == _covered(rects, p):
 				_fail("ponto %s do interior: coberto=%s, mas gap_rect %s o %s" % [p, _covered(rects, p), gap, "deixa à vista" if gap.has_point(p) else "cobre"])
 				ok = false
@@ -202,8 +209,9 @@ func _test_cobertura_conceals_o_interior_exceto_a_fresta_e_revela_ao_entrar() ->
 		_fail("a cobertura tem z_index %d, abaixo do cenário da câmara (7)" % (cover as Node2D).z_index); ok = false
 	if cover is CollisionObject2D or cover.find_children("*", "CollisionShape2D", true, false).size() > 0:
 		_fail("a cobertura tem colisão: arte que mente sobre colisão"); ok = false
-	if gap.size != Vector2(SecretChamber.GAP, SecretChamber.GAP):
-		_fail("a fresta de olhar é %s, esperava 64x64" % str(gap.size)); ok = false
+	var built_gap := Rect2(open_lo - Vector2(8.0, 8.0), open_hi - open_lo + Vector2(16.0, 16.0))
+	if open_lo.x == INF or not built_gap.size.is_equal_approx(Vector2(SecretChamber.GAP, SecretChamber.GAP)):
+		_fail("a fresta de olhar CONSTRUÍDA (o que a cobertura deixa à vista) é %s, esperava 64x64" % str(built_gap)); ok = false
 	if reveal.collision_mask != SecretChamber.PLAYER_MASK:
 		_fail("o sensor está na máscara %d, o player está na %d" % [reveal.collision_mask, SecretChamber.PLAYER_MASK]); ok = false
 	var p := (load("res://characters/ranged/nyxal/nyxal.tscn") as PackedScene).instantiate() as CharacterBase

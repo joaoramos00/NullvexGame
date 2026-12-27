@@ -5,9 +5,10 @@
 # interior está vazio, o Coração está lá dentro e só se chega a ele quebrando a
 # parede, e a parede não pesa na rota obrigatória.
 #
-# Nada de fase é redigitado: a entrada vem de `SECRETS`, o Coração e o spawn vêm
-# da própria `stage_03.tscn` (lidos do estado da cena, sem instanciá-la), os
-# retângulos esperados vêm de `SecretChamber.geometry()`.
+# Nada de fase é redigitado: a entrada vem de `SECRETS`, o spawn vem da própria
+# `stage_03.tscn` (lido do estado da cena, sem instanciá-la), o Coração é o que a
+# fase CONSTRUIU (posição derivada de `SecretChamber.geometry()`), os retângulos
+# esperados vêm de `SecretChamber.geometry()`.
 extends Node
 
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
@@ -29,6 +30,7 @@ func _ready() -> void:
 	_test_parede_tem_a_pista_visual()
 	_test_interior_vazio()
 	_test_coracao_dentro_do_interior()
+	_test_cena_nao_traz_o_coracao_antigo()
 	_test_coracao_fora_da_rota_principal()
 	_test_coracao_no_grupo_collectible()
 	_test_parede_quebra_com_golpes()
@@ -54,7 +56,6 @@ func _stage() -> Node2D:
 	for m: String in _STAGE_03.SECRET_CONTEXT:
 		stage.call(m)
 	stage.call("_build_secrets")
-	stage.call("_build_zone_ceilings03")
 	return stage
 
 # Retângulo de uma peça com CollisionShape2D retangular (corpo ou área).
@@ -76,6 +77,14 @@ func _solids(stage: Node) -> Array:
 
 func _piece(stage: Node, suffix: String = "") -> StaticBody2D:
 	return stage.get_node_or_null("%s%s" % [_entry["piece"], suffix]) as StaticBody2D
+
+# O Coração CONSTRUÍDO pela fase (nó "Heart").
+func _heart(stage: Node) -> Collectible:
+	return stage.get_node_or_null("Heart") as Collectible
+
+func _heart_pos(stage: Node) -> Vector2:
+	var h := _heart(stage)
+	return h.position if h != null else Vector2.INF
 
 # Lê da cena (sem instanciar) a posição de um nó e o caminho da cena que ele instancia.
 func _scene_node(node_name: String) -> Dictionary:
@@ -180,7 +189,7 @@ func _test_cobertura_com_fresta() -> void:
 			_fail("cobertura %s tapa a fresta %s" % [r, gap]); ok = false
 	if not is_equal_approx(area, inn.get_area() - gap.get_area()):
 		_fail("a cobertura (%.0f) não é o interior (%.0f) menos a fresta (%.0f)" % [area, inn.get_area(), gap.get_area()]); ok = false
-	var heart: Vector2 = _scene_node("Heart").get("position", Vector2.INF)
+	var heart: Vector2 = _heart_pos(stage)
 	if gap.grow(12.0).has_point(heart):
 		_fail("o Coração %s aparece pela fresta %s" % [heart, gap]); ok = false
 	var covered := false
@@ -247,21 +256,57 @@ func _test_interior_vazio() -> void:
 	stage.free()
 
 func _test_coracao_dentro_do_interior() -> void:
-	var heart := _scene_node("Heart")
-	if heart.is_empty():
-		_fail("a cena não tem o nó 'Heart'")
+	var stage := _stage()
+	var heart := _heart(stage)
+	if heart == null:
+		_fail("a fase não construiu o nó 'Heart'")
+		stage.free()
 		return
 	var inn: Rect2 = _model["interior"]
-	var pos: Vector2 = heart["position"]
+	var pos := heart.position
 	# O coletável tem raio 12: o centro tem de estar a >= 12px de qualquer face.
 	if inn.grow(-12.0).has_point(pos):
 		print("PASS: Coração em %s está dentro do interior %s" % [pos, inn])
 	else:
 		_fail("Coração em %s fora do interior %s" % [pos, inn])
-	# E nenhum OUTRO coletável da fase mora lá dentro (o segredo guarda só o Coração).
+	# E nenhum OUTRO coletável construído mora lá dentro (o segredo guarda só o Coração), e há
+	# exatamente UM Coração construído.
+	var hearts := 0
+	for c in stage.get_children():
+		if c is Collectible:
+			if (c as Collectible).collectible_type == Collectible.Type.HEART:
+				hearts += 1
+			elif inn.has_point((c as Node2D).position):
+				_fail("coletável '%s' também está no interior" % c.name)
+	if hearts != 1:
+		_fail("a fase tem %d Corações construídos, esperado 1" % hearts)
+	else:
+		print("PASS: exatamente 1 Coração construído, dentro do interior")
+	# E nenhum outro, na cena, mora lá dentro.
 	for c: Dictionary in _scene_collectibles():
-		if c["name"] != "Heart" and inn.has_point(c["position"]):
-			_fail("coletável '%s' também está no interior" % c["name"])
+		if inn.has_point(c["position"]):
+			_fail("coletável '%s' da .tscn também está no interior" % c["name"])
+	stage.free()
+
+# O Coração antigo era um número digitado na `.tscn`: a cena não pode mais trazer nenhum (haveria dois,
+# e o antigo não acompanharia `SECRETS`).
+func _test_cena_nao_traz_o_coracao_antigo() -> void:
+	var st := (load(_SCENE_PATH) as PackedScene).get_state()
+	var n := 0
+	for i in st.get_node_count():
+		var inst := st.get_node_instance(i)
+		if inst == null or not inst.resource_path.ends_with("collectible.tscn"):
+			continue
+		var t := int(Collectible.Type.HEART)   # o default do prefab
+		for p in st.get_node_property_count(i):
+			if st.get_node_property_name(i, p) == "collectible_type":
+				t = int(st.get_node_property_value(i, p))
+		if t == int(Collectible.Type.HEART):
+			n += 1
+	if n == 0:
+		print("PASS: a .tscn não traz mais o Coração (ele é construído no interior, de geometry())")
+	else:
+		_fail("a .tscn ainda traz %d Coração(ões) digitado(s) à mão" % n)
 
 # O Coração está DENTRO do interior e o interior só abre pela parede: as quatro
 # faces são sólido (piso, laje, fundo, e a parede na entrada), SEM fresta, e o
@@ -271,7 +316,7 @@ func _test_coracao_fora_da_rota_principal() -> void:
 	var stage := _stage()
 	var inn: Rect2 = _model["interior"]
 	var solids := _solids(stage)
-	var heart_pos: Vector2 = _scene_node("Heart").get("position", Vector2.INF)
+	var heart_pos: Vector2 = _heart_pos(stage)
 	var ok := true
 	# Cada face do interior, amostrada de 32 em 32, encostada em sólido (a parede conta).
 	var step := 32.0
@@ -321,28 +366,23 @@ func _point_solid(solids: Array, p: Vector2) -> bool:
 # segurança do segredo. O Coração reposicionado tem de continuar sendo um
 # `collectible.tscn` do tipo CORAÇÃO que entra no grupo ao nascer.
 func _test_coracao_no_grupo_collectible() -> void:
-	var heart := _scene_node("Heart")
-	if heart.is_empty() or not String(heart["instance"]).ends_with("collectible.tscn"):
-		_fail("o nó Heart não é uma instância de collectible.tscn (%s)" % str(heart.get("instance")))
+	var stage := _stage()
+	var node := _heart(stage)
+	if node == null or node.collectible_type != Collectible.Type.HEART:
+		_fail("o nó Heart construído não é um Collectible do tipo CORAÇÃO (%s)" % str(node))
+		stage.free()
 		return
 	var saved := GameManager.collected_hearts.duplicate()
 	GameManager.collected_hearts.clear()
-	var node := (load(String(heart["instance"])) as PackedScene).instantiate() as Collectible
-	# Tipo e stage_id vêm da cena, não do default do prefab.
-	var st := (load(_SCENE_PATH) as PackedScene).get_state()
-	for i in st.get_node_count():
-		if String(st.get_node_name(i)) == "Heart":
-			for p in st.get_node_property_count(i):
-				var pn := st.get_node_property_name(i, p)
-				if pn == "stage_id" or pn == "collectible_type":
-					node.set(pn, st.get_node_property_value(i, p))
-	add_child(node)
-	if node.collectible_type == Collectible.Type.HEART and node.is_in_group("collectible"):
+	stage.remove_child(node)
+	add_child(node)   # entra na árvore: `_ready` o põe no grupo
+	if node.is_in_group("collectible") and node.stage_id == 3:
 		print("PASS: Heart (stage_id %d) entra no grupo 'collectible' — a seta-radar o enxerga" % node.stage_id)
 	else:
-		_fail("Heart tipo %d, no grupo collectible = %s" % [node.collectible_type, node.is_in_group("collectible")])
+		_fail("Heart stage_id %d, no grupo collectible = %s" % [node.stage_id, node.is_in_group("collectible")])
 	node.free()
 	GameManager.collected_hearts = saved
+	stage.free()
 
 # Ponta a ponta: golpes de ataque no HitDetector derrubam a parede (fora do bot).
 func _test_parede_quebra_com_golpes() -> void:

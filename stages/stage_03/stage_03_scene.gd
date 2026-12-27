@@ -46,7 +46,7 @@ const SECRETS := [
 	 "clue": "fresta de 64x64 no canto superior do bloco à esquerda do spawn, junto à parede, por onde se vê o interior; a face da parede é de tile da z2 com tingimento marrom de entulho"},
 ]
 # Métodos que constroem o terreno ao redor dos segredos (o gate os chama antes de `_build_secrets`).
-const SECRET_CONTEXT := ["_build_zone1"]
+const SECRET_CONTEXT := ["_build_zone1", "_build_zone_ceilings03"]
 
 const _CORR_INTERIOR := 192.0
 
@@ -474,8 +474,22 @@ func _build_secrets() -> void:
 		match e["kind"]:
 			"brittle":
 				SecretChamber.build(self, e)
+				_place_secret_heart(e)
 			_:
 				push_error("stage_03: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no centro do interior, 56px acima do piso (a convenção das oito fases; antes
+## era um número digitado na `.tscn`, e mexer em `SECRETS` o deixaria para trás). Continua um
+## `collectible.tscn` (grupo "collectible": a seta-radar do Capacete o enxerga — é a rede de
+## segurança do segredo).
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 3)
+	heart.position = Vector2(inn.get_center().x, inn.end.y - 56.0)
+	add_child(heart)
 
 # Z2 — trilhos: plataformas móveis sobre abismos mortais (vidro nas faces) +
 # ilha com o Torso do Zael suspenso no ápice do pulo.

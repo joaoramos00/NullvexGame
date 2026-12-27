@@ -60,7 +60,6 @@ func _stage() -> Node2D:
 	stage.call("_build_secrets")
 	stage.call("_build_zone2")   # o piso da rota e a Z2_ArmorLedge de onde se chega à prateleira
 	stage.call("_build_zone3")   # onde o Coração antigo morava: sem ele a contagem de Corações não prova nada
-	stage.call("_build_zone_ceilings07")
 	return stage
 
 # Retângulo de uma peça com CollisionShape2D retangular (corpo ou área).
