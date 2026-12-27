@@ -190,6 +190,7 @@ func _ready() -> void:
 	_build_zone4()
 	_build_boss_arena()
 	_build_zone_ceilings08()
+	_build_secrets()
 	_setup_zone_triggers()
 	_spawn_zone_enemies(1)
 	queue_redraw()
@@ -523,8 +524,8 @@ func _build_zone3() -> void:
 	SecretAlcove.build(self, alcove["zone"], alcove["x_in"], alcove["x_end"],
 		alcove["gate"], alcove["required"], alcove["gate_script"])
 	_floor_seg("z3", alcove["x_end"], _CP2_ENTRY_X, FLOOR_Y)
-	# Saliência com os 2 colecionáveis (cannon + coração; o sub-tank mudou-se para a
-	# alcova), só alcançável depois de quebrar a
+	# Saliência com o cannon (o coração e o sub-tank mudaram-se: o coração para o segredo
+	# SECRETS, o sub-tank para a alcova do portão), só alcançável depois de quebrar a
 	# parede (nenhum desvio/pulo alternativo — piso plano dos dois lados,
 	# única rota é através de x=8700). Ledge x=8800-9000 (200px), início 68px
 	# depois da face direita da parede (8700+32=8732) — sem overlap. Mesmo
@@ -539,11 +540,7 @@ func _build_zone3() -> void:
 	cannon.set("ability_id", "cannon")
 	cannon.global_position = Vector2(8850.0, FLOOR_Y - 138.0)
 	add_child(cannon)
-	var heart := preload("res://stages/collectible.tscn").instantiate()
-	heart.set("collectible_type", Collectible.Type.HEART)
-	heart.set("stage_id", 8)
-	heart.global_position = Vector2(8900.0, FLOOR_Y - 138.0)
-	add_child(heart)
+	# (O coração morava aqui, em (8900, 662), à vista ao lado do cannon; hoje está no segredo SECRETS.)
 	var subtank := preload("res://stages/collectible.tscn").instantiate()
 	subtank.set("collectible_type", Collectible.Type.SUBTANK)
 	subtank.set("subtank_index", 3)
@@ -566,6 +563,7 @@ func _build_zone3_shaft() -> void:
 	# sobre a LINHA de colisão do teto.
 	_solid_block("z3", "Z3_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
 		SHAFT_WALL_W, 1440.0)
+	_build_summit_sill()   # a soleira do segredo do cume (SECRETS), à direita da calha
 	# Borda esquerda da tampa do shaft (mesma cura das fases 02/03/04/06/07): sem ela
 	# o overshoot na saída da boca vira bolso sem volta do lado de ENTRADA.
 	_solid_block("z3", "Z3_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
@@ -598,6 +596,62 @@ func _build_zone3_shaft() -> void:
 	ammo.set("stage_id", 8)
 	ammo.global_position = Vector2(8288.0, 760.0)
 	add_child(ammo)
+
+# ─── Segredo do registro 1: ALCOVA COBERTA NO CUME (Plano 19, Tarefa 8) ───────
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói DELA; o gate
+# `tests/test_secret_escape.gd` mede o construído contra ela).
+# No ALTO da parede direita da calha (`Z3_ShaftChuteR`, x8384..8448, topo y-992 — o nível do topo da
+# subida), do outro lado do vão de 192 da calha: uma câmara de 128x192 (8512..8640, y-1184..-992)
+# cujo piso é o próprio topo da parede, prolongado pela soleira (`Z3_SummitSill`, 8448..8512) sob a boca.
+# A boca (8448..8512) fica aberta; a cobertura desenha a câmara de rocha com uma janela de 64x64 no
+# canto de baixo, onde se vê o piso (tile z2, escuro, contra a rocha clara z3).
+# Quem acha: o jogador que acabou de subir e está em pé no topo da parede da boca do shaft (8128..8192)
+# vê, do outro lado da calha, um bloco de rocha com um entalhe — e atravessa A SALTO o vão de 192 (o
+# pulo alcança 196, o pouso exige o corpo a 20px da quina: 152px de corrida do pé da beira). É o único
+# segredo do registro 1 que se acha NO ALTO, por um salto sobre o vazio que a rota desce; os outros
+# são achados por descer, por escavar, por pisar em falso ou por ficar atrás.
+# A rota não muda: a calha (8192..8384, 192 de vão, fundo y448) segue intacta e nada entra nela; a
+# soleira e a câmara ficam à DIREITA da parede da calha, onde antes só havia céu aberto. Errar o salto
+# é cair na própria calha (a descida da rota), sem dano. A volta: da câmara anda-se para a esquerda
+# pela boca, passa-se pelo topo da parede da calha e cai-se na calha, que desce até o piso da rota.
+# O bot nunca atravessa a calha por cima: desce por ela.
+const SECRETS := [
+	{"zone": "z3", "face_zone": "z2", "kind": "covered_alcove", "x_in": 8512.0, "x_end": 8640.0,
+	 "interior_top": -1184.0, "interior_bottom": -992.0, "piece": "Z3_SummitNook",
+	 "clue": "no cume da subida, do outro lado da calha de descida, um bloco de rocha com um entalhe aberto de 64x192 no alto da parede direita da calha: pela boca vê-se uma câmara com uma janela de 64x64 no canto de baixo onde o piso é de tile escuro (z2) contra a rocha clara (z3)"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a soleira sob a boca.
+const SECRET_CONTEXT := ["_build_summit_sill"]
+
+## A soleira: piso de 64 sob a boca (8448..8512), com o topo no do `Z3_ShaftChuteR` (y-992) e no
+## piso da câmara — uma só linha de pés da parede da calha ao fundo do interior.
+func _build_summit_sill() -> void:
+	var mouth: Rect2 = SecretChamber.geometry(SECRETS[0])["mouth"]
+	var sill := _solid_block("z3", "Z3_SummitSill", mouth.get_center().x, mouth.end.y + 32.0,
+		mouth.size.x, 64.0)
+	sill.remove_meta("lava_override")
+	sill.set_meta("tileset_override", _zone_tile_path("z3"))
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"covered_alcove":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_08: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no fundo do interior (a 32px do fundo), 56px acima do piso: a fresta de olhar fica junto
+## à boca e não o mostra. Continua um `collectible.tscn` (grupo "collectible": a seta-radar do Capacete o enxerga).
+## Antes morava a (8900,662), à vista na `Z3_ExtraLedge`, ao lado do cannon.
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 8)
+	heart.position = Vector2(inn.end.x - 32.0, inn.end.y - 56.0)
+	add_child(heart)
 
 func _on_shaft_mode(active: bool) -> void:
 	if _cam_ctrl != null:

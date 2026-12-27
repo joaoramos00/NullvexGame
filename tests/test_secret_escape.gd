@@ -31,6 +31,7 @@ const _STAGE_06 := preload("res://stages/stage_06/stage_06_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
 const _STAGE_04 := preload("res://stages/stage_04/stage_04_scene.gd")
 const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
+const _STAGE_08 := preload("res://stages/stage_08/stage_08_scene.gd")
 
 const JUMP_RISE   := 117.6   # altura de pulo medida (pés)
 const BODY_H      := 80.0    # altura do corpo do player
@@ -69,6 +70,7 @@ const _STAGE_SCRIPTS := [
 	["stage_05", _STAGE_05],
 	["stage_06", _STAGE_06],
 	["stage_07", _STAGE_07],
+	["stage_08", _STAGE_08],
 ]
 
 func _subjects() -> Array:
@@ -623,6 +625,7 @@ func _ready() -> void:
 	_test_covered_small_reveal_is_caught()
 	_test_covered_gap_covered_is_caught()
 	_test_covered_mouth_covered_is_caught()
+	_test_stage_08_sill()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -1311,3 +1314,19 @@ func _test_covered_gap_covered_is_caught() -> void:
 		print("PASS: cobertura sobre a fresta de olhar ⇒ exatamente 1 violação (%s)" % v[0])
 	else:
 		_fail("fresta tampada: esperava 1 'parts: a cobertura', veio %s" % str(v))
+
+# ─── Fase 08 (alcova coberta no cume): a soleira é o piso de fora, lida do CONSTRUÍDO ────────────
+
+func _test_stage_08_sill() -> void:
+	var base := _mutated(func(_stage: Node, _names: Dictionary) -> void: pass, "stage_08")
+	var raised := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		(stage.get_node("Z3_SummitSill") as Node2D).position.y -= 128.0, "stage_08")
+	var gone := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var n := stage.get_node("Z3_SummitSill")
+		stage.remove_child(n)
+		n.free(), "stage_08")
+	if base.is_empty() and _count(raised, "escape:") == 1 and raised[0].contains("acima") \
+			and _count(gone, "escape:") == 1 and gone[0].contains("não há piso de fora"):
+		print("PASS: fase 08 limpa; soleira 128px acima ⇒ 1 violação (%s); sem soleira ⇒ 1 violação (%s)" % [raised[0], gone[0]])
+	else:
+		_fail("fase 08: base %s, soleira alta %s, sem soleira %s" % [str(base), str(raised), str(gone)])
