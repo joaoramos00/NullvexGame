@@ -25,6 +25,7 @@
 extends Node
 
 const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
+const _STAGE_05 := preload("res://stages/stage_05/stage_05_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
 const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
 
@@ -54,6 +55,7 @@ const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 const _STAGE_SCRIPTS := [
 	["stage_02", _STAGE_02],
 	["stage_03", _STAGE_03],
+	["stage_05", _STAGE_05],
 	["stage_07", _STAGE_07],
 ]
 

@@ -85,6 +85,7 @@ func _ready() -> void:
 	_glass_tex = load("res://stages/stage_05/stage_05_glass.png") as Texture2D
 	_setup_corridors()
 	_build_zone1()
+	_build_secrets()
 	_build_zone2()
 	_build_zone3()
 	_build_zone4()
@@ -313,7 +314,7 @@ func _build_zone1() -> void:
 	# x_in o piso cai 64px (topo 864) e de x_in em diante tudo sai de
 	# `SecretAlcove.build`. A laje de teto dela devolve o piso a 800 até 3104.
 	var alcove: Dictionary = SECRET_ALCOVES[0]
-	_floor_seg("z1", 0.0, _ALCOVE_WELL_X, FLOOR_Y)
+	_build_z1_ground()                                  # piso 0.._ALCOVE_WELL_X + o piso falso (SECRETS)
 	_floor_seg("z1", _ALCOVE_WELL_X, alcove["x_in"], alcove["entry_top"])
 	SecretAlcove.build(self, alcove["zone"], alcove["x_in"], alcove["x_end"],
 		alcove["gate"], alcove["required"], alcove["gate_script"])
@@ -359,6 +360,58 @@ const SECRET_ALCOVES := [
 	 "required": "gravitus", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
 ]
 const _ALCOVE_WELL_X := 2688.0
+
+# SEGREDOS do registro 1 (guardam o Coração da fase). Convenção das chaves e a
+# geometria: `stages/secret_chamber.gd` (a fase constrói DELA; o gate
+# `tests/test_secret_escape.gd` mede o construído contra ela).
+# Fase 05: PISO FALSO — um trecho de NUVEM. No piso da Z1 (topo 800), 128px são uma
+# `CrumblingLedge` desenhada com o tile da z4 (nuvem branca, crosta azul) no meio da terra da
+# z1 (crosta marrom): cede 0.5s depois do pouso e VOLTA em 1.2s. Sob ela há um poço de 128 de
+# largura e 192 de vão livre, com o Coração. Caráter: é um patamar de céu no meio do chão, e
+# quem PARA em cima dele (para lutar com o corredor que nasce a 12px, em x2100) o atravessa;
+# correndo, cruza antes de ceder (medido com o player real). Estreito de propósito: da laje ao
+# piso do poço são 256px, então a volta é por WALL KICK nas duas faces, e quem ficou preso
+# com a laje recomposta a reabre tocando-a por baixo. Fica a 576px do poço da alcova do
+# Gravitus (2688) e a 1630px da coluna da armadura de Braços (x3872..4192, a Z2): nada do
+# segredo toca aquela geometria. Sob o bot a laje fica SÓLIDA (`CrumblingLedge` não cede com
+# `bot_enabled`): a rota do bot passa por cima, intacta.
+const SECRETS := [
+	{"zone": "z1", "face_zone": "z4", "kind": "false_floor", "x_in": 2112.0, "x_end": 2240.0,
+	 "interior_top": 864.0, "interior_bottom": 1056.0, "piece": "Z1_CloudPatch",
+	 "clue": "um trecho de 128px do piso da Z1 é de NUVEM (tile da z4: branco com crosta azul) no meio da terra de crosta marrom da z1, e logo abaixo da laje uma fresta de 64x64 deixa ver o poço vazio por baixo do piso"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): o piso da Z1,
+# dos dois lados da laje, rente ao topo dela.
+const SECRET_CONTEXT := ["_build_z1_ground"]
+
+## O piso da Z1 (0.._ALCOVE_WELL_X) com o trecho do piso falso aberto: vai de 0 até `x_in`
+## e de `x_end` até o poço da alcova; a laje (`SecretChamber.build`) fecha o vão rente a eles.
+func _build_z1_ground() -> void:
+	var e: Dictionary = SECRETS[0]
+	_floor_seg("z1", 0.0, e["x_in"], FLOOR_Y)
+	_floor_seg("z1", e["x_end"], _ALCOVE_WELL_X, FLOOR_Y)
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"false_floor":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_05: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no poço, 56px acima do piso, na metade direita (a fresta fica à
+## esquerda e não o mostra). Continua um `collectible.tscn` (grupo "collectible": a
+## seta-radar do Capacete o enxerga — é a rede de segurança do segredo).
+func _place_secret_heart(e: Dictionary) -> void:
+	var g := SecretChamber.geometry(e)
+	var inn: Rect2 = g["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 5)
+	heart.position = Vector2(inn.position.x + (SecretChamber.GAP + inn.size.x) * 0.5, inn.end.y - 56.0)
+	add_child(heart)
 
 # ── Subida obrigatória no TOPO da coluna de updraft (Plano 17, Tarefa 9) ─────
 # A fase 05 já sobe: a Z2 é um shaft de 1600px erguido por câmara de empuxo, e a
@@ -548,11 +601,8 @@ func _build_zone3() -> void:
 	_fixed_plat("Z3_ExtraLedge", "z3", 5850.0, FLOOR_Y2 - 288.0, 160.0)
 	# O 1UP que ficava AQUI mudou-se para dentro da alcova do `Z1_GravitusGate`
 	# (ver SECRET_ALCOVES): portão que não guarda nada contraria a regra do spec.
-	var heart := preload("res://stages/collectible.tscn").instantiate()
-	heart.set("collectible_type", Collectible.Type.HEART)
-	heart.set("stage_id", 5)
-	heart.global_position = Vector2(5890.0, FLOOR_Y2 - 200.0)
-	add_child(heart)
+	# O Coração que ficava AQUI (sobre a Z3_ExtraLedge) mudou-se para o poço do piso falso
+	# da Z1 (ver SECRETS, `_build_secrets`).
 
 # ── Zona 4 — Corredor final com canhões de vento ─────────────────────────────
 
