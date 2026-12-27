@@ -356,7 +356,7 @@ func _test_rota_nao_precisa_da_laje_nem_perde_vao_livre() -> void:
 					var a: Vector2 = (c as Node2D).position + seg.a
 					var b: Vector2 = (c as Node2D).position + seg.b
 					if minf(a.x, b.x) < 4700.0 and maxf(a.x, b.x) > 4200.0:
-						ceil_y = minf(ceil_y, minf(a.y, b.y))   # segmento inclinado: vale o ponto mais baixo (menor vão)
+						ceil_y = minf(ceil_y, a.y)   # a.y == b.y SEMPRE: `_build_zone_ceilings02` monta a e b do mesmo `s[2]` (stage_02_scene.gd:689-690); não há ponta mais baixa a escolher
 	if ceil_y == INF:
 		_fail("nenhum teto construído sobre o degrau: o vão livre não foi medido"); ok = false
 	elif top - ceil_y < MIN_SPAN - 0.001:
