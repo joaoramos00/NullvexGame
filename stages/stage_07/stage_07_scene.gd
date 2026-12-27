@@ -54,27 +54,26 @@ const SECRET_ALCOVES := [
 # DELA; `tests/test_secret_escape.gd` mede o construído contra ela).
 # Fase 07: câmara SUSPENSA sobre a rota da Z2, no alto do desvio da armadura de
 # pernas. O piso do interior fica a 256px do piso da rota (topo 544) e o sólido mais
-# baixo dela (a base do piso da câmara, y608) deixa 192px livres sobre o piso — o
-# mínimo; a rota nunca perde altura de pulo. Chega-se a ela de dois pulos simples a
-# partir da `Z2_ArmorLedge` (topo 702): degrau fino (592, subida 110) e prateleira
-# (544, subida 48). Interior à DIREITA da entrada, 320 de largura (a da fase 03 é
-# 384, à esquerda do spawn).
+# baixo dela (a base do piso da câmara e da prateleira, y608) deixa 192px livres
+# sobre o piso — o mínimo; a rota nunca perde altura de pulo. Nada desce abaixo de
+# y608. Chega-se a ela por WALL KICK: a prateleira (bloco de 64px, topo 544) tem a
+# face esquerda VERTICAL e agarrável (y544..608); do pulo simples a partir da
+# `Z2_ArmorLedge` (topo 702, apice dos pés 584) o corpo sobrepõe a face, agarra, e o
+# chute (-500, sobe 127) passa o lábio da prateleira. A prateleira termina na face
+# da parede frágil: o interior só se abre quebrando a parede. Interior à DIREITA da
+# entrada, 320 de largura (a da fase 03 é 384, à esquerda do spawn).
 # `face_zone` "z1": a rocha da câmara é z2, a face da parede precisa de outro tile.
 const SECRETS := [
 	{"zone": "z2", "face_zone": "z1", "kind": "brittle", "x_in": 5568.0, "x_end": 5888.0,
 	 "interior_top": 352.0, "interior_bottom": 544.0, "piece": "Z2_SecretWall",
-	 "clue": "bloco de rocha suspenso sobre a rota da Z2 (base a 192px acima do piso), no fim da prateleira que se alcança por um degrau fino a partir da Z2_ArmorLedge; uma fresta de 64x64 no canto superior junto à parede deixa ver o interior vazio; a face da parede é de tile da z1 (a rocha em volta é z2) com tingimento marrom de entulho"},
+	 "clue": "bloco de rocha suspenso sobre a rota da Z2 (base a 192px acima do piso), sobre uma prateleira que se alcança por wall kick na face esquerda dela a partir da Z2_ArmorLedge; uma fresta de 64x64 no canto superior junto à parede deixa ver o interior vazio; a face da parede é de tile da z1 (a rocha em volta é z2) com tingimento marrom de entulho"},
 ]
-# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): o degrau e
-# a prateleira, que é o piso de FORA sob a coluna da parede.
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a
+# prateleira, que é o piso de FORA sob a coluna da parede.
 const SECRET_CONTEXT := ["_build_secret_shelf"]
-# Degrau fino: 16px de espessura para que a base fique em y608 (192px livres sobre a
-# rota) com o topo ainda a 110px do topo da ArmorLedge (702) — o pulo sobe 117.6.
-# Começa 68px depois da ponta da ledge (5180); a ponta do feixe `Z2_Beam1` é (5260, 620).
-const SECRET_STEP_X0 := 5248.0
-const SECRET_STEP_X1 := 5376.0
-const SECRET_STEP_TOP := 592.0
-const SECRET_STEP_THICK := 16.0
+# Face esquerda da prateleira (a face do wall kick): 132px depois da ponta da ledge
+# (5180) e 52px depois da ponta do feixe `Z2_Beam1` (5260, 620).
+const SECRET_SHELF_X0 := 5312.0
 
 # Poço de entrada da alcova: 2 tiles inteiros (128px) entre o fim do piso normal
 # da Z3 e a coluna do portão.
@@ -398,15 +397,15 @@ func _glass_wall(x_center: float, top_y: float, height: float) -> StaticBody2D:
 	add_child(b)
 	return b
 
-func _fixed_plat(n: String, zone: String, cx: float, top_y: float, w: float = 128.0, thick: float = 32.0) -> StaticBody2D:
+func _fixed_plat(n: String, zone: String, cx: float, top_y: float, w: float = 128.0) -> StaticBody2D:
 	var b := StaticBody2D.new()
 	b.name = n
 	b.collision_layer = 1
 	b.collision_mask = 0
-	b.position = Vector2(cx, top_y + thick * 0.5)
+	b.position = Vector2(cx, top_y + 16.0)
 	var cs := CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
-	sh.size = Vector2(w, thick)
+	sh.size = Vector2(w, 32.0)
 	cs.shape = sh
 	b.add_child(cs)
 	b.set_meta("platform_override", _zone_tile_path(zone))
@@ -651,15 +650,13 @@ func _build_zone3() -> void:
 
 # ── Segredos (registro 1) ────────────────────────────────────────────────────
 
-## Degrau fino + prateleira (o piso de FORA da câmara, na altura de `interior_bottom`).
-## Do `SECRET_CONTEXT`, não da `_build_zone2`.
+## Prateleira de 64px (o piso de FORA da câmara, na altura de `interior_bottom`), da
+## face do wall kick até a parede frágil. Do `SECRET_CONTEXT`, não da `_build_zone2`.
+## Bloco de piso (tile de piso, 1 fileira): o tile desenhado é a colisão.
 func _build_secret_shelf() -> void:
 	var e: Dictionary = SECRETS[0]
-	var x1: float = e["x_in"]
-	_fixed_plat("Z2_SecretStep", "z2", (SECRET_STEP_X0 + SECRET_STEP_X1) * 0.5,
-		SECRET_STEP_TOP, SECRET_STEP_X1 - SECRET_STEP_X0, SECRET_STEP_THICK)
-	_fixed_plat("Z2_SecretShelf", "z2", (SECRET_STEP_X1 + x1) * 0.5, e["interior_bottom"],
-		x1 - SECRET_STEP_X1)
+	var shelf := _floor_seg("z2", SECRET_SHELF_X0, e["x_in"], e["interior_bottom"], 1)
+	shelf.name = "Z2_SecretShelf"
 
 func _build_secrets() -> void:
 	for e: Dictionary in SECRETS:

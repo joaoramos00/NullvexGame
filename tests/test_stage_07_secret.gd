@@ -37,7 +37,7 @@ func _ready() -> void:
 	_test_parede_quebra_com_golpes()
 	await _test_parede_some_sob_o_bot()
 	_test_parede_nao_sustenta_nem_bloqueia_travessia()
-	_test_prateleira_alcancavel_de_pulos_simples()
+	await _test_prateleira_alcancavel_por_wall_kick_com_player_real()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -408,7 +408,7 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 	var wr := _rect_of(wall)
 	var names := SecretChamber.node_names(_entry)
 	var cx := wr.get_center().x
-	var secret_names := [names["roof"], names["back"], names["floor"], _entry["piece"], "Z2_SecretShelf", "Z2_SecretStep"]
+	var secret_names := [names["roof"], names["back"], names["floor"], _entry["piece"], "Z2_SecretShelf"]
 	# Piso da rota LIDO DA FASE: o sólido construído, grosso (>= 1 tile) e que não é
 	# peça do segredo, sob a parede — o de topo mais baixo na tela (maior y) é o piso.
 	var route: Rect2 = Rect2()
@@ -455,36 +455,115 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 			% [route_box.position.y - lowest, route.position.x, route.end.x])
 	stage.free()
 
-# A câmara está num ponto que o jogador ALCANÇA, por pulos simples encadeados,
-# lidos do CONSTRUÍDO: Z2_ArmorLedge → Z2_SecretStep → Z2_SecretShelf. Cada salto:
-# subida <= 117.6 e vão horizontal <= 196; e a prateleira dá piso até a parede.
-func _test_prateleira_alcancavel_de_pulos_simples() -> void:
-	var stage := _stage()
-	var chain: Array = []
-	for n: String in ["Z2_ArmorLedge", "Z2_SecretStep", "Z2_SecretShelf"]:
-		var node := stage.get_node_or_null(n) as StaticBody2D
-		if node == null:
-			_fail("falta o nó construído %s" % n)
-			stage.free()
-			return
-		chain.append({"name": n, "rect": _rect_of(node)})
-	var ok := true
-	var report := ""
-	for i in range(1, chain.size()):
-		var a: Rect2 = chain[i - 1]["rect"]
-		var b: Rect2 = chain[i]["rect"]
-		var rise := a.position.y - b.position.y
-		var gap := b.position.x - a.end.x
-		if rise <= 0.0 or rise > JUMP_RISE:
-			_fail("%s → %s: subida %.1fpx (pulo sobe %.1f)" % [chain[i - 1]["name"], chain[i]["name"], rise, JUMP_RISE]); ok = false
-		if gap > JUMP_REACH:
-			_fail("%s → %s: vão %.1fpx (alcance %.0f)" % [chain[i - 1]["name"], chain[i]["name"], gap, JUMP_REACH]); ok = false
-		report += " [%s→%s subida %.1f vão %.1f]" % [chain[i - 1]["name"], chain[i]["name"], rise, gap]
-	var sr: Rect2 = chain[2]["rect"]
-	var wr: Rect2 = _model["wall_rect"]
+# A câmara está num ponto que o jogador ALCANÇA — medido com o PLAYER REAL (Nyxal,
+# fisica e input de verdade), não inferido: da `Z2_ArmorLedge` um pulo simples agarra
+# a face esquerda VERTICAL da prateleira (fora do grupo `no_wall_grab`), o wall kick
+# passa o lábio dela e o corpo pousa em cima. Varre as decolagens dos últimos 64px da
+# saliência (a 0 da borda e a 64 dela) e exige que TODAS cheguem; a sobreposição do
+# corpo com a face no agarre tem de ter a margem do idioma da fase (>= 18px).
+const GRAB_MARGIN := 18.0
+const _TAKEOFF_BACKOFFS := [0.0, 8.0, 16.0, 24.0, 32.0, 40.0, 48.0, 56.0, 64.0]
+
+func _test_prateleira_alcancavel_por_wall_kick_com_player_real() -> void:
+	var probe := _stage()
+	var shelf_node := probe.get_node_or_null("Z2_SecretShelf") as StaticBody2D
+	var ledge_node := probe.get_node_or_null("Z2_ArmorLedge") as StaticBody2D
+	if shelf_node == null or ledge_node == null:
+		_fail("faltam nós construídos: Z2_SecretShelf=%s Z2_ArmorLedge=%s" % [str(shelf_node), str(ledge_node)])
+		probe.free()
+		return
+	var shelf := _rect_of(shelf_node)
+	var ledge := _rect_of(ledge_node)
 	var inn: Rect2 = _model["interior"]
-	if not is_equal_approx(sr.position.y, inn.end.y) or sr.end.x < wr.end.x - 0.001 or sr.position.x > wr.position.x - 64.0:
-		_fail("a prateleira %s não dá piso (>= 64px) diante da parede %s na altura %.0f" % [sr, wr, inn.end.y]); ok = false
-	if ok:
-		print("PASS: câmara alcançável por pulos simples:%s" % report)
+	# a face do kick é grudável e a prateleira dá piso até a parede, na altura do interior
+	if shelf_node.is_in_group("no_wall_grab"):
+		_fail("a face da prateleira está em no_wall_grab: o wall kick não engata")
+	if not is_equal_approx(shelf.position.y, inn.end.y) or shelf.end.x < (_model["wall_rect"] as Rect2).end.x - 0.001:
+		_fail("a prateleira %s não dá piso na altura %.0f até a parede" % [shelf, inn.end.y])
+	probe.free()
+	var results: Array = []
+	for back: float in _TAKEOFF_BACKOFFS:
+		results.append(await _drive_kick(ledge.end.x - back, ledge, shelf))
+	var ok := true
+	var min_overlap := INF
+	var line := ""
+	for i in results.size():
+		var r: Dictionary = results[i]
+		line += " [-%d: %s]" % [int(_TAKEOFF_BACKOFFS[i]), ("ok sobrepõe %.0f" % r["overlap"]) if r["landed"] else "FALHOU (%s)" % r["why"]]
+		if not r["landed"]:
+			ok = false
+		else:
+			min_overlap = minf(min_overlap, r["overlap"])
+	if not ok:
+		_fail("o player real não chega à prateleira em todas as decolagens:%s" % line)
+	elif min_overlap < GRAB_MARGIN:
+		_fail("sobreposição corpo/face no agarre = %.1fpx < %.0f (margem do idioma):%s" % [min_overlap, GRAB_MARGIN, line])
+	else:
+		print("PASS: player real alcança a prateleira por wall kick de %d decolagens; menor sobreposição no agarre %.1fpx (>= %.0f):%s"
+			% [results.size(), min_overlap, GRAB_MARGIN, line])
+
+## Um percurso com o player real. Devolve {landed, overlap (pés − topo da prateleira
+## no instante do agarre), why}.
+func _drive_kick(takeoff_x: float, ledge: Rect2, shelf: Rect2) -> Dictionary:
+	var stage := _stage()
+	var world := Node2D.new()
+	add_child(world)
+	for c in stage.get_children().duplicate():
+		if c is StaticBody2D:
+			stage.remove_child(c)
+			world.add_child(c)
+	var p := (load("res://characters/ranged/nyxal/nyxal.tscn") as PackedScene).instantiate() as CharacterBody2D
+	world.add_child(p)
+	var feet_off := _feet_offset(p)
+	p.global_position = Vector2(takeoff_x, ledge.position.y - feet_off - 2.0)
+	var res := {"landed": false, "overlap": 0.0, "why": "tempo esgotado"}
+	var kicked := false
+	var release_next := false
+	for i in 40:   # assenta na saliência
+		await get_tree().physics_frame
+	Input.action_press("move_right")
+	Input.action_press("jump")
+	var jumped_frames := 0
+	for i in 300:
+		await get_tree().physics_frame
+		var feet := p.global_position.y + feet_off
+		if release_next:
+			Input.action_release("jump")
+			release_next = false
+			await get_tree().physics_frame
+			Input.action_press("jump")   # novo apertar: o `just_pressed` do kick
+			continue
+		if not kicked and p.get("_is_wall_sliding") == true:
+			kicked = true
+			res["overlap"] = feet - shelf.position.y
+			release_next = true
+			continue
+		if not kicked and p.velocity.y > 0.0 and jumped_frames == 0:
+			Input.action_release("jump")   # só o primeiro pulo é segurado
+			jumped_frames = 1
+		if kicked and p.is_on_floor() and i > 20:
+			var onto := absf(feet - shelf.position.y) < 3.0 and p.global_position.x > shelf.position.x and p.global_position.x < shelf.end.x
+			res["landed"] = onto
+			res["why"] = "pousou em x%.0f pés %.0f" % [p.global_position.x, feet]
+			break
+		if not kicked and p.is_on_floor() and i > 20:
+			res["why"] = "voltou ao chão sem agarrar (x%.0f)" % p.global_position.x
+			break
+	Input.action_release("move_right")
+	Input.action_release("jump")
+	world.free()
 	stage.free()
+	return res
+
+## Distância do centro do player até os pés (cápsula/retângulo da colisão).
+func _feet_offset(p: CharacterBody2D) -> float:
+	for c in p.get_children():
+		if c is CollisionShape2D:
+			var sh := (c as CollisionShape2D).shape
+			var half := 0.0
+			if sh is CapsuleShape2D:
+				half = (sh as CapsuleShape2D).height * 0.5
+			elif sh is RectangleShape2D:
+				half = (sh as RectangleShape2D).size.y * 0.5
+			return (c as Node2D).position.y + half
+	return 0.0
