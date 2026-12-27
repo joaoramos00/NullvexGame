@@ -8,8 +8,8 @@
 # sombra não têm guard nenhum: funcionam no bot e são a única travessia dos vãos de
 # 460px da Z3.
 #
-# As duas saliências de prêmio (Z2_ArmorLedge 6720-6880 e Z3_ExtraLedge 8910-9070, ambas
-# em y702..734) ficam 14px DENTRO da altura da cabeça de quem anda no piso (720), então
+# As duas saliências de prêmio (Z2_ArmorLedge 6720-6880 e Z3_ExtraLedge 8896-9088 (topo 704, a lasca da fresta do segredo), ambas
+# em y702..736) ficam 14px DENTRO da altura da cabeça de quem anda no piso (720), então
 # não dá pra passar por baixo: o caminho sobe nelas e desce do outro lado. Diferente da
 # laje da fase 05, aqui isso é obstáculo e não armadilha — nada empurra o player pra
 # dentro dela, e pular em cima resolve (do piso o pé sobe até 682, 20px acima do topo).

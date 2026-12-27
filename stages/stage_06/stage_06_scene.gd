@@ -176,6 +176,7 @@ func _ready() -> void:
 	_build_zone4()
 	_build_boss_arena()
 	_build_zone_ceilings06()
+	_build_secrets()
 	_setup_zone_triggers()
 	_spawn_zone_enemies(1)
 	queue_redraw()
@@ -561,7 +562,9 @@ func _build_zone3() -> void:
 	# defeito encontrado e corrigido pela Task 8 em Z2_ArmorLedge). Ajustado
 	# para FLOOR_Y-98 (mesma margem de segurança ~20px sob o teto de pulo
 	# usada em Z2_ArmorLedge).
-	_fixed_plat("Z3_ExtraLedge", "z3", 8990.0, FLOOR_Y - 98.0, 160.0)
+	# A saliência (agora a lasca do segredo da fresta, 8896..9088 topo 704) é construída por
+	# `_build_crack_ledge` a partir de `SecretChamber.geometry()`.
+	_build_crack_ledge()
 	# Coletáveis: padrão correto de enum (Collectible.collectible_type é um
 	# enum tipado, não String — ver correção da Task 8 para Z2_ArmorLedge).
 	# Y ajustado para acompanhar a nova altura da saliência (mesmo offset de
@@ -571,11 +574,8 @@ func _build_zone3() -> void:
 	laser.set("ability_id", "laser")
 	laser.global_position = Vector2(8950.0, FLOOR_Y - 138.0)
 	add_child(laser)
-	var heart := preload("res://stages/collectible.tscn").instantiate()
-	heart.set("collectible_type", Collectible.Type.HEART)
-	heart.set("stage_id", 6)
-	heart.global_position = Vector2(9020.0, FLOOR_Y - 138.0)
-	add_child(heart)
+	# O Coração que morava aqui, à vista (9020, 662), mudou-se para dentro da câmara da fresta
+	# (`_place_secret_heart`): era alcançável, mas à vista não é segredo.
 	var subtank := preload("res://stages/collectible.tscn").instantiate()
 	subtank.set("collectible_type", Collectible.Type.SUBTANK)
 	# subtank_index=2: confirmado por precedente direto no código, não
@@ -678,6 +678,95 @@ func _build_boss_arena() -> void:
 func _on_boss_defeated(_ability_id: String) -> void:
 	GameManager.save_game()
 
+# ─── Segredo do registro 1: FRESTA NO TETO (Plano 19, Tarefa 6) ───────────────
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói DELA; o gate
+# `tests/test_secret_escape.gd` mede o construído contra ela).
+# Z3, sobre a saliência dos prêmios (a antiga `Z3_ExtraLedge`, que guarda o Laser e o sub-tank):
+# uma câmara PENDURADA no teto do corredor, de x8896 a x9344, cujo piso-laje desce até y544 e
+# deixa 256px sobre o piso da rota (800). A laje tem a cor do tile z4 (azul-claro) contra o teto
+# violeta (z2) e uma fresta de 128 aberta de baixo para cima; a saliência (topo 704, 96px acima do
+# piso) é a lasca: de pé nela o vão até a laje é de 160, e é por ele que se entra na fresta.
+# A saliência JÁ era obstáculo da rota (o caminho sobe nela e desce do outro lado) e continua no
+# mesmo lugar: só ganhou 14/18px de largura e 2px de altura (702 -> 704).
+# ATENÇÃO — sobre a saliência o vão é de 160, MENOR que a regra de 192, DE PROPÓSITO, como na fase
+# 01: com 192 o pulo entra só 5.6px na fresta e o wall kick não engata de forma confiável. Quem
+# anda no piso (rota) tem 256 sobre a cabeça e o pulo inteiro (cabeça a y602) passa 58px sob a laje.
+# A câmara se estende para a DIREITA, sobre o abismo B (x9200..9660): nada ali é rota (o portal B
+# atravessa por baixo) e a câmara não dá apoio algum a quem vem do piso.
+const SECRETS := [
+	{"zone": "z2", "face_zone": "z4", "kind": "ceiling_crack", "x_in": 8960.0, "x_end": 9280.0,
+	 "interior_top": 224.0, "interior_bottom": 416.0, "roof_h": 256.0, "slab_h": 128.0,
+	 "ledge_top": 704.0, "piece": "Z3_CeilingCrack",
+	 "clue": "uma laje azul-clara (tile z4) pendurada no teto violeta (z2) sobre a saliência do Laser e do sub-tank, com um entalhe de 128px aberto de baixo para cima nela; de pé na saliência vê-se a fresta de 64x64 que deixa espiar a câmara"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a saliência de fora sob
+# a fresta e o teto da zona com a abertura da câmara.
+const SECRET_CONTEXT := ["_build_crack_ledge", "_build_zone_ceilings06"]
+
+## O que a câmara ocupa (para abrir o teto), ou Rect2() sem segredo de fresta.
+func _crack_footprint() -> Rect2:
+	for e: Dictionary in SECRETS:
+		if e["kind"] == "ceiling_crack":
+			return SecretChamber.geometry(e)["footprint"]
+	return Rect2()
+
+## Os trechos de teto de uma zona com a câmara aberta: o trecho cuja linha de colisão cai dentro do
+## `footprint` perde o x que a câmara ocupa. Mesmo formato de `_CEIL06_SEGS`.
+func _ceil06_segs_open(zk: String) -> Array:
+	var cut := _crack_footprint()
+	var out: Array = []
+	for s: Array in _CEIL06_SEGS[zk]:
+		var line_y: float = (s[2] as float) - _CEIL06_FACE_GAP
+		if cut.size.x <= 0.0 or line_y < cut.position.y or line_y > cut.end.y \
+				or (s[1] as float) <= cut.position.x or (s[0] as float) >= cut.end.x:
+			out.append(s)
+			continue
+		if (s[0] as float) < cut.position.x:
+			out.append([s[0], cut.position.x, s[2]])
+		if (s[1] as float) > cut.end.x:
+			out.append([cut.end.x, s[1], s[2]])
+	return out
+
+## A saliência de fora sob a fresta (a antiga `Z3_ExtraLedge`): o retângulo de `geometry()['ledge']`,
+## desenhada como plataforma da z3 (como era).
+func _build_crack_ledge() -> void:
+	for e: Dictionary in SECRETS:
+		if e["kind"] != "ceiling_crack":
+			continue
+		var r: Rect2 = SecretChamber.geometry(e)["ledge"]
+		var b := StaticBody2D.new()
+		b.name = "Z3_ExtraLedge"
+		b.collision_layer = 1
+		b.collision_mask = 0
+		b.position = r.get_center()
+		var cs := CollisionShape2D.new()
+		var sh := RectangleShape2D.new()
+		sh.size = r.size
+		cs.shape = sh
+		b.add_child(cs)
+		b.set_meta("platform_override", _zone_tile_path("z3"))
+		add_child(b)
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"ceiling_crack":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_06: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora na ponta direita do interior, 56px acima do piso (a fresta fica à esquerda e não o
+## mostra). Continua um `collectible.tscn` (grupo "collectible": a seta-radar do Capacete o enxerga).
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 6)
+	heart.position = Vector2(inn.end.x - 64.0, inn.end.y - 56.0)
+	add_child(heart)
+
 # ── Teto por zona ─────────────────────────────────────────────────────────────
 # Toda a fase fica numa única elevação (FLOOR_Y = 800.0, sem shaft vertical —
 # ao contrário da Stage 05), então o teto é uma faixa reta cobrindo cada zona
@@ -718,7 +807,7 @@ func _build_zone_ceilings06() -> void:
 		body.collision_layer = 1
 		body.collision_mask = 0
 		add_child(body)
-		for s: Array in _CEIL06_SEGS[zk]:
+		for s: Array in _ceil06_segs_open(zk):
 			var cs := CollisionShape2D.new()
 			var sh := SegmentShape2D.new()
 			sh.a = Vector2(s[0], (s[2] as float) - _CEIL06_FACE_GAP)
@@ -749,6 +838,7 @@ func _draw() -> void:
 func _draw_zone_ceilings06() -> void:
 	var ts := float(_TS)
 	var sts := float(_SRC_TS)
+	var cut := _crack_footprint()
 	for zk: String in _CEIL06_SEGS:
 		var segs: Array = _CEIL06_SEGS[zk]
 		var tex := _cached_override_tex(_zone_tile_path(_CEIL06_TEX[zk] as String))
@@ -761,6 +851,9 @@ func _draw_zone_ceilings06() -> void:
 			var yb := _ceil06_surface_at(zk, x)
 			var y := _CEIL06_TOP
 			while y < yb:
+				if cut.size.x > 0.0 and cut.intersects(Rect2(x, y, ts, ts)):
+					y += ts   # a câmara secreta ocupa este tile: a rocha dela é dos sólidos, não da massa
+					continue
 				var ed := not _ceil06_solid(zk, x, y + ts)
 				var el := not _ceil06_solid(zk, x - ts, y)
 				var er := not _ceil06_solid(zk, x + ts, y)
