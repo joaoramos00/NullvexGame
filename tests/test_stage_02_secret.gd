@@ -517,6 +517,7 @@ func _drive_climb(mode: String, frac: float) -> Dictionary:
 			return res
 	var d := 1.0
 	var release_next := false
+	var last_jump := 0   # quadro do último aperto de pulo (o inicial vale: 1 por contato)
 	Input.action_press("jump")
 	Input.action_press("move_right")
 	for i in 420:
@@ -530,8 +531,14 @@ func _drive_climb(mode: String, frac: float) -> Dictionary:
 			await get_tree().physics_frame
 			Input.action_press("jump")
 			release_next = false
+			last_jump = i
 			continue
-		if p.is_on_floor() and i % 6 == 0:
+		# UM pulo por contato com o chão: `is_on_floor()` segue true por um quadro depois do
+		# impulso, e re-apertar a cada 6 quadros empilhava um 2º impulso. Medido com o player
+		# real do chão plano: re-aperto = pico de 181.4px; um por contato = 121.6px (o pulo
+		# medido do projeto é 117.6). Não "otimize" o re-aperto de volta: a prova passaria
+		# com um player que pula 50% mais alto que o real.
+		if p.is_on_floor() and i - last_jump > 40:
 			release_next = true
 			continue
 		if p.get("_is_wall_sliding") == true:
@@ -639,6 +646,7 @@ func _drive_inside(feet_y: float) -> Dictionary:
 	# sai do poço (policy de kick) a partir de onde ficou
 	var d := 1.0
 	var release_next := false
+	var last_jump := 0   # quadro do último aperto de pulo (o inicial vale: 1 por contato)
 	var kicks := 0
 	var out := false
 	Input.action_press("jump")
@@ -651,8 +659,14 @@ func _drive_inside(feet_y: float) -> Dictionary:
 			await get_tree().physics_frame
 			Input.action_press("jump")
 			release_next = false
+			last_jump = i
 			continue
-		if p.is_on_floor() and i % 6 == 0:
+		# UM pulo por contato com o chão: `is_on_floor()` segue true por um quadro depois do
+		# impulso, e re-apertar a cada 6 quadros empilhava um 2º impulso. Medido com o player
+		# real do chão plano: re-aperto = pico de 181.4px; um por contato = 121.6px (o pulo
+		# medido do projeto é 117.6). Não "otimize" o re-aperto de volta: a prova passaria
+		# com um player que pula 50% mais alto que o real.
+		if p.is_on_floor() and i - last_jump > 40:
 			release_next = true
 			continue
 		if p.get("_is_wall_sliding") == true:
