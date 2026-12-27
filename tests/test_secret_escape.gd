@@ -24,6 +24,7 @@
 # um kind novo acrescenta um ramo em `_exit_column`, não um verificador paralelo.
 extends Node
 
+const _STAGE_01 := preload("res://stages/stage_01/stage_01_scene.gd")
 const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
 const _STAGE_05 := preload("res://stages/stage_05/stage_05_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
@@ -44,6 +45,12 @@ const MIN_WIDTH   := 128.0   # interior: a fresta de 64 + ao menos 1 tile cobert
 # largura da fase) mas NÃO afirma limite de largura: o limite é só deste gate.
 # Com MIN_WIDTH = 128 (piso) e este teto, 128 é a ÚNICA largura legal de piso falso.
 const KICK_SHAFT_MAX_W := 128.0
+# Fresta no teto (saída "down"): o corpo sobe da lasca de fora até o piso do interior por um pulo
+# até a fresta (a cabeça tem de ENTRAR nela por SecretChamber.CRACK_ENTER_MIN) e wall kick nas faces. Medido com
+# o player real (`tests/test_stage_01_secret.gd`, pulo único e limpo, poço de 128, laje de 128,
+# 6 partidas por altura): lasca a 160 abaixo da base da laje sobe 6/6; a 192 sobe 4/6 (a cabeça só
+# entra 9px); a 224 sobe 0/6. O limite do gate é a aritmética do pulo medido, e ele cai entre
+# 160 (6/6) e 192 (4/6) — recusa o que o drive real já mostrou que não é confiável.
 const KINDS       := ["brittle", "false_floor", "ceiling_crack", "covered_alcove"]
 const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 	"interior_bottom", "piece", "clue"]
@@ -53,6 +60,7 @@ const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 # o script aqui.
 
 const _STAGE_SCRIPTS := [
+	["stage_01", _STAGE_01],
 	["stage_02", _STAGE_02],
 	["stage_03", _STAGE_03],
 	["stage_05", _STAGE_05],
@@ -136,7 +144,7 @@ func check_table(e: Dictionary) -> Array[String]:
 ## Nomes dos sólidos que são PEÇA da câmara (o que não é: o terreno da fase em volta).
 func _chamber_names(names: Dictionary) -> Array:
 	var out: Array = []
-	for key: String in ["roof", "back", "floor", "left", "right", "wall"]:
+	for key: String in ["roof", "back", "floor", "left", "right", "wall", "floor_l", "floor_r"]:
 		if names.has(key):
 			out.append(names[key])
 	return out
@@ -156,6 +164,7 @@ func check_built(stage: Node, e: Dictionary) -> Array[String]:
 	var world: Array = all.filter(func(s: Dictionary) -> bool: return s["name"] != names["wall"])
 	out.append_array(_check_solid_grid(all, names))
 	out.append_array(_check_false_floor_parts(stage, e, g, names))
+	out.append_array(_check_crack_parts(stage, e, g, names))
 	out.append_array(_check_floor_continuous(world, g))
 	out.append_array(_check_headroom(world, g))
 	out.append_array(_check_escape(world, g, names))
@@ -178,7 +187,8 @@ func check_face_contrast(stage: Node, e: Dictionary) -> Array[String]:
 func _check_matches_geometry(stage: Node, all: Array, g: Dictionary, names: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var want: Array = (g["solids"] as Array).duplicate()
-	want.append({"name": "wall", "rect": g["wall_rect"]})
+	if g.get("wall_solid", true):
+		want.append({"name": "wall", "rect": g["wall_rect"]})
 	for w: Dictionary in want:
 		var node_name: String = names[w["name"]]
 		var got: Variant = _find(all, node_name)
@@ -215,9 +225,13 @@ func _check_solid_grid(all: Array, names: Dictionary) -> Array[String]:
 func _check_floor_continuous(world: Array, g: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var inn: Rect2 = g["interior"]
+	var gap: Array = g.get("floor_gap", [])
 	var x := inn.position.x
 	while x < inn.end.x - 0.001:
 		var x1 := minf(x + SAMPLE_STEP, inn.end.x)
+		if gap.size() == 2 and x >= float(gap[0]) - 0.001 and x1 <= float(gap[1]) + 0.001:
+			x += SAMPLE_STEP   # a fresta: aqui o piso NÃO existe, de propósito (a saída)
+			continue
 		if not _has_floor(world, x, x1, inn.end.y):
 			out.append("floor: sem piso em topo %.0f na coluna x[%.0f-%.0f]" % [inn.end.y, x, x1])
 		x += SAMPLE_STEP
@@ -254,13 +268,16 @@ func _check_headroom(world: Array, g: Dictionary) -> Array[String]:
 ## sob a coluna de saída, o de topo mais alto abaixo do topo da saída. -INF = nenhum.
 func outside_floor_top(world: Array, g: Dictionary, names: Dictionary) -> float:
 	var ex: Rect2 = (g["exit"] as Dictionary)["rect"]
+	# saída "down": o piso de fora fica ABAIXO da base da laje (do vão da fresta para baixo). Um
+	# sólido DENTRO do vão não é piso de fora, é obstrução — a coluna de saída é que o acusa.
+	var from_y := ex.end.y if (g["exit"] as Dictionary)["direction"] == SecretChamber.EXIT_DOWN else ex.position.y
 	var best := INF
 	for s: Dictionary in world:
 		if s["name"] in _chamber_names(names):
 			continue
 		var r: Rect2 = s["rect"]
 		if r.position.x < ex.end.x - 0.001 and r.end.x > ex.position.x + 0.001 \
-				and r.position.y >= ex.position.y - 0.001:
+				and r.position.y >= from_y - 0.001:
 			best = minf(best, r.position.y)
 	return best if best != INF else -INF
 
@@ -270,6 +287,8 @@ func outside_floor_top(world: Array, g: Dictionary, names: Dictionary) -> float:
 func _check_escape(world: Array, g: Dictionary, names: Dictionary) -> Array[String]:
 	if (g["exit"] as Dictionary)["direction"] == SecretChamber.EXIT_UP:
 		return _check_escape_up(world, g, names)
+	if (g["exit"] as Dictionary)["direction"] == SecretChamber.EXIT_DOWN:
+		return _check_escape_down(world, g, names)
 	var out: Array[String] = []
 	var inn: Rect2 = g["interior"]
 	var floor_top := inn.end.y
@@ -355,6 +374,100 @@ func _check_escape_up(world: Array, g: Dictionary, names: Dictionary) -> Array[S
 				out.append("escape: a face x%.0f do poço é no_wall_grab em y%.0f (o kick não engata)" % [face_x, y])
 				break
 			y += SAMPLE_STEP
+	return out
+
+# SAÍDA "down" (fresta no teto): o jogador ENTRA por baixo. `lift = piso do interior − piso de
+# fora` é sempre NEGATIVO aqui, então a checagem de altura das saídas laterais não vê nada:
+# uma fresta podia largar o jogador num abismo ou numa subida impossível com o gate verde. Este
+# ramo mede o que a subida exige, sobre o CONSTRUÍDO: (1) há piso de fora sob a fresta e ele a
+# COBRE de ponta a ponta (quem desce por ela tem onde pousar: sob a Z1 é lava); (2) de pé nele o
+# corpo cabe sob a laje; (3) um pulo leva a cabeça PARA DENTRO da fresta por SecretChamber.CRACK_ENTER_MIN — a
+# fresta fora de alcance é o soft-lock que o drive real mede; (4) a fresta não passa de
+# KICK_SHAFT_MAX_W; (5) as duas faces são sólidas e agarráveis da base da laje ao piso do
+# interior; (6) a coluna do corpo da lasca ao interior está livre.
+func _check_escape_down(world: Array, g: Dictionary, names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var inn: Rect2 = g["interior"]
+	var ex: Dictionary = g["exit"]
+	var crack: Rect2 = ex["rect"]
+	var floor_top := inn.end.y
+	var under := crack.end.y
+	var out_top := outside_floor_top(world, g, names)
+	if out_top == -INF:
+		out.append("escape: não há piso de fora sob a fresta (a fase não construiu a lasca): quem desce por ela cai no abismo")
+		return out
+	var covers := false
+	for s: Dictionary in world:
+		if s["name"] in _chamber_names(names):
+			continue
+		var r: Rect2 = s["rect"]
+		if is_equal_approx(r.position.y, out_top) and r.position.x <= crack.position.x + 0.001 \
+				and r.end.x >= crack.end.x - 0.001:
+			covers = true
+	if not covers:
+		out.append("escape: o piso de fora (topo %.0f) não cobre a fresta x[%.0f-%.0f]: quem desce por ela pode errar o pouso" % [out_top, crack.position.x, crack.end.x])
+	var clear := out_top - under
+	if clear < BODY_H - 0.001:
+		out.append("escape: de pé no piso de fora (topo %.0f) o corpo de %.0fpx não cabe sob a laje (base %.0f, vão %.0f)" % [out_top, BODY_H, under, clear])
+	var head := out_top - JUMP_RISE - BODY_H
+	if head > under - SecretChamber.CRACK_ENTER_MIN + 0.001:
+		out.append("escape: de pé no piso de fora (topo %.0f) um pulo leva a cabeça a y%.0f, a fresta começa em y%.0f: entra %.0fpx, o wall kick pede >= %.0f — fresta fora de alcance"
+			% [out_top, head, under, under - head, SecretChamber.CRACK_ENTER_MIN])
+	if crack.size.x > KICK_SHAFT_MAX_W + 0.001:
+		out.append("escape: fresta de %.0fpx de largura, o wall kick só a transpõe até %.0f" % [crack.size.x, KICK_SHAFT_MAX_W])
+	var col := _exit_column(ex, floor_top, out_top)
+	var hit := _box_blocked(world, col.position.x, col.end.x, col.position.y, col.end.y)
+	if hit != "":
+		out.append("escape: coluna da fresta %s bloqueada por %s" % [col, hit])
+	for face_x: float in [crack.position.x, crack.end.x]:
+		var y := floor_top
+		while y < under - 0.001:
+			var probe_x := face_x - 2.0 if is_equal_approx(face_x, crack.position.x) else face_x + 2.0
+			var wall: Variant = _solid_at(world, Vector2(probe_x, y + 16.0))
+			if wall == null:
+				out.append("escape: a face x%.0f da fresta tem fresta em y%.0f (sem parede para o kick)" % [face_x, y])
+				break
+			if (wall["node"] as Node).is_in_group("no_wall_grab"):
+				out.append("escape: a face x%.0f da fresta é no_wall_grab em y%.0f (o kick não engata)" % [face_x, y])
+				break
+			y += SAMPLE_STEP
+	return out
+
+## O teto de colisão de uma fase é de `SegmentShape2D` (invisível a `built_solids`): um segmento
+## sobre a fresta a FECHA, e um segmento dentro da câmara é piso fantasma. Varre os segmentos
+## do CONSTRUÍDO (eixo-alinhados, como os da fase) contra o vão e contra a ocupação da câmara.
+func _check_crack_segments(stage: Node, g: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var crack: Rect2 = g["crack"]
+	var foot: Rect2 = g["footprint"]
+	for c in stage.get_children():
+		if not (c is StaticBody2D):
+			continue
+		for cc in c.get_children():
+			if not (cc is CollisionShape2D and (cc as CollisionShape2D).shape is SegmentShape2D):
+				continue
+			var sh := (cc as CollisionShape2D).shape as SegmentShape2D
+			var org: Vector2 = (c as Node2D).position + (cc as Node2D).position
+			var a := org + sh.a
+			var b := org + sh.b
+			var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y))
+			var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
+			if lo.x < foot.end.x - 0.001 and hi.x > foot.position.x + 0.001 \
+					and lo.y <= foot.end.y + 0.001 and hi.y >= foot.position.y - 0.001:
+				var where := "a fresta" if (lo.x < crack.end.x - 0.001 and hi.x > crack.position.x + 0.001 \
+					and lo.y <= crack.end.y + 0.001 and hi.y >= crack.position.y - 0.001) else "a câmara"
+				out.append("escape: segmento de teto %s [%s → %s] atravessa %s" % [c.name, a, b, where])
+	return out
+
+## O que a fresta tem de ter ALÉM da geometria: o sensor que revela o interior ao entrar e
+## o teto aberto (sem segmento sobre a fresta nem dentro da câmara).
+func _check_crack_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if e["kind"] != "ceiling_crack":
+		return out
+	if stage.get_node_or_null(names["reveal"]) == null:
+		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
+	out.append_array(_check_crack_segments(stage, g))
 	return out
 
 func _solid_at(world: Array, p: Vector2) -> Variant:
@@ -451,6 +564,16 @@ func _ready() -> void:
 	_test_up_exit_missing_underside_is_caught()
 	_test_up_exit_underside_out_of_reach_is_caught()
 	_test_face_sem_contraste_e_recusada()
+	_test_down_exit_baseline_is_clean()
+	_test_down_exit_lift_is_inert_so_the_branch_has_its_own_check()
+	_test_down_exit_ledge_out_of_reach_is_caught()
+	_test_down_exit_missing_ledge_is_caught()
+	_test_down_exit_ledge_not_covering_the_crack_is_caught()
+	_test_down_exit_segment_over_crack_is_caught()
+	_test_down_exit_segment_inside_chamber_is_caught()
+	_test_down_exit_blocked_column_is_caught()
+	_test_down_exit_smooth_face_is_caught()
+	_test_down_exit_missing_reveal_is_caught()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -556,7 +679,7 @@ func _test_toda_entrada_declara_pista() -> void:
 # A tabela é checada ANTES do kind: um kind sem modelo não pode esconder span/grade/pista.
 func _test_kind_sem_modelo_e_recusado_depois_da_tabela() -> void:
 	var e := _good_entry()
-	e["kind"] = "ceiling_crack"
+	e["kind"] = "covered_alcove"   # o único kind ainda sem modelo (os outros três já têm)
 	e["clue"] = ""
 	e["interior_top"] = e["interior_bottom"] - 128.0
 	var v := check(null, e)
@@ -837,3 +960,156 @@ func _test_face_sem_contraste_e_recusada() -> void:
 			print("PASS: %s — face contrasta com a rocha; face_zone = zone ⇒ exatamente 1 violação" % subj["name"])
 		else:
 			_fail("%s: contraste — real %s, face=zone %s" % [subj["name"], str(ok), str(bad)])
+
+# ─── Fresta no teto (saída "down"): negativos sobre o CONSTRUÍDO da fase 01 ───
+
+const _DOWN := "stage_01"
+
+func _test_down_exit_baseline_is_clean() -> void:
+	var v := _mutated(func(_stage: Node, _names: Dictionary) -> void: pass, _DOWN)
+	if v.is_empty():
+		print("PASS: fase 01 construída, sem mutação ⇒ limpa (base dos negativos da fresta)")
+	else:
+		_fail("fase 01 sem mutação devia estar limpa: %s" % str(v))
+
+## O nó que a fase construiu como piso de FORA sob a fresta (o retângulo que `geometry()` declara).
+func _down_ledge(stage: Node) -> Node2D:
+	var g := SecretChamber.geometry(_subject(_DOWN)["spec"])
+	for s: Dictionary in built_solids(stage):
+		var r: Rect2 = s["rect"]
+		if r.position.is_equal_approx((g["ledge"] as Rect2).position) and r.size.is_equal_approx((g["ledge"] as Rect2).size):
+			return s["node"]
+	_fail("o piso de fora (lasca) não foi construído com o retângulo de geometry()['ledge']")
+	return Node2D.new()
+
+# A razão de o ramo "down" existir: com a lasca 64px mais baixa a fresta sai de alcance, e a
+# checagem de altura das saídas laterais (`lift > JUMP_RISE`) NÃO ACUSA — o lift é negativo.
+func _test_down_exit_lift_is_inert_so_the_branch_has_its_own_check() -> void:
+	var spec: Dictionary = _subject(_DOWN)["spec"]
+	var g := SecretChamber.geometry(spec)
+	var stage := build_stage(_subject(_DOWN)["script"])
+	_down_ledge(stage).position.y += 64.0
+	var world: Array = built_solids(stage)
+	var names := SecretChamber.node_names(spec)
+	var out_top := outside_floor_top(world, g, names)
+	var lift: float = (g["interior"] as Rect2).end.y - out_top
+	var v := check_built(stage, spec)
+	stage.free()
+	if lift < 0.0 and lift <= JUMP_RISE and _count(v, "escape:") == 1:
+		print("PASS: lasca 64px mais baixa ⇒ lift %.0f (negativo: a checagem lateral calaria) e o ramo down acusa (%s)" % [lift, v[0]])
+	else:
+		_fail("lasca baixa: lift %.0f, esperava lift<0 e exatamente 1 'escape:', veio %s" % [lift, str(v)])
+
+# Lasca mais longe da fresta: fora de alcance. +32 (vão 192) já acusa (a cabeça só entra 9.6px,
+# o drive real sobe 4 de 6); +64 também. Lado bom: 32px mais perto passa.
+func _test_down_exit_ledge_out_of_reach_is_caught() -> void:
+	for dy: float in [32.0, 64.0]:
+		var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+			_down_ledge(stage).position.y += dy, _DOWN)
+		if _count(v, "escape:") == 1 and v[0].contains("fora de alcance") and v.size() == 1:
+			print("PASS: lasca construída %.0fpx mais baixa ⇒ exatamente 1 violação (%s)" % [dy, v[0]])
+		else:
+			_fail("lasca +%.0f: esperava exatamente 1 'fora de alcance', veio %s" % [dy, str(v)])
+	var ok := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		_down_ledge(stage).position.y -= 32.0, _DOWN)
+	if ok.is_empty():
+		print("PASS: lasca 32px mais perto da fresta (vão 128) ⇒ limpa (o gate não nega tudo)")
+	else:
+		_fail("lasca 32px mais perto devia passar, veio %s" % str(ok))
+
+func _test_down_exit_missing_ledge_is_caught() -> void:
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var n := _down_ledge(stage)
+		stage.remove_child(n)
+		n.free(), _DOWN)
+	if _count(v, "escape:") == 1 and v[0].contains("não há piso de fora"):
+		print("PASS: sem a lasca ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("sem lasca: esperava 1 'não há piso de fora', veio %s" % str(v))
+
+# A lasca deslocada 64px: ainda sob metade da fresta, mas não a cobre — quem desce erra o pouso.
+func _test_down_exit_ledge_not_covering_the_crack_is_caught() -> void:
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		_down_ledge(stage).position.x -= 64.0, _DOWN)
+	if _count(v, "escape:") == 1 and v[0].contains("não cobre") and v.size() == 1:
+		print("PASS: lasca deslocada 64px ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("lasca deslocada: esperava 1 'não cobre', veio %s" % str(v))
+
+func _ceiling_body(stage: Node) -> Node:
+	for c in stage.get_children():
+		if c is StaticBody2D:
+			for cc in c.get_children():
+				if cc is CollisionShape2D and (cc as CollisionShape2D).shape is SegmentShape2D:
+					return c
+	_fail("a fase não construiu nenhum corpo de teto de segmentos")
+	return Node.new()
+
+func _add_segment(body: Node, a: Vector2, b: Vector2) -> void:
+	var cs := CollisionShape2D.new()
+	var sh := SegmentShape2D.new()
+	sh.a = a
+	sh.b = b
+	cs.shape = sh
+	body.add_child(cs)
+
+# O teto original da Z1 (448..1024 @544) devolvido: fecha a fresta. É invisível a `built_solids`.
+func _test_down_exit_segment_over_crack_is_caught() -> void:
+	var g := SecretChamber.geometry(_subject(_DOWN)["spec"])
+	var crack: Rect2 = g["crack"]
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		_add_segment(_ceiling_body(stage), Vector2(crack.position.x - 64.0, crack.position.y), Vector2(crack.end.x + 64.0, crack.position.y)), _DOWN)
+	if _count(v, "escape: segmento de teto") == 1 and v[0].contains("a fresta") and v.size() == 1:
+		print("PASS: segmento de teto sobre a fresta ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("segmento sobre a fresta: esperava 1 'atravessa a fresta', veio %s" % str(v))
+
+func _test_down_exit_segment_inside_chamber_is_caught() -> void:
+	var g := SecretChamber.geometry(_subject(_DOWN)["spec"])
+	var inn: Rect2 = g["interior"]
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var y := inn.position.y + 40.0
+		_add_segment(_ceiling_body(stage), Vector2(inn.end.x - 128.0, y), Vector2(inn.end.x + 256.0, y)), _DOWN)
+	if _count(v, "escape: segmento de teto") == 1 and v[0].contains("a câmara") and v.size() == 1:
+		print("PASS: segmento de teto dentro da câmara ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("segmento na câmara: esperava 1 'atravessa a câmara', veio %s" % str(v))
+
+# Um sólido no vão da fresta (entre o piso do interior e a lasca), fora do interior: só a
+# coluna "down" de `_exit_column` o enxerga.
+func _test_down_exit_blocked_column_is_caught() -> void:
+	var g := SecretChamber.geometry(_subject(_DOWN)["spec"])
+	var crack: Rect2 = g["crack"]
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var b := StaticBody2D.new()
+		b.name = "Intruso"
+		b.position = crack.get_center()
+		var cs := CollisionShape2D.new()
+		var sh := RectangleShape2D.new()
+		sh.size = Vector2(32.0, 16.0)
+		cs.shape = sh
+		b.add_child(cs)
+		stage.add_child(b), _DOWN)
+	if _count(v, "escape: coluna da fresta") == 1 and _count(v, "headroom:") == 0 and v.size() == 1:
+		print("PASS: sólido no vão da fresta ⇒ só a coluna 'down' acusa (%s)" % v[0])
+	else:
+		_fail("sólido na fresta: esperava 1 'escape: coluna da fresta' e nada mais, veio %s" % str(v))
+
+func _test_down_exit_smooth_face_is_caught() -> void:
+	for key: String in ["floor_l", "floor_r"]:
+		var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+			stage.get_node(names[key]).add_to_group("no_wall_grab"), _DOWN)
+		if _count(v, "escape: a face") == 1 and v[0].contains("no_wall_grab") and v.size() == 1:
+			print("PASS: face %s lisa ⇒ exatamente 1 violação (%s)" % [key, v[0]])
+		else:
+			_fail("face %s lisa: esperava 1 'escape: a face … no_wall_grab', veio %s" % [key, str(v)])
+
+func _test_down_exit_missing_reveal_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var r := stage.get_node(names["reveal"])
+		stage.remove_child(r)
+		r.free(), _DOWN)
+	if _count(v, "parts:") == 1 and v.size() == 1:
+		print("PASS: sem o sensor de revelar ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("sem reveal: esperava exatamente 1 'parts:', veio %s" % str(v))

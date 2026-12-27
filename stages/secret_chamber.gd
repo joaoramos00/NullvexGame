@@ -32,6 +32,17 @@ extends RefCounted
 # canto superior, junto à parede — a pista deliberada: um cantinho por onde se
 # espia o interior. Sem a cobertura o interior seria visto inteiro do spawn.
 
+# kind "ceiling_crack": câmara SUSPENSA numa rocha de teto, com piso-laje de `slab_h`
+# (default `CRACK_SLAB_H`) e uma FRESTA de `CRACK_W` (128) no piso, na ponta de x_in, por onde
+# se sobe vindo de BAIXO (saída "down": o jogador entra pela fresta e sai por ela). Não há
+# peça a derrubar: `wall_rect` é o vão da fresta e `wall_solid` é false. A subida é por
+# WALL KICK nas duas faces da fresta (a laje + o vão de baixo somam mais que um pulo), a
+# partir de um piso de fora que a FASE constrói sob a fresta (`ledge_top`, a cabeça do
+# jogador de pé nele tem de entrar >= `CRACK_ENTER_MIN` na fresta com um pulo). Opcionais da
+# tabela: `roof_h` (default W), `slab_h` (default `CRACK_SLAB_H`), `ledge_top`.
+# `footprint` = o retângulo que a câmara ocupa: a fase tem de ABRIR o teto dela ali (colisão
+# e desenho) — é de `geometry()` que sai, não de número na fase.
+
 const _COVER := preload("res://stages/secret_cover.gd")
 const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")
 const _UNDERSIDE := preload("res://stages/false_floor_underside.gd")
@@ -39,13 +50,18 @@ const _UNDERSIDE := preload("res://stages/false_floor_underside.gd")
 const W := 64.0                      # espessura de laje/fundo/parede
 const GAP := 64.0                    # lado da fresta
 const DEFAULT_FACE_ZONE := "z2"
-const MODELED_KINDS := ["brittle", "false_floor"]
+const MODELED_KINDS := ["brittle", "false_floor", "ceiling_crack"]
 const DETECTOR_LAYER := 8            # layer "player_attack"
 const PLAYER_MASK := 2               # layer do player (LandDetector / underside / reveal)
 const LAND_H := 16.0                 # espessura do LandDetector sobre a laje
 const UNDERSIDE_H := 24.0            # faixa sob a laje que reabre o poço por baixo
 const EXIT_LATERAL := "lateral"      # direções de saída: lateral | up | down
 const EXIT_UP := "up"
+const EXIT_DOWN := "down"
+const CRACK_W := 128.0               # largura da fresta: o wall kick só transpõe 128 (ver o gate)
+const CRACK_SLAB_H := 128.0          # espessura do piso-laje: as faces da fresta que o kick agarra
+const CRACK_ENTER_MIN := 32.0        # o quanto a cabeça, no pulo, tem de entrar na fresta
+const CRACK_LEDGE_H := 32.0          # espessura do piso de fora (a mesma das plataformas da Z1)
 
 ## Geometria em coordenadas de mundo. `solids` = [{name, rect}] SEM a peça de
 ## entrada (que o jogador derruba); `wall_rect` = a peça; `exit` = {rect,
@@ -55,6 +71,8 @@ static func geometry(e: Dictionary) -> Dictionary:
 	assert(MODELED_KINDS.has(e["kind"]), "SecretChamber: kind sem geometria: %s" % e["kind"])
 	if e["kind"] == "false_floor":
 		return _geometry_false_floor(e)
+	if e["kind"] == "ceiling_crack":
+		return _geometry_ceiling_crack(e)
 	var t: float = e["interior_top"]
 	var b: float = e["interior_bottom"]
 	var x_in: float = e["x_in"]
@@ -122,11 +140,64 @@ static func _geometry_false_floor(e: Dictionary) -> Dictionary:
 		],
 	}
 
+## `ceiling_crack`: `solids` = roof/left/right/floor_l/floor_r; `wall_rect` = a fresta (vão,
+## SEM nó: `wall_solid` false); `exit` = {rect da fresta, "down"}; `floor_gap` = x da fresta,
+## por onde o piso do interior NÃO é contínuo; `footprint` = o que a câmara ocupa.
+static func _geometry_ceiling_crack(e: Dictionary) -> Dictionary:
+	var t: float = e["interior_top"]
+	var b: float = e["interior_bottom"]
+	var x_in: float = e["x_in"]
+	var x_end: float = e["x_end"]
+	assert(x_end > x_in, "SecretChamber: ceiling_crack exige x_end > x_in")
+	var roof_h: float = float(e.get("roof_h", W))
+	var slab_h: float = float(e.get("slab_h", CRACK_SLAB_H))
+	var inn := Rect2(x_in, t, x_end - x_in, b - t)
+	var crack := Rect2(x_in, b, CRACK_W, slab_h)
+	var foot := Rect2(x_in - W, t - roof_h, inn.size.x + 2.0 * W, roof_h + (b - t) + slab_h)
+	var g := {
+		"dir": 1.0,
+		"x_in": x_in,
+		"interior": inn,
+		"wall_rect": crack,
+		"wall_solid": false,
+		"crack": crack,
+		"exit": {"rect": crack, "direction": EXIT_DOWN},
+		"floor_gap": [crack.position.x, crack.end.x],
+		"footprint": foot,
+		"gap_rect": Rect2(x_in, b - GAP, GAP, GAP),
+		"cover_rects": [
+			Rect2(x_in + GAP, t, inn.size.x - GAP, inn.size.y),
+			Rect2(x_in, t, GAP, inn.size.y - GAP),
+		],
+		"solids": [
+			{"name": "roof",    "rect": Rect2(foot.position.x, foot.position.y, foot.size.x, roof_h)},
+			{"name": "left",    "rect": Rect2(x_in - W, t, W, b - t)},
+			{"name": "right",   "rect": Rect2(x_end, t, W, b - t)},
+			{"name": "floor_l", "rect": Rect2(x_in - W, b, W, slab_h)},
+			{"name": "floor_r", "rect": Rect2(x_in + CRACK_W, b, x_end - x_in - CRACK_W + W, slab_h)},
+		],
+	}
+	if e.has("ledge_top"):
+		# o piso de fora que a fase constrói sob a fresta: cobre a fresta e a margem W à esquerda
+		g["ledge"] = Rect2(x_in - W, float(e["ledge_top"]), CRACK_W + W, CRACK_LEDGE_H)
+	return g
+
 static func face_zone(e: Dictionary) -> String:
 	return String(e.get("face_zone", DEFAULT_FACE_ZONE))
 
 ## Nomes dos nós construídos (é por eles que o gate acha a geometria construída).
 static func node_names(e: Dictionary) -> Dictionary:
+	if e["kind"] == "ceiling_crack":
+		return {
+			"roof": "%s_Roof" % e["piece"],
+			"left": "%s_Left" % e["piece"],
+			"right": "%s_Right" % e["piece"],
+			"floor_l": "%s_FloorL" % e["piece"],
+			"floor_r": "%s_FloorR" % e["piece"],
+			"wall": e["piece"],          # a fresta: só um nome, não há nó
+			"cover": "%sCover" % e["piece"],
+			"reveal": "%s_Reveal" % e["piece"],
+		}
 	if e["kind"] == "false_floor":
 		return {
 			"left": "%s_Left" % e["piece"],
@@ -154,6 +225,8 @@ static func node_names(e: Dictionary) -> Dictionary:
 static func build(stage: Node2D, e: Dictionary) -> StaticBody2D:
 	if e["kind"] == "false_floor":
 		return _build_false_floor(stage, e)
+	if e["kind"] == "ceiling_crack":
+		return _build_ceiling_crack(stage, e)
 	var g := geometry(e)
 	var names := node_names(e)
 	var zone: String = e["zone"]
@@ -201,6 +274,36 @@ static func build(stage: Node2D, e: Dictionary) -> StaticBody2D:
 		if is_instance_valid(cover):
 			cover.queue_free())
 	return wall
+
+## `ceiling_crack`: os cinco sólidos, a cobertura (com a fresta de 64x64 no canto) e o
+## sensor que a tira ao entrar. A face da laje (`face_zone`) é a PISTA: tile de outra cor.
+## Devolve null: não há peça de entrada a derrubar.
+static func _build_ceiling_crack(stage: Node2D, e: Dictionary) -> StaticBody2D:
+	var g := geometry(e)
+	var names := node_names(e)
+	var zone: String = e["zone"]
+	var face_path: String = stage.call("_zone_tile_path", face_zone(e))
+	if face_path == String(stage.call("_zone_tile_path", zone)):
+		push_error("SecretChamber: a laje (%s) resolve para o MESMO tile da rocha (%s) — sem pista; declare `face_zone`" % [face_zone(e), zone])
+	for key: String in ["roof", "left", "right"]:
+		_block(stage, names[key], zone, _rect_of(g, key))
+	for key: String in ["floor_l", "floor_r"]:
+		_block(stage, names[key], face_zone(e), _rect_of(g, key))
+	var cover: Node2D = _COVER.new()
+	cover.name = names["cover"]
+	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
+	cover.z_index = 7
+	cover.set("rects", g["cover_rects"])
+	stage.add_child(cover)
+	var inn: Rect2 = g["interior"]
+	var reveal := _area(names["reveal"], Rect2(Vector2.ZERO, inn.size))
+	reveal.position = inn.get_center()
+	reveal.get_child(0).position = Vector2.ZERO
+	reveal.body_entered.connect(func(b: Node) -> void:
+		if b is CharacterBase and is_instance_valid(cover):
+			cover.queue_free())
+	stage.add_child(reveal)
+	return null
 
 static func _build_false_floor(stage: Node2D, e: Dictionary) -> StaticBody2D:
 	var g := geometry(e)

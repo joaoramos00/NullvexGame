@@ -73,6 +73,8 @@ func _ready() -> void:
 	_build_zone3()
 	_build_zone4()
 	_build_zone_ceilings()
+	_build_crack_ledge()   # o piso de fora do segredo (o gate o chama como SECRET_CONTEXT)
+	_build_secrets()
 	for corr in get_children():
 		if corr is CorridorSection and not corr.is_queued_for_deletion():
 			corr.setup(_player)
@@ -584,6 +586,99 @@ const _CEIL_SEGS := {
 const _CEIL_FILL_H := 448.0   # espessura fixa da massa de rocha acima da face (7 tiles)
 const _CEIL_FACE_GAP := 32.0  # colisão sobe esse tanto — tile (1,2) só é opaca na metade de cima
 
+# ─── Segredo do registro 1: FRESTA NO TETO (Plano 19, Tarefa 5) ───────────────
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói DELA; o gate
+# `tests/test_secret_escape.gd` mede o construído contra ela). A fase 01 não tem `_floor_seg`:
+# a peça `ceiling_crack` não usa — monta lajes e paredes com `_block` e só pede
+# `_zone_tile_path` (abaixo). O teto é o de `_CEIL_SEGS` (os DOIS sistemas: o desenho
+# `_draw_zone_ceilings` e a colisão `_build_zone_ceilings`, que é o que a fresta abre; o
+# `_draw_stage01_ceilings` só trata o teto da sala da armadura e não tem nada a ver com ela).
+# Z1, à ESQUERDA do spawn: uma câmara de rocha pendurada no teto sobre a lava (x448..896), laje
+# de 128 de espessura de cor de magma (z4) contra o teto escuro (z1) e uma fresta de 128 nela.
+# Sob a fresta, uma lasca de rocha solta (x448..640, topo 832) a 80px acima da Z1Plat1 e a 64px
+# dela: o único jeito de chegar à fresta. Sobe-se à lasca, entra-se na fresta com um pulo e
+# sobe-se por wall kick nas duas faces; desce-se pelo mesmo vão e cai-se na lasca.
+# A rota NÃO muda: a câmara fica a ESQUERDA da Z1Plat1 (x704..960); a laje sobre ela (x704..896)
+# deixa 240px de vão livre (era 368) e o pulo (cabeça a y714) passa 42px sob a laje (base 672).
+const SECRETS := [
+	{"zone": "z1", "face_zone": "z4", "kind": "ceiling_crack", "x_in": 512.0, "x_end": 832.0,
+	 "interior_top": 352.0, "interior_bottom": 544.0, "roof_h": 256.0, "slab_h": 128.0,
+	 "ledge_top": 832.0, "piece": "Z1_CeilingCrack",
+	 "clue": "uma laje de MAGMA (tile z4, laranja) pendurada no teto escuro (z1) à esquerda do spawn, com um entalhe claro de 128px aberto de baixo para cima nela; sob o entalhe, uma lasca de rocha solta a 80px da plataforma do spawn, e no alto, junto ao entalhe, uma fresta de 64x64 deixa ver a câmara"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): o piso de FORA sob a
+# fresta e o teto da Z1 com a abertura da câmara.
+const SECRET_CONTEXT := ["_build_crack_ledge", "_build_zone_ceilings"]
+
+func _zone_tile_path(zone: String) -> String:
+	# Case EXATO do arquivo (PCK web é case-sensitive): Stage_01T_z1.png etc.
+	return "res://stages/stage_01/Stage_01T_%s.png" % zone.to_lower()
+
+## O que a câmara ocupa (para abrir o teto), ou Rect2() sem segredo de fresta.
+func _crack_footprint() -> Rect2:
+	for e: Dictionary in SECRETS:
+		if e["kind"] == "ceiling_crack":
+			return SecretChamber.geometry(e)["footprint"]
+	return Rect2()
+
+## Os trechos de teto de uma zona com a câmara aberta: o trecho cuja linha de colisão cai dentro
+## do `footprint` perde o x que a câmara ocupa (senão sobra um segmento pisável dentro da laje e
+## um fecho sobre a fresta). Mesmo formato de `_CEIL_SEGS`, mesmas alturas.
+func _ceil_segs_open(zk: String) -> Array:
+	var cut := _crack_footprint()
+	var out: Array = []
+	for s: Array in _CEIL_SEGS[zk]:
+		var line_y: float = (s[2] as float) - _CEIL_FACE_GAP
+		if cut.size.x <= 0.0 or line_y < cut.position.y or line_y > cut.end.y \
+				or (s[1] as float) <= cut.position.x or (s[0] as float) >= cut.end.x:
+			out.append(s)
+			continue
+		if (s[0] as float) < cut.position.x:
+			out.append([s[0], cut.position.x, s[2], s[3]])
+		if (s[1] as float) > cut.end.x:
+			out.append([cut.end.x, s[1], s[2], s[3]])
+	return out
+
+## O piso de FORA sob a fresta: a lasca. Lê a fresta de `geometry()`; o topo, da tabela.
+func _build_crack_ledge() -> void:
+	for e: Dictionary in SECRETS:
+		if e["kind"] != "ceiling_crack":
+			continue
+		var r: Rect2 = SecretChamber.geometry(e)["ledge"]
+		var b := StaticBody2D.new()
+		b.name = "%s_Ledge" % e["piece"]
+		b.collision_layer = 1
+		b.collision_mask = 0
+		b.position = r.get_center()
+		var cs := CollisionShape2D.new()
+		var sh := RectangleShape2D.new()
+		sh.size = r.size
+		cs.shape = sh
+		b.add_child(cs)
+		add_child(b)   # sem meta: o desenho de plataforma da Z1 (como as Z1Plat)
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"ceiling_crack":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_01: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora na ponta direita do interior, 56px acima do piso (a fresta fica à esquerda e
+## não o mostra). Continua um `collectible.tscn` (grupo "collectible": a seta-radar do Capacete
+## o enxerga — é a rede de segurança do segredo).
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
+	var heart := _COLLECTIBLE_SCENE.instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 1)
+	heart.position = Vector2(inn.end.x - 64.0, inn.end.y - 56.0)
+	add_child(heart)
+
+
 func _build_zone_ceilings() -> void:
 	# Substitui o Z1Ceil reto do .tscn (Z2Ceil/Z3Ceil já eram removidos pelos
 	# rebuilds das zonas 2/3).
@@ -598,7 +693,7 @@ func _build_zone_ceilings() -> void:
 		add_child(body)
 		var prev_x1 := NAN
 		var prev_y := NAN
-		for s: Array in _CEIL_SEGS[zk]:
+		for s: Array in _ceil_segs_open(zk):
 			if not (s[3] as bool):
 				prev_x1 = NAN   # trecho sem colisão (corpo próprio) — não emenda com o próximo
 				continue
@@ -653,6 +748,7 @@ func _ceil_solid(zk: String, wx: float, y: float) -> bool:
 func _draw_zone_ceilings() -> void:
 	var ts := _TS
 	var sts := _SRC_TS
+	var cut := _crack_footprint()
 	for zk: String in _CEIL_SEGS:
 		var segs: Array = _CEIL_SEGS[zk]
 		var x0f: float = segs[0][0]
@@ -669,6 +765,9 @@ func _draw_zone_ceilings() -> void:
 			var y_top := yb - _CEIL_FILL_H
 			var y := y_top
 			while y < yb:
+				if cut.size.x > 0.0 and cut.intersects(Rect2(x, y, ts, ts)):
+					y += ts   # a câmara secreta ocupa este tile: a rocha dela é dos sólidos, não da massa
+					continue
 				var ed := not _ceil_solid(zk, x, y + ts)
 				var el := not _ceil_solid(zk, x - ts, y)
 				var er := not _ceil_solid(zk, x + ts, y)
