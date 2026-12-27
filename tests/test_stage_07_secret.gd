@@ -435,12 +435,18 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 	# VÃO LIVRE sobre a rota: sob CADA peça do segredo (e o degrau) o piso da rota
 	# mantém >= 192px entre ele e a base do sólido — senão o pulo (117.6) é cortado
 	# no meio da rota OBRIGATÓRIA. Mede-se sobre todo o x de cada peça.
+	var seen := {}
 	for s: Dictionary in _solids(stage):
-		if s["name"] in secret_names or s["name"] == "Z2_SecretStep":
+		if s["name"] in secret_names:
+			seen[s["name"]] = true
 			var r: Rect2 = s["rect"]
 			var span := route.position.y - r.end.y
 			if r.end.x > route.position.x and r.position.x < route.end.x and span < MIN_SPAN - 0.001:
 				_fail("%s x[%.0f-%.0f] deixa %.0fpx livres sobre a rota (mínimo %.0f)" % [s["name"], r.position.x, r.end.x, span, MIN_SPAN]); ok = false
+	# um nome de peça que não existe no construído sairia da checagem em silêncio
+	for n: String in secret_names:
+		if not seen.has(n):
+			_fail("peça '%s' não foi construída — ficou fora da checagem de vão livre" % n); ok = false
 	# a parede não é o chão da rota
 	if absf(wr.position.y - route.position.y) < 0.001:
 		_fail("o topo da parede é a altura do piso da rota — ela serviria de chão"); ok = false
