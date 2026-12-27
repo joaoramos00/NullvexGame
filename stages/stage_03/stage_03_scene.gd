@@ -36,25 +36,17 @@ const SECRET_ALCOVES := [
 ]
 
 # SEGREDOS do registro 1 (achados na primeira passagem, guardam o Coração da fase).
-# Convenção compartilhada por todas as fases 01-08: uma entrada por segredo, e a
-# fase CONSTRÓI desta tabela — `tests/test_secret_escape.gd` mede a escapabilidade
-# a partir DELA (nenhum número é redigitado lá).
-#   zone            zona de tileset/piso (chave de `_zone_tile_path`)
-#   kind            "brittle" | "false_floor" | "ceiling_crack" | "covered_alcove"
-#   x_in / x_end    x da ENTRADA do interior e do FUNDO dele. `x_end < x_in` = o
-#                   interior se estende para a ESQUERDA da entrada. A peça de
-#                   entrada (parede frágil) fica FORA do interior, do lado de x_in.
-#   interior_top/_bottom  vão livre (corpo 80px): topos ≡32 (mod 64), vão >= 192.
-#                   `interior_bottom` é o piso, rente ao piso de fora.
-#   piece           nome do nó da peça de entrada
-#   clue            a pista visual, em uma linha (a revisão confere que existe)
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói
+# DELA; `tests/test_secret_escape.gd` mede o construído contra ela).
 # Fase 03: sala atrás do ponto de partida. O spawn está em x200 e a fase só anda
 # para a direita; a sala fica à ESQUERDA do início (x < 0), fora da rota do bot.
 const SECRETS := [
 	{"zone": "z1", "kind": "brittle", "x_in": 0.0, "x_end": -384.0,
 	 "interior_top": 608.0, "interior_bottom": 800.0, "piece": "Z1_SecretWall",
-	 "clue": "bloco de rocha à esquerda do spawn, com a face em tile da z2 e tingida de entulho marrom (BrittleWall)"},
+	 "clue": "fresta de 64x64 no canto superior do bloco à esquerda do spawn, junto à parede, por onde se vê o interior; a face da parede é de tile da z2 com tingimento marrom de entulho"},
 ]
+# Métodos que constroem o terreno ao redor dos segredos (o gate os chama antes de `_build_secrets`).
+const SECRET_CONTEXT := ["_build_zone1"]
 
 const _CORR_INTERIOR := 192.0
 
@@ -481,72 +473,9 @@ func _build_secrets() -> void:
 	for e: Dictionary in SECRETS:
 		match e["kind"]:
 			"brittle":
-				_build_brittle_secret(e)
+				SecretChamber.build(self, e)
 			_:
 				push_error("stage_03: kind de segredo sem construtor: %s" % e["kind"])
-
-# Sala fechada de uma parede frágil: piso rente ao de fora, laje, fundo e a
-# `BrittleWall` na entrada. Tudo derivado da entrada de `SECRETS`.
-func _build_brittle_secret(e: Dictionary) -> void:
-	var t: float = e["interior_top"]
-	var b: float = e["interior_bottom"]
-	var x_in: float = e["x_in"]
-	var x_end: float = e["x_end"]
-	var dir := signf(x_end - x_in)               # -1 = interior à esquerda da entrada
-	var w := 64.0
-	var back_outer := x_end + dir * w            # face externa do fundo
-	var wall_x0 := x_in if dir < 0.0 else x_in - w
-	var lo := minf(back_outer, x_in)
-	var hi := maxf(back_outer, x_in)
-	# piso do interior (rente ao piso de fora; o de fora segue em `_floor_seg` da zona)
-	_floor_seg(String(e["zone"]).to_upper(), lo, hi, b)
-	# laje e fundo: corpos próprios com `tileset_override` (NÃO `lava_override`, que
-	# força 7 linhas de tile e transborda para dentro do interior).
-	var back_x0 := minf(back_outer, x_end)
-	var roof_x0 := minf(back_x0, wall_x0)
-	var roof_x1 := maxf(back_x0, wall_x0) + w
-	_secret_block("%s_Roof" % e["piece"], e["zone"], Rect2(roof_x0, t - 64.0, roof_x1 - roof_x0, 64.0))
-	_secret_block("%s_Back" % e["piece"], e["zone"], Rect2(back_x0, t, w, b - t))
-	# parede frágil: cobre a entrada de cima a baixo do interior
-	var wall := BrittleWall.new()
-	wall.name = e["piece"]
-	wall.hits_required = 3
-	wall.collision_layer = 1
-	wall.collision_mask = 0
-	var wr := Rect2(wall_x0, t, w, b - t)
-	wall.position = wr.get_center()
-	var cs := CollisionShape2D.new()
-	var sh := RectangleShape2D.new()
-	sh.size = wr.size
-	cs.shape = sh
-	wall.add_child(cs)
-	var det := Area2D.new()
-	det.name = "HitDetector"
-	det.collision_layer = 0
-	det.collision_mask = 8                       # layer "player_attack"
-	var dcs := CollisionShape2D.new()
-	dcs.shape = sh
-	det.add_child(dcs)
-	wall.add_child(det)
-	# a face destoa do resto da rocha: tile da z2 (a z1 é o miolo da fase) + o
-	# tingimento marrom que o próprio BrittleWall desenha por cima
-	wall.set_meta("tileset_override", _zone_tile_path("z2"))
-	add_child(wall)
-
-func _secret_block(n: String, zone: String, r: Rect2) -> StaticBody2D:
-	var body := StaticBody2D.new()
-	body.name = n
-	body.collision_layer = 1
-	body.collision_mask = 0
-	body.position = r.get_center()
-	var cs := CollisionShape2D.new()
-	var sh := RectangleShape2D.new()
-	sh.size = r.size
-	cs.shape = sh
-	body.add_child(cs)
-	body.set_meta("tileset_override", _zone_tile_path(zone))
-	add_child(body)
-	return body
 
 # Z2 — trilhos: plataformas móveis sobre abismos mortais (vidro nas faces) +
 # ilha com o Torso do Zael suspenso no ápice do pulo.

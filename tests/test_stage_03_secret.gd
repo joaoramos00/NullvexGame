@@ -1,31 +1,31 @@
 # tests/test_stage_03_secret.gd
 # Segredo do registro 1 da fase 03 (parede frágil que guarda o Coração): o que a
-# fase CONSTRUIU bate com o modelo do gate (`tests/test_secret_escape.gd`), o
+# fase CONSTRUIU bate com `SecretChamber.geometry()` (a mesma função de que ela
+# constrói; a escapabilidade em si é do gate `tests/test_secret_escape.gd`), o
 # interior está vazio, o Coração está lá dentro e só se chega a ele quebrando a
 # parede, e a parede não pesa na rota obrigatória.
 #
 # Nada de fase é redigitado: a entrada vem de `SECRETS`, o Coração e o spawn vêm
 # da própria `stage_03.tscn` (lidos do estado da cena, sem instanciá-la), os
-# retângulos esperados vêm de `model()` do gate.
+# retângulos esperados vêm de `SecretChamber.geometry()`.
 extends Node
 
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
-const _GATE := preload("res://tests/test_secret_escape.gd")
 const _SCENE_PATH := "res://stages/stage_03/stage_03.tscn"
 
 class _StubAttack extends Area2D:
 	var breaks_rubble := false
 
 var _fails := 0
-var _gate: Node
 var _entry: Dictionary
 var _model: Dictionary
 
 func _ready() -> void:
-	_gate = _GATE.new()
 	_entry = _STAGE_03.SECRETS[0]
-	_model = _gate.model(_entry)
+	_model = SecretChamber.geometry(_entry)
 	_test_parede_fragil_existe_e_cobre_a_entrada()
+	_test_construido_bate_com_geometry()
+	_test_cobertura_com_fresta()
 	_test_parede_tem_a_pista_visual()
 	_test_interior_vazio()
 	_test_coracao_dentro_do_interior()
@@ -34,7 +34,6 @@ func _ready() -> void:
 	_test_parede_quebra_com_golpes()
 	await _test_parede_some_sob_o_bot()
 	_test_parede_nao_sustenta_nem_bloqueia_travessia()
-	_gate.free()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -48,12 +47,14 @@ func _fail(msg: String) -> void:
 # ─── Montagem ─────────────────────────────────────────────────────────────────
 
 # A fase como script puro (sem a árvore): `_ready` não roda, mas as peças são as
-# DE VERDADE (`_floor_seg`, `_build_secrets`...). Monta só o que o teste mede: o
-# piso da Z1 (de onde o segredo sai) e os segredos.
+# DE VERDADE. Monta o terreno do segredo (`SECRET_CONTEXT`), os segredos e os
+# TETOS (um sólido do teto dentro do interior também vale).
 func _stage() -> Node2D:
 	var stage: Node2D = _STAGE_03.new()
-	stage.call("_build_zone1")
+	for m: String in _STAGE_03.SECRET_CONTEXT:
+		stage.call(m)
 	stage.call("_build_secrets")
+	stage.call("_build_zone_ceilings03")
 	return stage
 
 # Retângulo de uma peça com CollisionShape2D retangular (corpo ou área).
@@ -138,13 +139,69 @@ func _test_parede_fragil_existe_e_cobre_a_entrada() -> void:
 		print("PASS: HitDetector na máscara 8, parede sólida na layer 1")
 	stage.free()
 
+# Roof, back e floor construídos têm EXATAMENTE os retângulos de `geometry()`.
+func _test_construido_bate_com_geometry() -> void:
+	var stage := _stage()
+	var names := SecretChamber.node_names(_entry)
+	var by_name := {}
+	for s: Dictionary in _solids(stage):
+		by_name[s["name"]] = s["rect"]
+	var ok := true
+	for sol: Dictionary in _model["solids"]:
+		var nm: String = names[sol["name"]]
+		var want: Rect2 = sol["rect"]
+		if not by_name.has(nm):
+			_fail("%s não foi construído" % nm); ok = false
+		elif not (by_name[nm] as Rect2).position.is_equal_approx(want.position) \
+				or not (by_name[nm] as Rect2).size.is_equal_approx(want.size):
+			_fail("%s construído em %s, geometry() diz %s" % [nm, by_name[nm], want]); ok = false
+	if ok:
+		print("PASS: laje, fundo e piso construídos batem com SecretChamber.geometry()")
+	stage.free()
+
+# A cobertura existe, deixa UMA fresta deliberada (a pista) e esconde o Coração.
+func _test_cobertura_com_fresta() -> void:
+	var stage := _stage()
+	var cover := stage.get_node_or_null(SecretChamber.node_names(_entry)["cover"])
+	if cover == null:
+		_fail("segredo sem cobertura (o interior e o Coração ficariam à vista do spawn)")
+		stage.free()
+		return
+	var rects: Array = cover.get("rects")
+	var inn: Rect2 = _model["interior"]
+	var gap: Rect2 = _model["gap_rect"]
+	var area := 0.0
+	var ok := true
+	for r: Rect2 in rects:
+		area += r.get_area()
+		if not inn.encloses(r):
+			_fail("cobertura %s sai do interior %s" % [r, inn]); ok = false
+		if r.intersects(gap):
+			_fail("cobertura %s tapa a fresta %s" % [r, gap]); ok = false
+	if not is_equal_approx(area, inn.get_area() - gap.get_area()):
+		_fail("a cobertura (%.0f) não é o interior (%.0f) menos a fresta (%.0f)" % [area, inn.get_area(), gap.get_area()]); ok = false
+	var heart: Vector2 = _scene_node("Heart").get("position", Vector2.INF)
+	if gap.grow(12.0).has_point(heart):
+		_fail("o Coração %s aparece pela fresta %s" % [heart, gap]); ok = false
+	var covered := false
+	for r: Rect2 in rects:
+		covered = covered or r.has_point(heart)
+	if not covered:
+		_fail("o Coração %s não está sob a cobertura" % heart); ok = false
+	# a fresta é visível do corredor: encosta na parede frágil
+	var wr: Rect2 = _model["wall_rect"]
+	if not (is_equal_approx(gap.end.x, wr.position.x) or is_equal_approx(gap.position.x, wr.end.x)):
+		_fail("a fresta %s não encosta na parede %s" % [gap, wr]); ok = false
+	if ok:
+		print("PASS: cobertura = interior menos a fresta %s; o Coração fica coberto" % gap)
+	stage.free()
+
 # A pista é vinculante: a face da parede NÃO pode ser o mesmo tile da rocha em volta.
 func _test_parede_tem_a_pista_visual() -> void:
 	var stage := _stage()
 	var wall := _piece(stage)
-	var floor_body := stage.get_node_or_null("Z1_Floor_%d" % int(_rect_of(_piece(stage, "_Back")).position.x)) as StaticBody2D
-	if wall == null or floor_body == null:
-		_fail("sem parede ou sem o piso do interior para comparar a face")
+	if wall == null:
+		_fail("sem parede para comparar a face")
 		stage.free()
 		return
 	var wall_tex := String(wall.get_meta("tileset_override", ""))
@@ -170,6 +227,15 @@ func _test_interior_vazio() -> void:
 	for c in stage.get_children():
 		if c is Area2D and _rect_of(c).intersects(inn):
 			_fail("área %s dentro do interior (hazard/trigger)" % c.name); ok = false
+		# tetos (SegmentShape2D): uma linha de colisão atravessando o interior também vale
+		if c is StaticBody2D:
+			for cc in c.get_children():
+				if cc is CollisionShape2D and (cc as CollisionShape2D).shape is SegmentShape2D:
+					var seg := (cc as CollisionShape2D).shape as SegmentShape2D
+					var a: Vector2 = (c as Node2D).position + seg.a
+					var b: Vector2 = (c as Node2D).position + seg.b
+					if inn.intersects(Rect2(minf(a.x, b.x), minf(a.y, b.y), absf(b.x - a.x), absf(b.y - a.y)), true):
+						_fail("teto %s (%s→%s) atravessa o interior" % [c.name, a, b]); ok = false
 	# Inimigos da fase (tabelas de posições) fora do interior.
 	for table in [_STAGE_03.Z1_ENEMIES, _STAGE_03.Z2_ENEMIES, _STAGE_03.Z3_ENEMIES, _STAGE_03.Z4_ENEMIES]:
 		for kind: String in table:
@@ -288,6 +354,7 @@ func _test_parede_quebra_com_golpes() -> void:
 	var hits := wall.hits_required
 	var broke := [false]
 	wall.wall_destroyed.connect(func() -> void: broke[0] = true)
+	var cover := stage.get_node(SecretChamber.node_names(_entry)["cover"])
 	var shots: Array = []
 	for i in hits - 1:
 		var s := _StubAttack.new()
@@ -297,8 +364,8 @@ func _test_parede_quebra_com_golpes() -> void:
 	var last := _StubAttack.new()
 	shots.append(last)
 	det.area_entered.emit(last)
-	if alive_before_last and broke[0] and wall.is_queued_for_deletion():
-		print("PASS: a parede resiste a %d golpes e cai no %dº" % [hits - 1, hits])
+	if alive_before_last and broke[0] and wall.is_queued_for_deletion() and cover.is_queued_for_deletion():
+		print("PASS: a parede resiste a %d golpes, cai no %dº e leva a cobertura junto" % [hits - 1, hits])
 	else:
 		_fail("golpes: viva antes do último=%s, emitiu=%s, caiu=%s" % [alive_before_last, broke[0], wall.is_queued_for_deletion()])
 	for s: Node in shots:
@@ -352,27 +419,36 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 	var wall := _piece(stage)
 	var wr := _rect_of(wall)
 	var spawn: Vector2 = _scene_node("PlayerSpawn").get("position", Vector2.INF)
+	var names := SecretChamber.node_names(_entry)
 	var others: Array = _solids(stage).filter(func(s: Dictionary) -> bool: return s["node"] != wall)
 	var ok := true
-	# 1) a parede está atrás do spawn, fora do corpo (20px de meia-largura).
-	var behind := wr.end.x <= spawn.x - 20.0 if _model["dir"] < 0.0 else wr.position.x >= spawn.x + 20.0
-	if _model["dir"] < 0.0 and not behind:
-		_fail("a parede %s está no caminho do spawn %s" % [wr, spawn]); ok = false
-	# 2) rota: corpo de 80px andando do spawn até o fim do piso de saída, na altura
-	# do piso, não bate em NADA do que sobrou sem a parede (laje, fundo, interior).
-	var route_floor_top: float = _model["outside_floor_top"]
+	# Piso da rota LIDO DA FASE: o sólido construído (que não é peça do segredo) sob
+	# o spawn, o de topo mais alto abaixo dos pés dele.
+	var route_floor_top := INF
 	var route_end := spawn.x
 	for s: Dictionary in others:
 		var r: Rect2 = s["rect"]
-		if is_equal_approx(r.position.y, route_floor_top) and r.position.x <= spawn.x and r.end.x > spawn.x:
+		if s["name"] in [names["roof"], names["back"], names["floor"]]:
+			continue
+		if r.position.x <= spawn.x and r.end.x > spawn.x and r.position.y >= spawn.y - 80.0 \
+				and r.position.y < route_floor_top:
+			route_floor_top = r.position.y
 			route_end = r.end.x
-	if route_end <= spawn.x:
-		_fail("não há piso de rota (topo %.0f) sob o spawn sem a parede" % route_floor_top); ok = false
+	if route_floor_top == INF:
+		_fail("a fase não tem piso de rota sob o spawn %s" % spawn)
+		stage.free()
+		return
+	# 1) a parede não está na rota (nos dois sentidos do segredo): o corpo de 80px
+	# andando do spawn ao fim do piso não a toca.
 	var route_box := Rect2(spawn.x - 20.0, route_floor_top - 80.0, route_end - spawn.x + 20.0, 79.0)
+	if wr.intersects(route_box):
+		_fail("a parede %s está no caminho da rota %s" % [wr, route_box]); ok = false
+	# 2) rota: sem a parede NADA do que sobrou (laje, fundo, interior) bate nela.
 	for s: Dictionary in others:
-		if (s["rect"] as Rect2).intersects(route_box):
+		var r: Rect2 = s["rect"]
+		if (s["rect"] as Rect2).intersects(route_box) and not (is_equal_approx(r.position.y, route_floor_top)):
 			_fail("sem a parede, %s %s bate na rota %s" % [s["name"], s["rect"], route_box]); ok = false
-	# 3) a parede não é o chão da rota: nenhum pé da rota (altura do piso) fica no topo dela.
+	# 3) a parede não é o chão da rota: o topo dela não é a altura do piso da rota.
 	if absf(wr.position.y - route_floor_top) < 0.001:
 		_fail("o topo da parede é a altura do piso da rota — ela serviria de chão"); ok = false
 	if ok:
