@@ -600,6 +600,11 @@ const _CEIL_FACE_GAP := 32.0  # colisão sobe esse tanto — tile (1,2) só é o
 # sobe-se por wall kick nas duas faces; desce-se pelo mesmo vão e cai-se na lasca.
 # A rota NÃO muda: a câmara fica a ESQUERDA da Z1Plat1 (x704..960); a laje sobre ela (x704..896)
 # deixa 240px de vão livre (era 368) e o pulo (cabeça a y714) passa 42px sob a laje (base 672).
+# ATENÇÃO — o vão sob a laje, de pé na lasca, é de 160px (lasca 832, base da laje 672), MENOR que a
+# regra de 192 do projeto, DE PROPÓSITO: a lasca está fora da rota, e com 192 um pulo (cabeça a
+# lasca-197.6) entra só 5.6px na fresta e o wall kick não engata de forma confiável (medido com o
+# player real: 160 sobe 6/6, 192 sobe 4/6, 224 sobe 0/6). NÃO "corrija" para 192. O gate
+# (`_check_escape_down`) exige >= 80 de vão e a cabeça >= 32px dentro da fresta.
 const SECRETS := [
 	{"zone": "z1", "face_zone": "z4", "kind": "ceiling_crack", "x_in": 512.0, "x_end": 832.0,
 	 "interior_top": 352.0, "interior_bottom": 544.0, "roof_h": 256.0, "slab_h": 128.0,

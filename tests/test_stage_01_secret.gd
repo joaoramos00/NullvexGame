@@ -670,7 +670,11 @@ func _test_a_lasca_e_o_unico_caminho_da_rota_ate_a_fresta() -> void:
 		_release_all()
 		await _settle(30)
 	world.free()
-	if not reached_inside and min_head > crack.end.y - 2.0:
+	# CONTROLE: o pulo aconteceu de fato (de pé a cabeça fica em plat-80; um pulo a leva >100px acima disso)
+	var jumped := min_head < plat.position.y - BODY_H - 100.0
+	if not jumped:
+		_fail("o controle falhou: nenhum pulo disparou da Z1Plat1 (cabeça só chegou a y%.0f); o teste não provaria nada" % min_head)
+	elif not reached_inside and min_head > crack.end.y - 2.0:
 		print("PASS: pulando da Z1Plat1 (3 partidas, com e sem andar para a esquerda) a cabeça chega só a y%.0f, a base da laje é y%.0f: sem a lasca não se acha a fresta" % [min_head, crack.end.y])
 	else:
 		_fail("da Z1Plat1 a cabeça chegou a y%.0f (laje base y%.0f), interior alcançado=%s" % [min_head, crack.end.y, reached_inside])

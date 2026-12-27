@@ -145,7 +145,7 @@ Só a Nyxal é jogável (usa o savedata do Zael: `zael_armor`, `zael_shot_types`
 
 | Fase | Boss | Armadura | Tiro | 1UP | Coração | Sub-Tank | Portão: habilidade exigida (boss de origem) |
 |------|------|----------|------|-----|---------|---------|---------------------------------------------|
-| 01 | Ignarath | Capacete | — | ✓ (sala secreta) | ✓ | — | Galerix (`CrackedWall` legado) |
+| 01 | Ignarath | Capacete | — | ✓ (sala secreta) | ✓ (fresta no teto da Z1, `Z1_CeilingCrack`; o antigo `HeartZ3` ficava SOB a maré de lava da Z3 e era INALCANÇÁVEL) | — | Galerix (`CrackedWall` legado) |
 | 02 | Cryovex | — | Spread | ✓ | ✓ | ✓ | Ignarath (`Z2_IgnarathGate`, `ice_gate` legado); 2º portão legado: Luxar (`Z4_LuxarGate`) |
 | 03 | Voltrix | Torso | — | ✓ | ✓ | — | Terragor (`Z1_TerragorGate`, `AbilityGate`) |
 | 04 | Gravitus | — | Rapid | ✓ | ✓ | ✓ | Luxar (`Z4_LuxarGate`, `AbilityGate`); 1º portão legado: Voltrix (`Z1_VoltrixGate`) |

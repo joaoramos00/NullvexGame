@@ -141,7 +141,7 @@ Hazards de lava aparecem como tipo `lava` (vermelho). Abra os `.svg` no navegado
 | wall004 | HeartChamberWallL | wall | (13440, 2848, 64, 192) |
 | wall005 | HeartChamberFloor | wall | (13472, 2848, 384, 64) |
 | wall006 | HeartChamberWallR | wall | (13824, 2848, 64, 192) |
-| zone005 | HeartZ3 | zone | (13652, 2804, 24, 24) |
+| zone005 | (HeartZ3 removido: o Coração agora é o nó `Heart` da fresta no teto da Z1, interior x512..832 y352..544; o antigo ficava sob a lava da Z3) | zone | — |
 
 ## Z4
 
