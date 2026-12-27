@@ -43,6 +43,14 @@ extends RefCounted
 # `footprint` = o retângulo que a câmara ocupa: a fase tem de ABRIR o teto dela ali (colisão
 # e desenho) — é de `geometry()` que sai, não de número na fase.
 
+# kind "covered_alcove": alcova ABERTA — sala de piso, laje e fundo (como a do "brittle") mas SEM peça
+# a derrubar: a entrada é um vão permanente (`wall_rect`, `wall_solid` false) por onde se anda para
+# dentro (saída "lateral", o mesmo caminho de volta). O que a esconde é só a cobertura desenhada,
+# com uma fresta de 64x64 no canto de BAIXO junto à boca, onde se vê o piso de `face_zone` (a pista).
+# Como nada nela some sob o bot, a abertura é geometria permanente e não muda a travessia. A cobertura
+# some quando o jogador entra no interior (sensor `reveal`). Quem a monta passa a BOCA como vão
+# na parede/rocha em volta; o piso de fora sob a boca (a soleira) é da fase.
+
 const _COVER := preload("res://stages/secret_cover.gd")
 const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")
 const _UNDERSIDE := preload("res://stages/false_floor_underside.gd")
@@ -50,7 +58,7 @@ const _UNDERSIDE := preload("res://stages/false_floor_underside.gd")
 const W := 64.0                      # espessura de laje/fundo/parede
 const GAP := 64.0                    # lado da fresta
 const DEFAULT_FACE_ZONE := "z2"
-const MODELED_KINDS := ["brittle", "false_floor", "ceiling_crack"]
+const MODELED_KINDS := ["brittle", "false_floor", "ceiling_crack", "covered_alcove"]
 const DETECTOR_LAYER := 8            # layer "player_attack"
 const PLAYER_MASK := 2               # layer do player (LandDetector / underside / reveal)
 const LAND_H := 16.0                 # espessura do LandDetector sobre a laje
@@ -73,6 +81,13 @@ static func geometry(e: Dictionary) -> Dictionary:
 		return _geometry_false_floor(e)
 	if e["kind"] == "ceiling_crack":
 		return _geometry_ceiling_crack(e)
+	if e["kind"] == "covered_alcove":
+		return _geometry_covered_alcove(e)
+	return _geometry_room(e)
+
+## A sala lateral (kind "brittle", base do "covered_alcove"): roof/back/floor, a peça de entrada
+## `wall_rect` encostada em `x_in` do lado de FORA, cobertura com a fresta no canto de cima.
+static func _geometry_room(e: Dictionary) -> Dictionary:
 	var t: float = e["interior_top"]
 	var b: float = e["interior_bottom"]
 	var x_in: float = e["x_in"]
@@ -106,6 +121,25 @@ static func geometry(e: Dictionary) -> Dictionary:
 			{"name": "floor", "rect": Rect2(lo, b, hi - lo, W)},
 		],
 	}
+
+## `covered_alcove`: a mesma sala do "brittle" SEM peça sólida na entrada. `wall_rect` é a BOCA (vão,
+## sem nó: `wall_solid` false) e `exit` = {boca, "lateral"}. A fresta de olhar é o canto de BAIXO junto
+## à boca (se vê o piso), não o de cima: pela boca aberta o canto de cima é só ar.
+static func _geometry_covered_alcove(e: Dictionary) -> Dictionary:
+	var g := _geometry_room(e)
+	var inn: Rect2 = g["interior"]
+	var dir: float = g["dir"]
+	var x_in: float = g["x_in"]
+	var gap_x := x_in - GAP if dir < 0.0 else x_in
+	var main_x := inn.position.x if dir < 0.0 else x_in + GAP
+	g["wall_solid"] = false
+	g["mouth"] = g["wall_rect"]
+	g["gap_rect"] = Rect2(gap_x, inn.end.y - GAP, GAP, GAP)
+	g["cover_rects"] = [
+		Rect2(main_x, inn.position.y, inn.size.x - GAP, inn.size.y),
+		Rect2(gap_x, inn.position.y, GAP, inn.size.y - GAP),
+	]
+	return g
 
 ## `false_floor`: `solids` = left/right/floor (o poço), `wall_rect` = a laje (peça de
 ## entrada), `exit` = {rect da laje, "up"}. `out_top` = topo da rota (= topo da laje):
@@ -209,6 +243,15 @@ static func node_names(e: Dictionary) -> Dictionary:
 			"land": "LandDetector",
 			"reveal": "%s_Reveal" % e["piece"],
 		}
+	if e["kind"] == "covered_alcove":
+		return {
+			"roof": "%s_Roof" % e["piece"],
+			"back": "%s_Back" % e["piece"],
+			"floor": "%s_Floor" % e["piece"],
+			"wall": e["piece"],          # a boca: só um nome, não há nó
+			"cover": "%sCover" % e["piece"],
+			"reveal": "%s_Reveal" % e["piece"],
+		}
 	var g := geometry(e)
 	var floor_r: Rect2 = _rect_of(g, "floor")
 	return {
@@ -227,6 +270,8 @@ static func build(stage: Node2D, e: Dictionary) -> StaticBody2D:
 		return _build_false_floor(stage, e)
 	if e["kind"] == "ceiling_crack":
 		return _build_ceiling_crack(stage, e)
+	if e["kind"] == "covered_alcove":
+		return _build_covered_alcove(stage, e)
 	var g := geometry(e)
 	var names := node_names(e)
 	var zone: String = e["zone"]
@@ -274,6 +319,35 @@ static func build(stage: Node2D, e: Dictionary) -> StaticBody2D:
 		if is_instance_valid(cover):
 			cover.queue_free())
 	return wall
+
+## `covered_alcove`: roof/back na rocha (`zone`), o piso em `face_zone` (a pista: pálido contra a
+## rocha, é o que a fresta de 64x64 mostra), a cobertura e o sensor que a tira ao entrar. Devolve
+## null: a boca é um vão, não há peça a derrubar.
+static func _build_covered_alcove(stage: Node2D, e: Dictionary) -> StaticBody2D:
+	var g := geometry(e)
+	var names := node_names(e)
+	var zone: String = e["zone"]
+	var face_path: String = stage.call("_zone_tile_path", face_zone(e))
+	if face_path == String(stage.call("_zone_tile_path", zone)):
+		push_error("SecretChamber: o piso (%s) resolve para o MESMO tile da rocha (%s) — sem pista; declare `face_zone`" % [face_zone(e), zone])
+	for key: String in ["roof", "back"]:
+		_block(stage, names[key], zone, _rect_of(g, key))
+	_block(stage, names["floor"], face_zone(e), _rect_of(g, "floor"))
+	var cover: Node2D = _COVER.new()
+	cover.name = names["cover"]
+	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
+	cover.z_index = 7
+	cover.set("rects", g["cover_rects"])
+	stage.add_child(cover)
+	var inn: Rect2 = g["interior"]
+	var reveal := _area(names["reveal"], Rect2(Vector2.ZERO, inn.size))
+	reveal.position = inn.get_center()
+	reveal.get_child(0).position = Vector2.ZERO
+	reveal.body_entered.connect(func(b: Node) -> void:
+		if b is CharacterBase and is_instance_valid(cover):
+			cover.queue_free())
+	stage.add_child(reveal)
+	return null
 
 ## `ceiling_crack`: os cinco sólidos, a cobertura (com a fresta de 64x64 no canto) e o
 ## sensor que a tira ao entrar. A face da laje (`face_zone`) é a PISTA: tile de outra cor.

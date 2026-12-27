@@ -189,6 +189,7 @@ func _ready() -> void:
 	_build_zone4()
 	_build_boss_arena()
 	_build_zone_ceilings04()
+	_build_secrets()
 	_setup_zone_triggers()
 	_spawn_zone_enemies(1)
 	queue_redraw()
@@ -505,8 +506,7 @@ func _build_zone2_shaft() -> void:
 	# Parede direita da calha de descida: pendurada no teto (fundo em y448), para
 	# o piso seguir passável por baixo. Sem ela, quem cai do topo pela direita
 	# pousa sobre a LINHA de colisão do teto (SegmentShape2D em y416).
-	_solid_block("z2", "Z2_ShaftChuteR", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5, -272.0,
-		SHAFT_WALL_W, 1440.0)
+	_build_chute_wall()
 	# Borda esquerda da tampa do shaft (mesma cura das fases 02/03): sem ela o
 	# overshoot na saída da boca vira bolso sem volta do lado de ENTRADA.
 	_solid_block("z2", "Z2_ShaftCapWallL", SHAFT_RECT.position.x - SHAFT_WALL_W * 0.5,
@@ -545,15 +545,71 @@ func _on_shaft_topped() -> void:
 	if StageManager.checkpoint_index <= 0:
 		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
 
-# Z3 — esmagadores: quatro crushers em ciclos defasados; o Coração fica sob o
-# terceiro; poços recuperáveis são os refúgios.
+# ─── Segredo do registro 1: ALCOVA COBERTA NA CALHA (Plano 19, Tarefa 7) ──────
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói DELA; o gate
+# `tests/test_secret_escape.gd` mede o construído contra ela).
+# Z2, na parede DIREITA da calha de descida do shaft (9088..9280), 1.2k acima do piso: uma reentrância
+# aberta na `Z2_ShaftChuteR` (a boca, 9280..9344 x -608..-416, 192px de vão) dá para uma câmara de
+# 128x192 (9344..9472) que a cobertura desenha de rocha. Ninguém a vê vindo do piso, nem a cruza no
+# shaft: ela só aparece a quem DESCE a calha — a descida é a única hora em que o jogador passa por
+# aquela altura, e passa em queda ou agarrado à parede direita, que acaba na boca e o põe na soleira.
+# É o segredo de quem CAI: a fase da gravidade esconde o prêmio onde só a queda o encontra.
+# A calha não muda: a face esquerda da parede (x9280) e o vão de 192 da calha são os mesmos; a soleira
+# (topo -416) é a própria parede, 64px de largura dentro do x que ela já ocupava. O bot desce pelo
+# meio (x9184) e nunca toca a boca.
+const SECRETS := [
+	{"zone": "z2", "face_zone": "z3", "kind": "covered_alcove", "x_in": 9344.0, "x_end": 9472.0,
+	 "interior_top": -608.0, "interior_bottom": -416.0, "piece": "Z2_ChuteNook",
+	 "clue": "uma reentrância de 64x192 aberta na parede direita da calha de descida, a 600px do topo: pela boca vê-se uma câmara de rocha com uma janela de 64x64 no canto de baixo onde o piso é de tile dourado (z3) contra a rocha violeta (z2)"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a parede da calha cortada
+# pela boca — a metade de baixo é a soleira, o piso de fora de onde se sai.
+const SECRET_CONTEXT := ["_build_chute_wall"]
+
+## A `Z2_ShaftChuteR` (x9280..9344, -992..448) em duas metades com a boca de `SECRETS` no meio. A de
+## cima fica em modo `tileset_override` (preenchimento) para que a borda desenhada seja a do corpo
+## físico; a de baixo é a mesma peça de antes (piso/crosta em cima), agora com a soleira como topo.
+func _build_chute_wall() -> void:
+	var mouth: Rect2 = SecretChamber.geometry(SECRETS[0])["wall_rect"]
+	var top_y := -992.0
+	var bot_y := 448.0
+	var up := _solid_block("z2", "Z2_ShaftChuteR_Top", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5,
+		(top_y + mouth.position.y) * 0.5, SHAFT_WALL_W, mouth.position.y - top_y)
+	up.remove_meta("lava_override")
+	up.set_meta("tileset_override", _zone_tile_path("z2"))
+	_solid_block("z2", "Z2_ShaftChuteR_Base", SHAFT_CHUTE_X + SHAFT_WALL_W * 0.5,
+		(mouth.end.y + bot_y) * 0.5, SHAFT_WALL_W, bot_y - mouth.end.y)
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"covered_alcove":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_04: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no fundo do interior (a 32px do fundo), 56px acima do piso: a fresta de olhar fica junto
+## à boca e não o mostra. Continua um `collectible.tscn` (grupo "collectible": a seta-radar do Capacete o enxerga).
+## Antes morava a (13050,700), sob o `Z3_Crusher3`.
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 4)
+	heart.position = Vector2(inn.end.x - 32.0, inn.end.y - 56.0)
+	add_child(heart)
+
+# Z3 — esmagadores: quatro crushers em ciclos defasados; poços recuperáveis são
+# os refúgios. (O Coração que ficava sob o terceiro mudou-se para o segredo da calha.)
 func _build_zone3() -> void:
 	_floor_seg("Z3", 10400.0, 11400.0, FLOOR_Y)
 	_crusher("Z3_Crusher1", 10900.0, 1.2)
 	_recoverable_pit("Z3", 11400.0, 12200.0, 11700.0, 11900.0)
 	_floor_seg("Z3", 12200.0, 13600.0, FLOOR_Y)
 	_crusher("Z3_Crusher2", 12700.0, 0.9)
-	_crusher("Z3_Crusher3", 13050.0, 1.7)   # Coração embaixo
+	_crusher("Z3_Crusher3", 13050.0, 1.7)   # (o Coração morava embaixo; hoje está no segredo SECRETS)
 	_recoverable_pit("Z3", 13600.0, 14400.0, 13900.0, 14100.0)
 	_floor_seg("Z3", 14400.0, 15200.0, FLOOR_Y)
 	_crusher("Z3_Crusher4", 14800.0, 1.4)

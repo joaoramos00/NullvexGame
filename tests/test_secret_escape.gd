@@ -29,6 +29,7 @@ const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
 const _STAGE_05 := preload("res://stages/stage_05/stage_05_scene.gd")
 const _STAGE_06 := preload("res://stages/stage_06/stage_06_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
+const _STAGE_04 := preload("res://stages/stage_04/stage_04_scene.gd")
 const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
 
 const JUMP_RISE   := 117.6   # altura de pulo medida (pés)
@@ -64,6 +65,7 @@ const _STAGE_SCRIPTS := [
 	["stage_01", _STAGE_01],
 	["stage_02", _STAGE_02],
 	["stage_03", _STAGE_03],
+	["stage_04", _STAGE_04],
 	["stage_05", _STAGE_05],
 	["stage_06", _STAGE_06],
 	["stage_07", _STAGE_07],
@@ -167,6 +169,7 @@ func check_built(stage: Node, e: Dictionary) -> Array[String]:
 	out.append_array(_check_solid_grid(all, names))
 	out.append_array(_check_false_floor_parts(stage, e, g, names))
 	out.append_array(_check_crack_parts(stage, e, g, names))
+	out.append_array(_check_covered_parts(stage, e, g, names))
 	out.append_array(_check_floor_continuous(world, g))
 	out.append_array(_check_headroom(world, g))
 	out.append_array(_check_escape(world, g, names))
@@ -472,6 +475,39 @@ func _check_crack_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictio
 	out.append_array(_check_crack_segments(stage, g))
 	return out
 
+## O que a alcova coberta tem ALÉM da geometria: o sensor que revela o interior ao entrar (na máscara
+## do player e cobrindo o interior inteiro: um sensor menor deixaria o jogador dentro de rocha
+## desenhada) — e uma boca que ninguém tapou: a fresta de olhar fica fora da cobertura.
+func _check_covered_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if e["kind"] != "covered_alcove":
+		return out
+	var inn: Rect2 = g["interior"]
+	var reveal := stage.get_node_or_null(names["reveal"]) as Area2D
+	if reveal == null:
+		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
+	else:
+		if reveal.collision_mask != SecretChamber.PLAYER_MASK:
+			out.append("parts: %s na máscara %d, o player está na %d" % [names["reveal"], reveal.collision_mask, SecretChamber.PLAYER_MASK])
+		var cs := reveal.get_child(0) as CollisionShape2D
+		if cs == null or not (cs.shape is RectangleShape2D):
+			out.append("parts: %s sem retângulo de colisão" % names["reveal"])
+		else:
+			var sz := (cs.shape as RectangleShape2D).size
+			var box := Rect2(reveal.position + cs.position - sz * 0.5, sz)
+			if not box.encloses(inn):
+				out.append("parts: o sensor %s não cobre o interior %s — quem entra pelo canto fica dentro da rocha desenhada" % [box, inn])
+	var cover := stage.get_node_or_null(names["cover"])
+	if cover != null:
+		var gap: Rect2 = g["gap_rect"]
+		var mouth: Rect2 = g["mouth"]
+		for r: Rect2 in cover.get("rects"):
+			if r.intersects(gap):
+				out.append("parts: a cobertura %s tampa a fresta de olhar %s — sem pista" % [r, gap])
+			if r.intersects(mouth):
+				out.append("parts: a cobertura %s tampa a boca %s — a rocha desenhada onde o jogador entra, sem entalhe à vista" % [r, mouth])
+	return out
+
 func _solid_at(world: Array, p: Vector2) -> Variant:
 	for s: Dictionary in world:
 		if (s["rect"] as Rect2).has_point(p):
@@ -576,6 +612,17 @@ func _ready() -> void:
 	_test_down_exit_blocked_column_is_caught()
 	_test_down_exit_smooth_face_is_caught()
 	_test_down_exit_missing_reveal_is_caught()
+	_test_covered_baseline_is_clean()
+	_test_covered_exit_is_lateral_with_an_open_mouth()
+	_test_covered_high_sill_is_caught()
+	_test_covered_missing_sill_is_caught()
+	_test_covered_closed_mouth_is_caught()
+	_test_covered_floor_hole_is_caught()
+	_test_covered_low_roof_is_caught()
+	_test_covered_missing_reveal_is_caught()
+	_test_covered_small_reveal_is_caught()
+	_test_covered_gap_covered_is_caught()
+	_test_covered_mouth_covered_is_caught()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -678,14 +725,19 @@ func _test_toda_entrada_declara_pista() -> void:
 	else:
 		_fail("clue em branco: esperava exatamente 1 violação 'clue:', veio %s" % str(v))
 
-# A tabela é checada ANTES do kind: um kind sem modelo não pode esconder span/grade/pista.
+# A tabela é checada ANTES do kind: um kind sem modelo não pode esconder span/grade/pista. Com os
+# quatro kinds modelados, "sem modelo" só alcança um kind que não existe na lista; e todo kind da
+# lista TEM de ter modelo (um kind novo declarado sem geometria seria aprovado por omissão).
 func _test_kind_sem_modelo_e_recusado_depois_da_tabela() -> void:
+	for k: String in KINDS:
+		if not SecretChamber.MODELED_KINDS.has(k):
+			_fail("kind '%s' está em KINDS mas não tem modelo em SecretChamber.MODELED_KINDS" % k)
 	var e := _good_entry()
-	e["kind"] = "covered_alcove"   # o único kind ainda sem modelo (os outros três já têm)
+	e["kind"] = "inexistente"
 	e["clue"] = ""
 	e["interior_top"] = e["interior_bottom"] - 128.0
 	var v := check(null, e)
-	if _count(v, "clue:") == 1 and _count(v, "span:") == 1 and _count(v, "kind:") == 1:
+	if _count(v, "clue:") == 1 and _count(v, "span:") == 1 and _count(v, "kind:") >= 1:
 		print("PASS: kind sem modelo ⇒ tabela checada E kind recusado (%d violações)" % v.size())
 	else:
 		_fail("kind sem modelo: esperava clue+span+kind, veio %s" % str(v))
@@ -1115,3 +1167,147 @@ func _test_down_exit_missing_reveal_is_caught() -> void:
 		print("PASS: sem o sensor de revelar ⇒ exatamente 1 violação (%s)" % v[0])
 	else:
 		_fail("sem reveal: esperava exatamente 1 'parts:', veio %s" % str(v))
+
+# ─── Alcova coberta (saída "lateral" por uma boca ABERTA): negativos sobre o CONSTRUÍDO da fase 04 ──
+
+const _OPEN := "stage_04"
+
+func _test_covered_baseline_is_clean() -> void:
+	var v := _mutated(func(_stage: Node, _names: Dictionary) -> void: pass, _OPEN)
+	if v.is_empty():
+		print("PASS: fase 04 construída, sem mutação ⇒ limpa (base dos negativos da alcova coberta)")
+	else:
+		_fail("fase 04 sem mutação devia estar limpa: %s" % str(v))
+
+# O que separa a alcova coberta do "brittle": a boca é VÃO (sem nó) e a saída é lateral. Confere no
+# modelo e no construído que não há nó da peça, e que o ramo lateral é o que se aplica.
+func _test_covered_exit_is_lateral_with_an_open_mouth() -> void:
+	var spec: Dictionary = _subject(_OPEN)["spec"]
+	var g := SecretChamber.geometry(spec)
+	var stage := build_stage(_subject(_OPEN)["script"])
+	var names := SecretChamber.node_names(spec)
+	var ok := true
+	if (g["exit"] as Dictionary)["direction"] != SecretChamber.EXIT_LATERAL or g.get("wall_solid", true):
+		_fail("a alcova coberta devia sair pelo ramo lateral com boca sem sólido: %s wall_solid=%s" % [str(g["exit"]["direction"]), str(g.get("wall_solid", true))]); ok = false
+	for s: Dictionary in built_solids(stage):
+		if (s["rect"] as Rect2).intersects(g["mouth"], false) and not _is_sill_or_wall_piece(s):
+			_fail("sólido %s %s dentro da boca %s" % [s["name"], s["rect"], g["mouth"]]); ok = false
+	if stage.get_node_or_null(names["wall"]) != null:
+		_fail("a boca tem um nó (%s): é um vão" % names["wall"]); ok = false
+	stage.free()
+	if ok:
+		print("PASS: alcova coberta sai pelo ramo lateral, a boca %s é vão (sem nó nem sólido dentro)" % str(g["mouth"]))
+
+## A boca encosta (não invade) a parede cortada: o que a toca por cima/baixo é o corte da calha.
+func _is_sill_or_wall_piece(s: Dictionary) -> bool:
+	return String(s["name"]).begins_with("Z2_ShaftChuteR")
+
+## A soleira: a metade de baixo da parede cortada pela boca (o piso de fora que `outside_floor_top` lê).
+func _sill(stage: Node) -> Node2D:
+	return stage.get_node("Z2_ShaftChuteR_Base") as Node2D
+
+# Soleira 128px acima do piso da câmara (> pulo 117.6): entra-se por cima e não se sai.
+func _test_covered_high_sill_is_caught() -> void:
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		_sill(stage).position.y -= 128.0, _OPEN)
+	if _count(v, "escape:") >= 1 and v[0].contains("acima"):
+		print("PASS: soleira construída 128px acima ⇒ violação de escape (%s)" % v[0])
+	else:
+		_fail("soleira alta: esperava 'escape: ... acima', veio %s" % str(v))
+	var ok := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		_sill(stage).position.y -= 64.0, _OPEN)
+	if _count(ok, "escape:") == 0:
+		print("PASS: soleira 64px acima (< pulo) ⇒ sem violação de escape")
+	else:
+		_fail("soleira a 64px devia escapar, veio %s" % str(ok))
+
+# Sem soleira (a fase não construiu a metade de baixo): quem sai da boca cai, e o gate tem de dizê-lo.
+func _test_covered_missing_sill_is_caught() -> void:
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var n := _sill(stage)
+		stage.remove_child(n)
+		n.free(), _OPEN)
+	if _count(v, "escape:") == 1 and v[0].contains("não há piso de fora"):
+		print("PASS: sem a soleira ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("sem soleira: esperava 1 'não há piso de fora', veio %s" % str(v))
+
+# A boca fechada (um sólido do tamanho dela, como a peça de entrada do "brittle"): a alcova viraria uma
+# sala selada. O gate lateral lê o sólido na boca como piso de fora (topo na base do teto, 192 acima
+# do piso da câmara) e acusa que o pulo não chega.
+func _test_covered_closed_mouth_is_caught() -> void:
+	var mouth: Rect2 = SecretChamber.geometry(_subject(_OPEN)["spec"])["mouth"]
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var b := StaticBody2D.new()
+		b.name = "BocaFechada"
+		b.position = mouth.get_center()
+		var cs := CollisionShape2D.new()
+		var sh := RectangleShape2D.new()
+		sh.size = mouth.size
+		cs.shape = sh
+		b.add_child(cs)
+		stage.add_child(b), _OPEN)
+	if _count(v, "escape:") == 1 and v[0].contains("acima") and v.size() == 1:
+		print("PASS: boca fechada por um sólido ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("boca fechada: esperava 1 'escape: ... acima', veio %s" % str(v))
+
+func _test_covered_floor_hole_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		(stage.get_node(names["floor"]) as Node2D).position.x += 128.0, _OPEN)
+	if _count(v, "floor:") > 0:
+		print("PASS: piso da alcova deslocado 128px ⇒ %d violações de continuidade" % _count(v, "floor:"))
+	else:
+		_fail("furo no piso da alcova: esperava 'floor:', veio %s" % str(v))
+
+func _test_covered_low_roof_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		(stage.get_node(names["roof"]) as Node2D).position.y += 128.0, _OPEN)
+	if _count(v, "headroom:") > 0:
+		print("PASS: laje da alcova 128px mais baixa ⇒ %d violações de headroom" % _count(v, "headroom:"))
+	else:
+		_fail("laje baixa: esperava 'headroom:', veio %s" % str(v))
+
+func _test_covered_missing_reveal_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var r := stage.get_node(names["reveal"])
+		stage.remove_child(r)
+		r.free(), _OPEN)
+	if _count(v, "parts:") == 1 and v.size() == 1:
+		print("PASS: sem o sensor de revelar ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("sem reveal: esperava exatamente 1 'parts:', veio %s" % str(v))
+
+# Um sensor menor que o interior: o canto fica de fora e quem entra por lá segue dentro da rocha.
+func _test_covered_small_reveal_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var r := stage.get_node(names["reveal"]) as Area2D
+		((r.get_child(0) as CollisionShape2D).shape as RectangleShape2D).size.x -= 32.0, _OPEN)
+	if _count(v, "parts: o sensor") == 1 and v.size() == 1:
+		print("PASS: sensor 32px mais estreito que o interior ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("sensor curto: esperava 1 'parts: o sensor', veio %s" % str(v))
+
+# A cobertura estendida sobre a fresta de olhar: o segredo ficaria sem pista.
+# A cobertura estendida sobre a boca: a entrada ficaria desenhada como parede sólida, sem entalhe.
+func _test_covered_mouth_covered_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var cover := stage.get_node(names["cover"])
+		var rects: Array = (cover.get("rects") as Array).duplicate()
+		rects.append(SecretChamber.geometry(_subject(_OPEN)["spec"])["mouth"])
+		cover.set("rects", rects), _OPEN)
+	if _count(v, "parts: a cobertura") == 1 and v[0].contains("a boca") and v.size() == 1:
+		print("PASS: cobertura sobre a boca ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("boca tampada: esperava 1 'parts: a cobertura ... a boca', veio %s" % str(v))
+
+func _test_covered_gap_covered_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var cover := stage.get_node(names["cover"])
+		var rects: Array = (cover.get("rects") as Array).duplicate()
+		rects.append(SecretChamber.geometry(_subject(_OPEN)["spec"])["gap_rect"])
+		cover.set("rects", rects), _OPEN)
+	if _count(v, "parts: a cobertura") == 1 and v.size() == 1:
+		print("PASS: cobertura sobre a fresta de olhar ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("fresta tampada: esperava 1 'parts: a cobertura', veio %s" % str(v))
