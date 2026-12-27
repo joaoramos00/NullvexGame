@@ -16,6 +16,11 @@ extends RefCounted
 #                   do lado de x_in.
 #   interior_top / interior_bottom   vão livre: topos ≡32 (mod 64), vão >= 192.
 #                   `interior_bottom` é o piso, rente ao piso de fora.
+#   face_zone       (opcional, default `DEFAULT_FACE_ZONE`) zona do tile da FACE da
+#                   parede; o tile resolvido TEM de diferir do da rocha em volta
+#                   (`zone`) — a face destoar é a pista. A comparação é entre os
+#                   CAMINHOS resolvidos por `_zone_tile_path` (cada fase mapeia nomes
+#                   para arquivos à sua maneira): `build()` grita e o gate falha.
 #   piece           nome do nó da peça de entrada
 #   clue            a pista visual REAL, em uma linha (a revisão confere que existe)
 # A fase também declara `SECRET_CONTEXT`: os métodos que constroem o terreno ao
@@ -31,6 +36,7 @@ const _COVER := preload("res://stages/secret_cover.gd")
 
 const W := 64.0                      # espessura de laje/fundo/parede
 const GAP := 64.0                    # lado da fresta
+const DEFAULT_FACE_ZONE := "z2"
 const MODELED_KINDS := ["brittle"]
 const DETECTOR_LAYER := 8            # layer "player_attack"
 const EXIT_LATERAL := "lateral"      # direções de saída: lateral | up | down
@@ -74,6 +80,9 @@ static func geometry(e: Dictionary) -> Dictionary:
 			{"name": "floor", "rect": Rect2(lo, b, hi - lo, W)},
 		],
 	}
+
+static func face_zone(e: Dictionary) -> String:
+	return String(e.get("face_zone", DEFAULT_FACE_ZONE))
 
 ## Nomes dos nós construídos (é por eles que o gate acha a geometria construída).
 static func node_names(e: Dictionary) -> Dictionary:
@@ -121,10 +130,11 @@ static func build(stage: Node2D, e: Dictionary) -> BrittleWall:
 	dcs.shape = sh
 	det.add_child(dcs)
 	wall.add_child(det)
-	# a face destoa da rocha em volta: tile de OUTRA zona (z2; z1 se a câmara já é z2)
-	# + o tingimento do BrittleWall
-	var face_zone := "z1" if String(zone).to_lower() == "z2" else "z2"
-	wall.set_meta("tileset_override", stage.call("_zone_tile_path", face_zone))
+	# a face destoa da rocha em volta: tile de `face_zone` + o tingimento do BrittleWall
+	var face_path: String = stage.call("_zone_tile_path", face_zone(e))
+	if face_path == String(stage.call("_zone_tile_path", zone)):
+		push_error("SecretChamber: a face da parede (%s) resolve para o MESMO tile da rocha (%s) — sem pista; declare `face_zone`" % [face_zone(e), zone])
+	wall.set_meta("tileset_override", face_path)
 	stage.add_child(wall)
 	# cobertura com a fresta; some quando a parede cai
 	var cover: Node2D = _COVER.new()

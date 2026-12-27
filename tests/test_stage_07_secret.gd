@@ -14,6 +14,7 @@ const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
 const JUMP_RISE := 117.6    # pulo simples, pés (medido)
 const JUMP_REACH := 196.0   # alcance horizontal do pulo (medido)
 const BODY_H := 80.0
+const MIN_SPAN := 192.0   # vão livre mínimo sobre a rota
 
 class _StubAttack extends Area2D:
 	var breaks_rubble := false
@@ -36,7 +37,7 @@ func _ready() -> void:
 	_test_parede_quebra_com_golpes()
 	await _test_parede_some_sob_o_bot()
 	_test_parede_nao_sustenta_nem_bloqueia_travessia()
-	_test_prateleira_alcancavel_de_um_pulo()
+	_test_prateleira_alcancavel_de_pulos_simples()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -58,6 +59,7 @@ func _stage() -> Node2D:
 		stage.call(m)
 	stage.call("_build_secrets")
 	stage.call("_build_zone2")   # o piso da rota e a Z2_ArmorLedge de onde se chega à prateleira
+	stage.call("_build_zone3")   # onde o Coração antigo morava: sem ele a contagem de Corações não prova nada
 	stage.call("_build_zone_ceilings07")
 	return stage
 
@@ -406,7 +408,7 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 	var wr := _rect_of(wall)
 	var names := SecretChamber.node_names(_entry)
 	var cx := wr.get_center().x
-	var secret_names := [names["roof"], names["back"], names["floor"], _entry["piece"], "Z2_SecretShelf"]
+	var secret_names := [names["roof"], names["back"], names["floor"], _entry["piece"], "Z2_SecretShelf", "Z2_SecretStep"]
 	# Piso da rota LIDO DA FASE: o sólido construído, grosso (>= 1 tile) e que não é
 	# peça do segredo, sob a parede — o de topo mais baixo na tela (maior y) é o piso.
 	var route: Rect2 = Rect2()
@@ -430,6 +432,15 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 			lowest = maxf(lowest, r.end.y)
 			if r.intersects(route_box):
 				_fail("%s %s invade o corpo de quem anda no piso da rota %s" % [s["name"], r, route_box]); ok = false
+	# VÃO LIVRE sobre a rota: sob CADA peça do segredo (e o degrau) o piso da rota
+	# mantém >= 192px entre ele e a base do sólido — senão o pulo (117.6) é cortado
+	# no meio da rota OBRIGATÓRIA. Mede-se sobre todo o x de cada peça.
+	for s: Dictionary in _solids(stage):
+		if s["name"] in secret_names or s["name"] == "Z2_SecretStep":
+			var r: Rect2 = s["rect"]
+			var span := route.position.y - r.end.y
+			if r.end.x > route.position.x and r.position.x < route.end.x and span < MIN_SPAN - 0.001:
+				_fail("%s x[%.0f-%.0f] deixa %.0fpx livres sobre a rota (mínimo %.0f)" % [s["name"], r.position.x, r.end.x, span, MIN_SPAN]); ok = false
 	# a parede não é o chão da rota
 	if absf(wr.position.y - route.position.y) < 0.001:
 		_fail("o topo da parede é a altura do piso da rota — ela serviria de chão"); ok = false
@@ -438,31 +449,36 @@ func _test_parede_nao_sustenta_nem_bloqueia_travessia() -> void:
 			% [route_box.position.y - lowest, route.position.x, route.end.x])
 	stage.free()
 
-# A câmara está num ponto que o jogador ALCANÇA: da `Z2_ArmorLedge` (saliência real
-# da fase, lida do construído) à prateleira, um pulo simples — subida <= 117.6 e
-# vão horizontal <= 196 — e a prateleira dá piso até a parede (de pé diante dela).
-func _test_prateleira_alcancavel_de_um_pulo() -> void:
+# A câmara está num ponto que o jogador ALCANÇA, por pulos simples encadeados,
+# lidos do CONSTRUÍDO: Z2_ArmorLedge → Z2_SecretStep → Z2_SecretShelf. Cada salto:
+# subida <= 117.6 e vão horizontal <= 196; e a prateleira dá piso até a parede.
+func _test_prateleira_alcancavel_de_pulos_simples() -> void:
 	var stage := _stage()
-	var ledge := stage.get_node_or_null("Z2_ArmorLedge") as StaticBody2D
-	var shelf := stage.get_node_or_null("Z2_SecretShelf") as StaticBody2D
-	if ledge == null or shelf == null:
-		_fail("faltam nós construídos: Z2_ArmorLedge=%s Z2_SecretShelf=%s" % [str(ledge), str(shelf)])
-		stage.free()
-		return
-	var lr := _rect_of(ledge)
-	var sr := _rect_of(shelf)
-	var rise := lr.position.y - sr.position.y
-	var gap := sr.position.x - lr.end.x
+	var chain: Array = []
+	for n: String in ["Z2_ArmorLedge", "Z2_SecretStep", "Z2_SecretShelf"]:
+		var node := stage.get_node_or_null(n) as StaticBody2D
+		if node == null:
+			_fail("falta o nó construído %s" % n)
+			stage.free()
+			return
+		chain.append({"name": n, "rect": _rect_of(node)})
 	var ok := true
-	if rise <= 0.0 or rise > JUMP_RISE:
-		_fail("subida da saliência à prateleira = %.1fpx (pulo sobe %.1f)" % [rise, JUMP_RISE]); ok = false
-	if gap < 0.0 or gap > JUMP_REACH:
-		_fail("vão horizontal saliência→prateleira = %.1fpx (alcance %.0f)" % [gap, JUMP_REACH]); ok = false
-	# a prateleira termina na face da parede e tem o topo do piso da câmara
+	var report := ""
+	for i in range(1, chain.size()):
+		var a: Rect2 = chain[i - 1]["rect"]
+		var b: Rect2 = chain[i]["rect"]
+		var rise := a.position.y - b.position.y
+		var gap := b.position.x - a.end.x
+		if rise <= 0.0 or rise > JUMP_RISE:
+			_fail("%s → %s: subida %.1fpx (pulo sobe %.1f)" % [chain[i - 1]["name"], chain[i]["name"], rise, JUMP_RISE]); ok = false
+		if gap > JUMP_REACH:
+			_fail("%s → %s: vão %.1fpx (alcance %.0f)" % [chain[i - 1]["name"], chain[i]["name"], gap, JUMP_REACH]); ok = false
+		report += " [%s→%s subida %.1f vão %.1f]" % [chain[i - 1]["name"], chain[i]["name"], rise, gap]
+	var sr: Rect2 = chain[2]["rect"]
 	var wr: Rect2 = _model["wall_rect"]
 	var inn: Rect2 = _model["interior"]
 	if not is_equal_approx(sr.position.y, inn.end.y) or sr.end.x < wr.end.x - 0.001 or sr.position.x > wr.position.x - 64.0:
-		_fail("a prateleira %s não dá piso diante da parede %s na altura %.0f" % [sr, wr, inn.end.y]); ok = false
+		_fail("a prateleira %s não dá piso (>= 64px) diante da parede %s na altura %.0f" % [sr, wr, inn.end.y]); ok = false
 	if ok:
-		print("PASS: Z2_SecretShelf alcançável da Z2_ArmorLedge: subida %.1fpx, vão %.1fpx, >= 64px de pé diante da parede" % [rise, gap])
+		print("PASS: câmara alcançável por pulos simples:%s" % report)
 	stage.free()

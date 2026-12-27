@@ -130,12 +130,25 @@ func check_built(stage: Node, e: Dictionary) -> Array[String]:
 	var names := SecretChamber.node_names(e)
 	var all := built_solids(stage)
 	out.append_array(_check_matches_geometry(stage, all, g, names))
+	out.append_array(check_face_contrast(stage, e))
 	# O que o jogador enfrenta DEPOIS de derrubar a peça de entrada.
 	var world: Array = all.filter(func(s: Dictionary) -> bool: return s["name"] != names["wall"])
 	out.append_array(_check_solid_grid(all, names))
 	out.append_array(_check_floor_continuous(world, g))
 	out.append_array(_check_headroom(world, g))
 	out.append_array(_check_escape(world, g, names))
+	return out
+
+## A face da parede é a PISTA: o tile RESOLVIDO dela (`face_zone`) tem de diferir do
+## da rocha em volta (`zone`). Compara caminhos resolvidos pela própria fase, não
+## nomes de zona — cada fase mapeia nomes para arquivos à sua maneira.
+func check_face_contrast(stage: Node, e: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var face := String(stage.call("_zone_tile_path", SecretChamber.face_zone(e)))
+	var rock := String(stage.call("_zone_tile_path", e["zone"]))
+	if face == rock:
+		out.append("face: a face da parede (face_zone '%s') resolve para o mesmo tile da rocha ('%s' → %s) — sem pista; declare `face_zone` diferente"
+			% [SecretChamber.face_zone(e), e["zone"], face.get_file()])
 	return out
 
 # O construído tem de ser o que `geometry()` descreve: cada sólido, a peça de
@@ -304,6 +317,7 @@ func _ready() -> void:
 	_test_built_blocked_exit_column_is_caught()
 	_test_built_missing_outside_floor_is_caught()
 	_test_exit_directions()
+	_test_face_sem_contraste_e_recusada()
 	if _fails > 0:
 		get_tree().quit(1)
 		return
@@ -533,3 +547,22 @@ func _count(violations: Array[String], prefix: String) -> int:
 		if msg.begins_with(prefix):
 			n += 1
 	return n
+
+# Face igual à rocha = chamber sem pista: o gate recusa (a regressão que a fase 07
+# encontrou — o default `z2` caía no mesmo arquivo da rocha z2).
+func _test_face_sem_contraste_e_recusada() -> void:
+	var subjects := _subjects()
+	if subjects.is_empty():
+		_fail("sem sujeitos para o teste de contraste")
+		return
+	for subj: Dictionary in subjects:
+		var stage: Node2D = (subj["script"] as GDScript).new()
+		var spec: Dictionary = (subj["spec"] as Dictionary).duplicate()
+		var ok := check_face_contrast(stage, subj["spec"])
+		spec["face_zone"] = spec["zone"]
+		var bad := check_face_contrast(stage, spec)
+		stage.free()
+		if ok.is_empty() and bad.size() == 1:
+			print("PASS: %s — face contrasta com a rocha; face_zone = zone ⇒ exatamente 1 violação" % subj["name"])
+		else:
+			_fail("%s: contraste — real %s, face=zone %s" % [subj["name"], str(ok), str(bad)])
