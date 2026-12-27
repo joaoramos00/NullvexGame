@@ -33,13 +33,19 @@ extends RefCounted
 # espia o interior. Sem a cobertura o interior seria visto inteiro do spawn.
 
 const _COVER := preload("res://stages/secret_cover.gd")
+const _CRUMBLE := preload("res://stages/crumbling_ledge.gd")
+const _UNDERSIDE := preload("res://stages/false_floor_underside.gd")
 
 const W := 64.0                      # espessura de laje/fundo/parede
 const GAP := 64.0                    # lado da fresta
 const DEFAULT_FACE_ZONE := "z2"
-const MODELED_KINDS := ["brittle"]
+const MODELED_KINDS := ["brittle", "false_floor"]
 const DETECTOR_LAYER := 8            # layer "player_attack"
+const PLAYER_MASK := 2               # layer do player (LandDetector / underside / reveal)
+const LAND_H := 16.0                 # espessura do LandDetector sobre a laje
+const UNDERSIDE_H := 24.0            # faixa sob a laje que reabre o poço por baixo
 const EXIT_LATERAL := "lateral"      # direções de saída: lateral | up | down
+const EXIT_UP := "up"
 
 ## Geometria em coordenadas de mundo. `solids` = [{name, rect}] SEM a peça de
 ## entrada (que o jogador derruba); `wall_rect` = a peça; `exit` = {rect,
@@ -47,6 +53,8 @@ const EXIT_LATERAL := "lateral"      # direções de saída: lateral | up | down
 ## (o que sobra é a fresta, `gap_rect`).
 static func geometry(e: Dictionary) -> Dictionary:
 	assert(MODELED_KINDS.has(e["kind"]), "SecretChamber: kind sem geometria: %s" % e["kind"])
+	if e["kind"] == "false_floor":
+		return _geometry_false_floor(e)
 	var t: float = e["interior_top"]
 	var b: float = e["interior_bottom"]
 	var x_in: float = e["x_in"]
@@ -81,11 +89,55 @@ static func geometry(e: Dictionary) -> Dictionary:
 		],
 	}
 
+## `false_floor`: `solids` = left/right/floor (o poço), `wall_rect` = a laje (peça de
+## entrada), `exit` = {rect da laje, "up"}. `out_top` = topo da rota (= topo da laje):
+## é onde o corpo tem de chegar. `flank_x` = [x_in, x_end]: o piso da rota que a fase
+## constrói termina/começa aí.
+static func _geometry_false_floor(e: Dictionary) -> Dictionary:
+	var t: float = e["interior_top"]
+	var b: float = e["interior_bottom"]
+	var x_in: float = e["x_in"]
+	var x_end: float = e["x_end"]
+	assert(x_end > x_in, "SecretChamber: false_floor exige x_end > x_in")
+	var inn := Rect2(x_in, t, x_end - x_in, b - t)
+	var slab := Rect2(x_in, t - W, inn.size.x, W)
+	var gap := Rect2(x_in, t, GAP, GAP)
+	return {
+		"dir": 1.0,
+		"x_in": x_in,
+		"interior": inn,
+		"wall_rect": slab,
+		"exit": {"rect": slab, "direction": EXIT_UP},
+		"out_top": slab.position.y,
+		"flank_x": [x_in, x_end],
+		"gap_rect": gap,
+		"cover_rects": [
+			Rect2(x_in + GAP, t, inn.size.x - GAP, inn.size.y),
+			Rect2(x_in, t + GAP, GAP, inn.size.y - GAP),
+		],
+		"solids": [
+			{"name": "left",  "rect": Rect2(x_in - W, t, W, b - t)},
+			{"name": "right", "rect": Rect2(x_end, t, W, b - t)},
+			{"name": "floor", "rect": Rect2(x_in - W, b, inn.size.x + 2.0 * W, W)},
+		],
+	}
+
 static func face_zone(e: Dictionary) -> String:
 	return String(e.get("face_zone", DEFAULT_FACE_ZONE))
 
 ## Nomes dos nós construídos (é por eles que o gate acha a geometria construída).
 static func node_names(e: Dictionary) -> Dictionary:
+	if e["kind"] == "false_floor":
+		return {
+			"left": "%s_Left" % e["piece"],
+			"right": "%s_Right" % e["piece"],
+			"floor": "%s_Floor" % e["piece"],
+			"wall": e["piece"],
+			"cover": "%sCover" % e["piece"],
+			"underside": "UndersideDetector",
+			"land": "LandDetector",
+			"reveal": "%s_Reveal" % e["piece"],
+		}
 	var g := geometry(e)
 	var floor_r: Rect2 = _rect_of(g, "floor")
 	return {
@@ -98,8 +150,10 @@ static func node_names(e: Dictionary) -> Dictionary:
 
 ## Monta o segredo em `stage` (script de cena que estenda `stages/stage_scene.gd`:
 ## usa o `_floor_seg`/`_zone_tile_path`/`_cached_override_tex` DELE). Devolve a
-## parede frágil.
-static func build(stage: Node2D, e: Dictionary) -> BrittleWall:
+## peça de entrada (a `BrittleWall`, ou a laje que cede).
+static func build(stage: Node2D, e: Dictionary) -> StaticBody2D:
+	if e["kind"] == "false_floor":
+		return _build_false_floor(stage, e)
 	var g := geometry(e)
 	var names := node_names(e)
 	var zone: String = e["zone"]
@@ -147,6 +201,80 @@ static func build(stage: Node2D, e: Dictionary) -> BrittleWall:
 		if is_instance_valid(cover):
 			cover.queue_free())
 	return wall
+
+static func _build_false_floor(stage: Node2D, e: Dictionary) -> StaticBody2D:
+	var g := geometry(e)
+	var names := node_names(e)
+	var zone: String = e["zone"]
+	for key: String in ["left", "right", "floor"]:
+		_block(stage, names[key], zone, _rect_of(g, key))
+	var sr: Rect2 = g["wall_rect"]
+	var slab := StaticBody2D.new()
+	slab.name = names["wall"]
+	slab.set_script(_CRUMBLE)
+	slab.collision_layer = 1
+	slab.collision_mask = 0
+	slab.position = sr.get_center()
+	var cs := CollisionShape2D.new()
+	var sh := RectangleShape2D.new()
+	sh.size = sr.size
+	cs.shape = sh
+	slab.add_child(cs)
+	# o desenho da laje: a crosta de piso de OUTRO tile (a pista) — `lava_override` é o
+	# modo do piso da rota, então a laje lê como piso, só que de outra cor.
+	var face_path: String = stage.call("_zone_tile_path", face_zone(e))
+	if face_path == String(stage.call("_zone_tile_path", zone)):
+		push_error("SecretChamber: a laje (%s) resolve para o MESMO tile da rocha (%s) — sem pista; declare `face_zone`" % [face_zone(e), zone])
+	slab.set_meta("lava_override", face_path)
+	# por cima: o pouso (cede) e, por baixo, o toque que a reabre a quem ficou preso
+	slab.add_child(_area(names["land"], Rect2(-sr.size.x * 0.5, -sr.size.y * 0.5 - LAND_H, sr.size.x, LAND_H)))
+	(slab.get_node(names["land"]) as Area2D).body_entered.connect(func(b: Node) -> void:
+		if b is CharacterBase:
+			slab.call("touched"))
+	var under := Area2D.new()
+	under.set_script(_UNDERSIDE)
+	under.name = names["underside"]
+	under.collision_layer = 0
+	under.collision_mask = PLAYER_MASK
+	var ucs := CollisionShape2D.new()
+	var ush := RectangleShape2D.new()
+	ush.size = Vector2(sr.size.x, UNDERSIDE_H)
+	ucs.shape = ush
+	ucs.position = Vector2(0.0, sr.size.y * 0.5 + UNDERSIDE_H * 0.5)
+	under.add_child(ucs)
+	under.set("slab", slab)
+	slab.add_child(under)
+	stage.add_child(slab)
+	# cobertura com fresta; some quando o jogador entra no poço
+	var cover: Node2D = _COVER.new()
+	cover.name = names["cover"]
+	cover.set("tex", stage.call("_cached_override_tex", stage.call("_zone_tile_path", zone)))
+	cover.z_index = 7
+	cover.set("rects", g["cover_rects"])
+	stage.add_child(cover)
+	var inn: Rect2 = g["interior"]
+	var reveal := _area(names["reveal"], Rect2(Vector2.ZERO, inn.size))
+	reveal.position = inn.get_center()
+	reveal.get_child(0).position = Vector2.ZERO
+	reveal.body_entered.connect(func(b: Node) -> void:
+		if b is CharacterBase and is_instance_valid(cover):
+			cover.queue_free())
+	stage.add_child(reveal)
+	return slab
+
+## Area2D do player com um retângulo `r` (relativo ao pai) — o `CollisionShape2D` é o 1º filho.
+static func _area(n: String, r: Rect2) -> Area2D:
+	var a := Area2D.new()
+	a.name = n
+	a.collision_layer = 0
+	a.collision_mask = PLAYER_MASK
+	var cs := CollisionShape2D.new()
+	var sh := RectangleShape2D.new()
+	sh.size = r.size
+	cs.shape = sh
+	cs.position = r.get_center()
+	a.add_child(cs)
+	return a
 
 static func _block(stage: Node2D, n: String, zone: String, r: Rect2) -> StaticBody2D:
 	var body := StaticBody2D.new()

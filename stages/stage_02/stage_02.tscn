@@ -157,10 +157,6 @@ position = Vector2(8600, 700)
 collectible_type = 6
 stage_id = 2
 
-[node name="Heart" parent="." instance=ExtResource("3_col")]
-position = Vector2(16000, 680)
-stage_id = 2
-
 [node name="SpreadZael" parent="." instance=ExtResource("3_col")]
 position = Vector2(21500, 700)
 collectible_type = 4

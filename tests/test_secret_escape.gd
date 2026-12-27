@@ -24,6 +24,7 @@
 # um kind novo acrescenta um ramo em `_exit_column`, não um verificador paralelo.
 extends Node
 
+const _STAGE_02 := preload("res://stages/stage_02/stage_02_scene.gd")
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
 const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
 
@@ -33,6 +34,13 @@ const SAMPLE_STEP := 32.0    # amostragem dos pontos interiores
 const TILE        := 64.0
 const MIN_SPAN    := 192.0   # vão livre mínimo
 const MIN_WIDTH   := 128.0   # interior: a fresta de 64 + ao menos 1 tile coberto
+# Poço de piso falso (saída "up"): a subida é a laje (64) + o vão (>= 192) = >= 256,
+# mais que um pulo (117.6) — o corpo sai por WALL KICK nas duas faces, então o poço não
+# pode ser mais largo que o que o player real transpõe SEMPRE. Medido com o player real
+# (policy de kick, 14 pontos de partida por largura, poço aberto e poço com a laje
+# fechada): 128 passa em todos; 192 e 256 falham em partidas isoladas. 128 é, portanto,
+# a única largura provada; `tests/test_stage_02_secret.gd` repete a prova na fase.
+const KICK_SHAFT_MAX_W := 128.0
 const KINDS       := ["brittle", "false_floor", "ceiling_crack", "covered_alcove"]
 const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 	"interior_bottom", "piece", "clue"]
@@ -42,6 +50,7 @@ const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 # o script aqui.
 
 const _STAGE_SCRIPTS := [
+	["stage_02", _STAGE_02],
 	["stage_03", _STAGE_03],
 	["stage_07", _STAGE_07],
 ]
@@ -120,6 +129,14 @@ func check_table(e: Dictionary) -> Array[String]:
 			out.append("grid: %s = %.0f não é múltiplo de %.0f" % [key, e[key], TILE])
 	return out
 
+## Nomes dos sólidos que são PEÇA da câmara (o que não é: o terreno da fase em volta).
+func _chamber_names(names: Dictionary) -> Array:
+	var out: Array = []
+	for key: String in ["roof", "back", "floor", "left", "right", "wall"]:
+		if names.has(key):
+			out.append(names[key])
+	return out
+
 func _on_grid(top: float) -> bool:
 	return is_equal_approx(fposmod(top, TILE), 32.0)
 
@@ -134,6 +151,7 @@ func check_built(stage: Node, e: Dictionary) -> Array[String]:
 	# O que o jogador enfrenta DEPOIS de derrubar a peça de entrada.
 	var world: Array = all.filter(func(s: Dictionary) -> bool: return s["name"] != names["wall"])
 	out.append_array(_check_solid_grid(all, names))
+	out.append_array(_check_false_floor_parts(stage, e, g, names))
 	out.append_array(_check_floor_continuous(world, g))
 	out.append_array(_check_headroom(world, g))
 	out.append_array(_check_escape(world, g, names))
@@ -182,7 +200,7 @@ func _find(all: Array, node_name: String) -> Variant:
 func _check_solid_grid(all: Array, names: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for s: Dictionary in all:
-		if not (s["name"] in [names["roof"], names["back"], names["floor"], names["wall"]]):
+		if not (s["name"] in _chamber_names(names)):
 			continue
 		var top: float = (s["rect"] as Rect2).position.y
 		if not _on_grid(top):
@@ -234,7 +252,7 @@ func outside_floor_top(world: Array, g: Dictionary, names: Dictionary) -> float:
 	var ex: Rect2 = (g["exit"] as Dictionary)["rect"]
 	var best := INF
 	for s: Dictionary in world:
-		if s["name"] in [names["roof"], names["back"], names["floor"]]:
+		if s["name"] in _chamber_names(names):
 			continue
 		var r: Rect2 = s["rect"]
 		if r.position.x < ex.end.x - 0.001 and r.end.x > ex.position.x + 0.001 \
@@ -246,6 +264,8 @@ func outside_floor_top(world: Array, g: Dictionary, names: Dictionary) -> float:
 # caminho, a coluna está livre, e o piso de fora está a no máximo um pulo medido
 # do piso do interior (mais baixo não conta: cai-se).
 func _check_escape(world: Array, g: Dictionary, names: Dictionary) -> Array[String]:
+	if (g["exit"] as Dictionary)["direction"] == SecretChamber.EXIT_UP:
+		return _check_escape_up(world, g, names)
 	var out: Array[String] = []
 	var inn: Rect2 = g["interior"]
 	var floor_top := inn.end.y
@@ -272,6 +292,97 @@ func _check_escape(world: Array, g: Dictionary, names: Dictionary) -> Array[Stri
 			out.append("escape: caminho até a saída bloqueado em x[%.0f-%.0f] por %s" % [x, x1, h])
 			break
 		x += SAMPLE_STEP
+	return out
+
+# SAÍDA "up" (piso falso): o corpo sobe pelo vão da laje até o topo da rota. O piso de
+# FORA é o piso da rota que a FASE construiu rente ao topo da laje, dos dois lados do
+# poço (sem ele não há para onde subir). Subida > 1 pulo: só se sai por WALL KICK, e o
+# que o gate mede é o que o kick exige — poço estreito, as duas faces SÓLIDAS e
+# AGARRÁVEIS (fora do grupo `no_wall_grab`) do piso do poço ao topo da rota, e a laje
+# reabrível por baixo (senão quem fica preso com ela recomposta não sai). Que o corpo
+# de fato suba é provado com o player real em `tests/test_stage_02_secret.gd`.
+func _check_escape_up(world: Array, g: Dictionary, names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var inn: Rect2 = g["interior"]
+	var ex: Dictionary = g["exit"]
+	var out_top: float = g["out_top"]
+	var floor_top := inn.end.y
+	var slab_r: Rect2 = ex["rect"]
+	if not is_equal_approx(slab_r.position.y, out_top):
+		out.append("escape: a laje (topo %.0f) não está rente ao topo da rota (%.0f)" % [slab_r.position.y, out_top])
+	# a rota que a fase construiu, dos dois lados, rente ao topo da laje
+	var flank: Array = g["flank_x"]
+	var left_ok := false
+	var right_ok := false
+	for s: Dictionary in world:
+		if s["name"] in _chamber_names(names):
+			continue
+		var r: Rect2 = s["rect"]
+		if not is_equal_approx(r.position.y, out_top):
+			continue
+		if r.position.x < float(flank[0]) - 0.001 and r.end.x >= float(flank[0]) - 0.001:
+			left_ok = true
+		if r.end.x > float(flank[1]) + 0.001 and r.position.x <= float(flank[1]) + 0.001:
+			right_ok = true
+	if not left_ok:
+		out.append("escape: a fase não construiu o piso da rota (topo %.0f) à esquerda do poço, até x%.0f" % [out_top, flank[0]])
+	if not right_ok:
+		out.append("escape: a fase não construiu o piso da rota (topo %.0f) à direita do poço, a partir de x%.0f" % [out_top, flank[1]])
+	var col := _exit_column(ex, floor_top, out_top)
+	var hit := _box_blocked(world, col.position.x, col.end.x, col.position.y, col.end.y)
+	if hit != "":
+		out.append("escape: coluna de saída %s bloqueada por %s" % [col, hit])
+	# caminhada do piso do poço: sem sólido na altura do corpo, de ponta a ponta
+	var h := _box_blocked(world, inn.position.x, inn.end.x, floor_top - BODY_H, floor_top)
+	if h != "":
+		out.append("escape: o piso do poço está bloqueado na altura do corpo por %s" % h)
+	# (a subida é sempre > JUMP_RISE: laje 64 + vão >= 192; não há ramo de "um pulo")
+	if inn.size.x > KICK_SHAFT_MAX_W + 0.001:
+		out.append("escape: poço de %.0fpx de largura, o wall kick só o transpõe até %.0f" % [inn.size.x, KICK_SHAFT_MAX_W])
+	for face_x: float in [inn.position.x, inn.end.x]:
+		var y := out_top
+		while y < floor_top - 0.001:
+			var probe_x := face_x - 2.0 if is_equal_approx(face_x, inn.position.x) else face_x + 2.0
+			var wall: Variant = _solid_at(world, Vector2(probe_x, y + 16.0))
+			if wall == null:
+				out.append("escape: a face x%.0f do poço tem fresta em y%.0f (sem parede para o kick)" % [face_x, y])
+				break
+			if (wall["node"] as Node).is_in_group("no_wall_grab"):
+				out.append("escape: a face x%.0f do poço é no_wall_grab em y%.0f (o kick não engata)" % [face_x, y])
+				break
+			y += SAMPLE_STEP
+	return out
+
+func _solid_at(world: Array, p: Vector2) -> Variant:
+	for s: Dictionary in world:
+		if (s["rect"] as Rect2).has_point(p):
+			return s
+	return null
+
+## O que o piso falso tem de ter ALÉM da geometria: a laje é uma `CrumblingLedge` que
+## cede por cima e se reabre por baixo, e o interior se revela ao entrar.
+func _check_false_floor_parts(stage: Node, e: Dictionary, g: Dictionary, names: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if e["kind"] != "false_floor":
+		return out
+	var slab := stage.get_node_or_null(names["wall"]) as StaticBody2D
+	if slab == null:
+		return out   # `_check_matches_geometry` já gritou
+	if not slab.has_method("touched"):
+		out.append("parts: a laje %s não é uma CrumblingLedge (sem touched())" % names["wall"])
+	for key: String in ["land", "underside"]:
+		var area := slab.get_node_or_null(names[key]) as Area2D
+		if area == null:
+			out.append("parts: a laje não tem %s — o piso falso não %s" % [names[key], "cede" if key == "land" else "reabre por baixo"])
+			continue
+		if area.collision_mask != SecretChamber.PLAYER_MASK:
+			out.append("parts: %s na máscara %d, o player está na %d" % [names[key], area.collision_mask, SecretChamber.PLAYER_MASK])
+		var cs := area.get_child(0) as CollisionShape2D
+		var wsz: float = ((cs.shape as RectangleShape2D).size.x) if cs != null and cs.shape is RectangleShape2D else 0.0
+		if wsz < (g["wall_rect"] as Rect2).size.x - 0.001:
+			out.append("parts: %s cobre %.0fpx, a laje tem %.0f" % [names[key], wsz, (g["wall_rect"] as Rect2).size.x])
+	if stage.get_node_or_null(names["reveal"]) == null:
+		out.append("parts: sem %s — o interior ficaria coberto com o jogador dentro" % names["reveal"])
 	return out
 
 # A caixa que o corpo ocupa ao sair, por direção. Kind novo = ramo novo aqui.
@@ -317,6 +428,13 @@ func _ready() -> void:
 	_test_built_blocked_exit_column_is_caught()
 	_test_built_missing_outside_floor_is_caught()
 	_test_exit_directions()
+	_test_up_exit_baseline_is_clean()
+	_test_up_exit_missing_route_floor_is_caught()
+	_test_up_exit_blocked_shaft_is_caught()
+	_test_up_exit_smooth_face_is_caught()
+	_test_up_exit_face_gap_is_caught()
+	_test_up_exit_wide_shaft_is_caught()
+	_test_up_exit_missing_underside_is_caught()
 	_test_face_sem_contraste_e_recusada()
 	if _fails > 0:
 		get_tree().quit(1)
@@ -423,7 +541,7 @@ func _test_toda_entrada_declara_pista() -> void:
 # A tabela é checada ANTES do kind: um kind sem modelo não pode esconder span/grade/pista.
 func _test_kind_sem_modelo_e_recusado_depois_da_tabela() -> void:
 	var e := _good_entry()
-	e["kind"] = "false_floor"
+	e["kind"] = "ceiling_crack"
 	e["clue"] = ""
 	e["interior_top"] = e["interior_bottom"] - 128.0
 	var v := check(null, e)
@@ -441,10 +559,19 @@ func _test_kind_sem_modelo_e_recusado_depois_da_tabela() -> void:
 
 # ─── Negativos sobre o CONSTRUÍDO: move-se um nó da fase, não um número ───────
 
+## O sujeito de uma fase pelo nome ("stage_03"): os negativos de parede frágil rodam na
+## fase 03 e os de piso falso na 02 — nunca por posição na lista.
+func _subject(who: String) -> Dictionary:
+	for subj: Dictionary in _subjects():
+		if String(subj["name"]).begins_with(who + " "):
+			return subj
+	_fail("sujeito '%s' não existe na lista do gate" % who)
+	return {}
+
 # Constrói a fase 03 de verdade, confere que está limpa (senão o negativo "falharia"
 # por já estar sujo), aplica `mutate` a um nó construído e devolve as violações.
-func _mutated(mutate: Callable) -> Array[String]:
-	var subj: Dictionary = _subjects()[0]
+func _mutated(mutate: Callable, who: String = "stage_03") -> Array[String]:
+	var subj: Dictionary = _subject(who)
 	var spec: Dictionary = subj["spec"]
 	var stage := build_stage(subj["script"])
 	var base := check_built(stage, spec)
@@ -514,7 +641,7 @@ func _test_built_missing_outside_floor_is_caught() -> void:
 
 # O nó construído que é o piso de FORA da saída (o que `outside_floor_top` lê).
 func _outside_node(stage: Node, names: Dictionary) -> Node2D:
-	var g := SecretChamber.geometry(_subjects()[0]["spec"])
+	var g := SecretChamber.geometry(_subject("stage_03")["spec"])
 	var world: Array = built_solids(stage).filter(
 		func(s: Dictionary) -> bool: return s["name"] != names["wall"])
 	var top := outside_floor_top(world, g, names)
@@ -536,10 +663,115 @@ func _test_exit_directions() -> void:
 	var up := _exit_column(ex, 800.0, 736.0)
 	ex["direction"] = "down"
 	var down := _exit_column(ex, 800.0, 864.0)
-	if lat.size.y == BODY_H and up.size.y == 800.0 - 736.0 + BODY_H and down.end.y == 864.0:
+	if lat == Rect2(0.0, 800.0 - BODY_H, 64.0, BODY_H) \
+			and up == Rect2(0.0, 736.0 - BODY_H, 64.0, 800.0 - 736.0 + BODY_H) \
+			and down == Rect2(0.0, 800.0 - BODY_H, 64.0, 864.0 - 800.0 + BODY_H):
 		print("PASS: colunas de saída lateral/up/down calculadas por direção")
 	else:
 		_fail("colunas de saída erradas: %s %s %s" % [lat, up, down])
+
+# ─── Piso falso (saída "up"): negativos sobre o CONSTRUÍDO da fase 02 ──────────
+
+const _UP := "stage_02"
+
+# Sem isto os negativos abaixo poderiam "passar" por já partirem sujos.
+func _test_up_exit_baseline_is_clean() -> void:
+	var v := _mutated(func(_stage: Node, _names: Dictionary) -> void: pass, _UP)
+	if v.is_empty():
+		print("PASS: fase 02 construída, sem mutação ⇒ limpa (base dos negativos do poço)")
+	else:
+		_fail("fase 02 sem mutação devia estar limpa: %s" % str(v))
+
+# O piso da rota que a FASE constrói dos dois lados do poço: sem ele não há onde pousar.
+func _test_up_exit_missing_route_floor_is_caught() -> void:
+	var spec: Dictionary = _subject(_UP)["spec"]
+	var flank: Array = SecretChamber.geometry(spec)["flank_x"]
+	for side: int in [0, 1]:
+		var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+			for s: Dictionary in built_solids(stage):
+				var r: Rect2 = s["rect"]
+				var on_side := (r.end.x <= float(flank[0]) + 0.001) if side == 0 else (r.position.x >= float(flank[1]) - 0.001)
+				if on_side and is_equal_approx(r.position.y, SecretChamber.geometry(spec)["out_top"]):
+					(s["node"] as Node).get_parent().remove_child(s["node"])
+					(s["node"] as Node).free()
+					break, _UP)
+		var word := "esquerda" if side == 0 else "direita"
+		# o piso da rota é também a face de cima do poço: a ausência dele acusa DUAS vezes
+		var named := v.filter(func(m: String) -> bool: return m.begins_with("escape: a fase não construiu") and m.contains(word))
+		if named.size() == 1:
+			print("PASS: sem o piso da rota à %s do poço ⇒ violação nomeada (%s)" % [word, named[0]])
+		else:
+			_fail("sem piso da rota à %s: esperava 1 violação 'a fase não construiu … %s', veio %s" % [word, word, str(v)])
+
+# Um sólido na ESPESSURA da laje (entre o topo da rota e o topo do interior): o vão por
+# onde se sobe, que a laje ocupa mas está fora do interior (a checagem de cabeça não o
+# vê) e fora da coluna lateral. Só a coluna "up" de `_exit_column` o enxerga — é o que
+# prova que o ramo "up" morde.
+func _test_up_exit_blocked_shaft_is_caught() -> void:
+	var g := SecretChamber.geometry(_subject(_UP)["spec"])
+	var slab: Rect2 = g["wall_rect"]
+	var v := _mutated(func(stage: Node, _names: Dictionary) -> void:
+		var b := StaticBody2D.new()
+		b.name = "Intruso"
+		b.position = Vector2(slab.get_center().x, slab.position.y + 24.0)
+		var cs := CollisionShape2D.new()
+		var sh := RectangleShape2D.new()
+		sh.size = Vector2(32.0, 16.0)
+		cs.shape = sh
+		b.add_child(cs)
+		stage.add_child(b), _UP)
+	if _count(v, "escape: coluna de saída") == 1 and _count(v, "headroom:") == 0:
+		print("PASS: sólido na espessura da laje ⇒ só a coluna de saída 'up' acusa (%s)" % v[0])
+	else:
+		_fail("sólido na laje: esperava 1 'escape: coluna de saída' e nenhum headroom, veio %s" % str(v))
+
+# Face do poço lisa (no_wall_grab): o kick não engata.
+func _test_up_exit_smooth_face_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		stage.get_node(names["left"]).add_to_group("no_wall_grab"), _UP)
+	if _count(v, "escape: a face") == 1 and v[0].contains("no_wall_grab"):
+		print("PASS: face esquerda lisa ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("face lisa: esperava 1 'escape: a face … no_wall_grab', veio %s" % str(v))
+
+# Face com fresta (a parede do poço mais curta que a subida): sem onde agarrar.
+func _test_up_exit_face_gap_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var left := stage.get_node(names["left"]) as Node2D
+		left.position.y += 192.0, _UP)
+	if _count(v, "escape: a face") >= 1 and _count(v, "built:") == 1:
+		print("PASS: parede do poço deslocada ⇒ fresta na face + divergência do construído (%s)" % v[0])
+	else:
+		_fail("fresta na face: esperava 'escape: a face' e 1 'built:', veio %s" % str(v))
+
+# Poço mais largo que o provado: a largura vem da geometria; o construído é
+# consistente com ela (só a largura acusa). Constrói-se a fase com a entrada alargada.
+func _test_up_exit_wide_shaft_is_caught() -> void:
+	var subj := _subject(_UP)
+	var spec: Dictionary = (subj["spec"] as Dictionary).duplicate()
+	spec["x_end"] = float(spec["x_end"]) + 64.0
+	var stage: Node2D = (subj["script"] as GDScript).new()
+	var flank_l: float = spec["x_in"]
+	stage.call("_step_up", "Z1", 4200.0, flank_l)
+	stage.call("_step_up", "Z1", spec["x_end"], 4700.0)
+	SecretChamber.build(stage, spec)
+	var v := check_built(stage, spec)
+	stage.free()
+	if _count(v, "escape: poço") == 1 and v.size() == 1:
+		print("PASS: poço de %.0fpx (> %.0f provado) ⇒ exatamente 1 violação (%s)" % [spec["x_end"] - spec["x_in"], KICK_SHAFT_MAX_W, v[0]])
+	else:
+		_fail("poço largo: esperava exatamente 1 'escape: poço', veio %s" % str(v))
+
+# Sem a faixa de baixo, quem fica preso com a laje recomposta não sai.
+func _test_up_exit_missing_underside_is_caught() -> void:
+	var v := _mutated(func(stage: Node, names: Dictionary) -> void:
+		var u := stage.get_node(names["wall"]).get_node(names["underside"])
+		u.get_parent().remove_child(u)
+		u.free(), _UP)
+	if _count(v, "parts:") == 1 and v.size() == 1:
+		print("PASS: laje sem a faixa de baixo ⇒ exatamente 1 violação (%s)" % v[0])
+	else:
+		_fail("sem underside: esperava exatamente 1 'parts:', veio %s" % str(v))
 
 func _count(violations: Array[String], prefix: String) -> int:
 	var n := 0
