@@ -50,7 +50,7 @@
 **Files:**
 - Create: `tests/test_secret_escape.gd`, `tests/test_secret_escape.tscn`
 - Create: `tests/test_stage_03_secret.gd`, `tests/test_stage_03_secret.tscn`
-- Modify: `stages/stage_03/stage_03_scene.gd`
+- Modify: `stages/stage_03/stage_03_scene.gd`, `stages/stage_03/stage_03.tscn` (o nó `Heart` mora lá)
 
 **Interfaces:**
 - Produces: a const `SECRETS` por fase, uma entrada por segredo, com as chaves
@@ -265,7 +265,7 @@ git commit -m "feat(stage_05): registro 1 — piso falso guarda o coracao"
 
 - [ ] **Step 2: Declare `SECRETS` (`kind` `"ceiling_crack"`) e construa dela**
 
-A fresta é geometria pura: uma abertura nos segmentos de teto (`_CEIL01_SEGS`) por onde o jogador sobe para um interior acima. Nenhuma peça some sob o bot, então a fresta é permanente — por isso ela NÃO pode ficar sobre a rota obrigatória de modo a mudar a travessia. O coração da fase 01 e o seu 1UP já vivem numa sala secreta; o interior novo é outro, e os shapes `ShapeHeartFloor`/`ShapeHeartWall`/`ShapeHeartCol` de `stage_01.tscn:101-107` dizem onde a sala atual está.
+A fresta é geometria pura: uma abertura nos segmentos de teto por onde o jogador sobe para um interior acima. **A fase 01 é a exceção de nomenclatura:** a const chama-se `_CEIL_SEGS` (`stage_01_scene.gd:548`), não `_CEIL01_SEGS`, e a fase tem DOIS sistemas de teto — `_draw_stage01_ceilings()` e `_build_zone_ceilings()`/`_draw_zone_ceilings()` (l.264-265). Confira em qual deles a fresta cai antes de abrir vão. Nenhuma peça some sob o bot, então a fresta é permanente — por isso ela NÃO pode ficar sobre a rota obrigatória de modo a mudar a travessia. O coração da fase 01 e o seu 1UP já vivem numa sala secreta; o interior novo é outro, e os shapes `ShapeHeartFloor`/`ShapeHeartWall`/`ShapeHeartCol` de `stage_01.tscn:101-107` dizem onde a sala atual está.
 
 - [ ] **Step 3: Pista visual — a fresta tem de se ver de baixo**
 
