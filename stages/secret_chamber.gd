@@ -121,8 +121,10 @@ static func build(stage: Node2D, e: Dictionary) -> BrittleWall:
 	dcs.shape = sh
 	det.add_child(dcs)
 	wall.add_child(det)
-	# a face destoa da rocha em volta: tile da z2 + o tingimento do BrittleWall
-	wall.set_meta("tileset_override", stage.call("_zone_tile_path", "z2"))
+	# a face destoa da rocha em volta: tile de OUTRA zona (z2; z1 se a câmara já é z2)
+	# + o tingimento do BrittleWall
+	var face_zone := "z1" if String(zone).to_lower() == "z2" else "z2"
+	wall.set_meta("tileset_override", stage.call("_zone_tile_path", face_zone))
 	stage.add_child(wall)
 	# cobertura com a fresta; some quando a parede cai
 	var cover: Node2D = _COVER.new()

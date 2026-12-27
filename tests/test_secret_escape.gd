@@ -25,6 +25,7 @@
 extends Node
 
 const _STAGE_03 := preload("res://stages/stage_03/stage_03_scene.gd")
+const _STAGE_07 := preload("res://stages/stage_07/stage_07_scene.gd")
 
 const JUMP_RISE   := 117.6   # altura de pulo medida (pés)
 const BODY_H      := 80.0    # altura do corpo do player
@@ -42,6 +43,7 @@ const REQUIRED_KEYS := ["zone", "kind", "x_in", "x_end", "interior_top",
 
 const _STAGE_SCRIPTS := [
 	["stage_03", _STAGE_03],
+	["stage_07", _STAGE_07],
 ]
 
 func _subjects() -> Array:
