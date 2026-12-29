@@ -40,7 +40,7 @@ func _test_required_nodes_exist() -> void:
 	for node_name in [
 		"PlayerSpawn", "StageController", "HUD", "PauseMenu", "GameOver", "StageComplete", "Camera2D",
 		"Z1Marker", "Z2Marker", "MB02Marker", "Z3Marker", "Z4Marker", "Cryovex",
-		"Heart", "SubTank", "LifeUp", "SpreadZael"
+		"SubTank", "LifeUp", "SpreadZael"   # o Heart não mora mais na .tscn: o segredo o constrói
 	]:
 		_assert(inst.get_node_or_null(node_name) != null, "%s exists" % node_name)
 	_assert(inst.get_script() != null, "stage root has custom script")
@@ -64,6 +64,7 @@ func _test_collectibles_are_configured() -> void:
 	var inst := _instance_stage()
 	if inst == null:
 		return
+	inst.call("_build_secrets")   # o Coração é construído no poço do piso falso (ver SECRETS)
 	var heart := inst.get_node_or_null("Heart") as Collectible
 	var subtank := inst.get_node_or_null("SubTank") as Collectible
 	var helmet := inst.get_node_or_null("LifeUp") as Collectible

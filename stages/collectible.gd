@@ -2,7 +2,7 @@ extends Area2D
 class_name Collectible
 
 # Valores fixos: as .tscn guardam o int (3 e 5 eram itens da Zara, removidos).
-enum Type { HEART = 0, SUBTANK = 1, ARMOR_ZAEL = 2, SHOT_ZAEL = 4, LIFE_UP = 6, ABILITY_AMMO = 7 }
+enum Type { HEART = 0, SUBTANK = 1, ARMOR_ZAEL = 2, SHOT_ZAEL = 4, LIFE_UP = 6, ABILITY_AMMO = 7, AMMO_CAP = 8 }
 
 const COLORS := {
     Type.HEART:       Color.RED,
@@ -11,6 +11,7 @@ const COLORS := {
     Type.SHOT_ZAEL:   Color.GREEN,
     Type.LIFE_UP:     Color.WHITE,
     Type.ABILITY_AMMO: Color.ORANGE,
+    Type.AMMO_CAP:    Color.MAGENTA,
 }
 
 @export var collectible_type: Type = Type.HEART
@@ -56,6 +57,8 @@ func _collect() -> void:
             var sel: String = GameManager.selected_boss_ability
             if sel != "" and GameManager.boss_abilities_unlocked.has(sel):
                 GameManager.refill_ability_ammo(sel)
+        Type.AMMO_CAP:
+            GameManager.collect_ammo_cap(stage_id)
 
 func _already_collected() -> bool:
     match collectible_type:
@@ -71,4 +74,6 @@ func _already_collected() -> bool:
             return GameManager.collected_life_ups.has(stage_id)
         Type.ABILITY_AMMO:
             return false  # único não permanente: reaparece a cada entrada na fase
+        Type.AMMO_CAP:
+            return GameManager.collected_ammo_caps.has(stage_id)
     return false

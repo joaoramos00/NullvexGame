@@ -104,9 +104,6 @@ size = Vector2(384, 64)
 [sub_resource type="RectangleShape2D" id="ShapeHeartWall"]
 size = Vector2(64, 192)
 
-[sub_resource type="RectangleShape2D" id="ShapeHeartCol"]
-size = Vector2(24, 24)
-
 [sub_resource type="RectangleShape2D" id="ShapeBossFloor"]
 size = Vector2(2816, 128)
 
@@ -666,17 +663,6 @@ collision_mask = 0
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="HeartChamberWallR"]
 shape = SubResource("ShapeHeartWall")
-
-[node name="HeartZ3" type="Area2D" parent="."]
-position = Vector2(13664, 2816)
-collision_layer = 0
-collision_mask = 2
-script = ExtResource("14_col_script")
-collectible_type = 0
-stage_id = 1
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="HeartZ3"]
-shape = SubResource("ShapeHeartCol")
 
 [node name="Camera2D" type="Camera2D" parent="."]
 limit_left = 0

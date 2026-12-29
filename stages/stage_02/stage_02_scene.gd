@@ -61,6 +61,27 @@ const SECRET_ALCOVES := [
 	 "required": "luxar", "entry_top": FLOOR_Y + 96.0, "gate_script": _GATE},
 ]
 
+# SEGREDOS do registro 1 (guardam o Coração da fase). Convenção das chaves e a
+# geometria: `stages/secret_chamber.gd` (a fase constrói DELA; o gate
+# `tests/test_secret_escape.gd` mede o construído contra ela).
+# Fase 02: PISO FALSO — gelo fino. No degrau da Z1 (x4200–4700, topo 736) um trecho
+# de 128px do piso é uma `CrumblingLedge` de gelo AZUL (tile da z4; o piso em volta é o
+# branco da z1): cede 0.5s depois do pouso e VOLTA em 1.2s. Sob ela há um poço de 128
+# de largura e 192 de vão livre, com o Coração. É o caráter do gelo: a rota anda por
+# cima, o segredo está embaixo, e se descobre CAINDO. Estreito de propósito: da laje ao
+# piso do poço são 256px (um pulo sobe 117.6), então a volta é por WALL KICK nas duas
+# faces do poço, e quem ficou preso com a laje recomposta a reabre tocando-a por baixo.
+# Sob o bot a laje fica SÓLIDA (o `CrumblingLedge` não cede com `bot_enabled`): a rota
+# do bot passa por cima, intacta.
+const SECRETS := [
+	{"zone": "z1", "face_zone": "z4", "kind": "false_floor", "x_in": 4416.0, "x_end": 4544.0,
+	 "interior_top": 800.0, "interior_bottom": 992.0, "piece": "Z1_ThinIce",
+	 "clue": "um trecho de 128px do degrau da Z1 é de gelo AZUL (tile da z4) no meio do piso branco (z1), e logo abaixo da laje uma fresta de 64x64 deixa ver o poço vazio por baixo do degrau"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): o piso do
+# degrau, dos dois lados da laje, rente ao topo dela.
+const SECRET_CONTEXT := ["_build_secret_route", "_build_zone_ceilings02"]
+
 # ── Subida obrigatória da Z2 (Plano 17) ──────────────────────────────────────
 # Arranjo MEDIDO com `--geom=02` (nenhuma coordenada estimada). A Z2 corre plana
 # de 5600 a 7050 com teto em y448; o shaft nasce em cima desse teto, no vão que
@@ -186,6 +207,7 @@ func _ready() -> void:
 	_setup_zone_triggers()
 	_spawn_zone_enemies(1)
 	_build_zone_ceilings02()
+	_build_secrets()
 	_setup_secret_covers()
 	queue_redraw()
 
@@ -755,9 +777,38 @@ func _build_zone1() -> void:
 	_step_up("Z1", 1400.0, 1900.0)
 	_recoverable_pit("Z1", 1900.0, 3000.0, 2300.0, 2560.0)
 	_recoverable_pit("Z1", 3000.0, 4200.0, 3450.0, 3650.0)
-	_step_up("Z1", 4200.0, 4700.0)
+	_build_secret_route()                          # degrau 4200–4700 + o piso falso (SECRETS)
 	_fp("Z1_FP2", "z1", 4700.0, 2, 6, 2)         # 4700–5340, plat 4828–5212 topo 736
 	_floor_seg("Z1", 5340.0, 5600.0, FLOOR_Y)
+
+## O degrau da Z1 (4200–4700) com o trecho do piso falso aberto: o piso vai de 4200 até
+## `x_in` e de `x_end` até 4700, e a laje (`SecretChamber.build`) fecha o vão rente a eles.
+func _build_secret_route() -> void:
+	var e: Dictionary = SECRETS[0]
+	_step_up("Z1", 4200.0, e["x_in"])
+	_step_up("Z1", e["x_end"], 4700.0)
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"false_floor":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_02: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no poço, 56px acima do piso, na metade direita (a fresta fica à
+## esquerda e não o mostra). Continua um `collectible.tscn` (grupo "collectible": a
+## seta-radar do Capacete o enxerga — é a rede de segurança do segredo).
+func _place_secret_heart(e: Dictionary) -> void:
+	var g := SecretChamber.geometry(e)
+	var inn: Rect2 = g["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 2)
+	heart.position = Vector2(inn.position.x + (SecretChamber.GAP + inn.size.x) * 0.5, inn.end.y - 56.0)
+	add_child(heart)
 
 # Z2 — espinhos de gelo (INSTANT KILL, padrão do projeto): dois campos com rota
 # segura por plataformas flutuantes — A com duas (folgado), B com uma só no
@@ -824,7 +875,7 @@ func _on_shaft_topped() -> void:
 		StageManager.save_checkpoint(SHAFT_RESPAWN, 1)
 
 # Z3 — nevasca alternada (ver _setup_blizzards; poços = refúgios sem vento) +
-# ilha elevada. Coração sobre o degrau, no meio do vento contrário.
+# ilha elevada. (O Coração mudou-se para o poço do piso falso da Z1: ver SECRETS.)
 func _build_zone3() -> void:
 	_floor_seg("Z3", 13200.0, 13376.0, FLOOR_Y)
 	_fp("Z3_FP1", "z3", 13376.0, 2, 5, 2)        # 13376–13952, plat 13504–13824 topo 736

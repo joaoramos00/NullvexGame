@@ -1,10 +1,16 @@
 extends Node
 
+const TEST_SAVE := "user://test_stage_complete.json"
+
 func _ready() -> void:
+    GameManager.save_path = TEST_SAVE
     test_hidden_by_default()
     await test_shows_after_stage_completed()
     await test_autosaves_on_stage_completed()
     test_save_load_full_round_trip()
+    GameManager.delete_save()
+    GameManager.save_path = GameManager.DEFAULT_SAVE_PATH
+    GameManager.reset()
     print("ALL TESTS PASSED")
     get_tree().quit(0)
 

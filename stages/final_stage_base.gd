@@ -83,7 +83,7 @@ func _make_corridor(name_prefix: String, entry_x: float, zone: String, checkpoin
 	# de attack em lugar nenhum do autopilot (ver tests/bot/stage_bot.gd), então ele é
 	# estruturalmente incapaz de derrubar um boss — e como esses corredores estão no
 	# caminho OBRIGATÓRIO do gauntlet, sem esse bypass o bot travaria na primeira porta
-	# e as 8 salas nunca seriam verificadas. Mesma saída da rubble_wall.gd e da
+	# e as 8 salas nunca seriam verificadas. Mesma saída da brittle_wall.gd e da
 	# ice_gate.gd, pelo mesmo motivo. Fora do bot nada muda.
 	corr.entry_manual = manual and not DebugBoot.bot_enabled
 	corr.save_checkpoint = true

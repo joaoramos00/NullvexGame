@@ -49,6 +49,32 @@ const SECRET_ALCOVES := [
 	{"zone": "z3", "x_in": 10112.0, "x_end": 10400.0, "gate": "Z3_UmbraexGate",
 	 "required": "umbraex", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
 ]
+# SEGREDOS do registro 1 (achados na primeira passagem, guardam o Coração da fase).
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói
+# DELA; `tests/test_secret_escape.gd` mede o construído contra ela).
+# Fase 07: câmara SUSPENSA sobre a rota da Z2, no alto do desvio da armadura de
+# pernas. O piso do interior fica a 256px do piso da rota (topo 544) e o sólido mais
+# baixo dela (a base do piso da câmara e da prateleira, y608) deixa 192px livres
+# sobre o piso — o mínimo; a rota nunca perde altura de pulo. Nada desce abaixo de
+# y608. Chega-se a ela por WALL KICK: a prateleira (bloco de 64px, topo 544) tem a
+# face esquerda VERTICAL e agarrável (y544..608); do pulo simples a partir da
+# `Z2_ArmorLedge` (topo 702, apice dos pés 584) o corpo sobrepõe a face, agarra, e o
+# chute (-500, sobe 127) passa o lábio da prateleira. A prateleira termina na face
+# da parede frágil: o interior só se abre quebrando a parede. Interior à DIREITA da
+# entrada, 320 de largura (a da fase 03 é 384, à esquerda do spawn).
+# `face_zone` "z1": a rocha da câmara é z2, a face da parede precisa de outro tile.
+const SECRETS := [
+	{"zone": "z2", "face_zone": "z1", "kind": "brittle", "x_in": 5568.0, "x_end": 5888.0,
+	 "interior_top": 352.0, "interior_bottom": 544.0, "piece": "Z2_SecretWall",
+	 "clue": "bloco de rocha suspenso sobre a rota da Z2 (base a 192px acima do piso), sobre uma prateleira que se alcança por wall kick na face esquerda dela a partir da Z2_ArmorLedge; uma fresta de 64x64 no canto superior junto à parede deixa ver o interior vazio; a face da parede é de tile da z1 (a rocha em volta é z2) com tingimento marrom de entulho"},
+]
+# Terreno ao redor do segredo (o gate o chama antes de `_build_secrets`): a
+# prateleira, que é o piso de FORA sob a coluna da parede.
+const SECRET_CONTEXT := ["_build_secret_shelf", "_build_zone_ceilings07"]
+# Face esquerda da prateleira (a face do wall kick): 132px depois da ponta da ledge
+# (5180) e 52px depois da ponta do feixe `Z2_Beam1` (5260, 620).
+const SECRET_SHELF_X0 := 5312.0
+
 # Poço de entrada da alcova: 2 tiles inteiros (128px) entre o fim do piso normal
 # da Z3 e a coluna do portão.
 const _ALCOVE_WELL_X := 9984.0
@@ -170,7 +196,7 @@ const Z1_ENEMIES := {
 }
 const Z2_ENEMIES := {
 	"drone":   [Vector2(4700.0, 500.0), Vector2(6200.0, 450.0)],
-	"orbiter": [Vector2(5400.0, 600.0)],
+	"orbiter": [Vector2(6400.0, 600.0)],   # era 5400: dentro da câmara secreta. Patrulha ±110 (+raio 26): 6264..6536, livre da laje de fundo (até 5952)
 	"pylon":   [Vector2(6800.0, 760.0)],
 }
 const Z3_ENEMIES := {
@@ -201,6 +227,8 @@ func _ready() -> void:
 	_setup_corridors()
 	_build_zone1()
 	_build_zone2()
+	_build_secret_shelf()
+	_build_secrets()
 	_build_zone3()
 	_build_zone4()
 	_build_boss_arena()
@@ -618,10 +646,37 @@ func _build_zone3() -> void:
 	axe.set("stage_id", 7)
 	axe.global_position = Vector2(10250.0, 872.0)
 	add_child(axe)
+	# O Coração mudou-se para a câmara secreta da Z2 (ver SECRETS, `_build_secrets`).
+
+# ── Segredos (registro 1) ────────────────────────────────────────────────────
+
+## Prateleira de 64px (o piso de FORA da câmara, na altura de `interior_bottom`), da
+## face do wall kick até a parede frágil. Do `SECRET_CONTEXT`, não da `_build_zone2`.
+## Bloco de piso (tile de piso, 1 fileira): o tile desenhado é a colisão.
+func _build_secret_shelf() -> void:
+	var e: Dictionary = SECRETS[0]
+	var shelf := _floor_seg("z2", SECRET_SHELF_X0, e["x_in"], e["interior_bottom"], 1)
+	shelf.name = "Z2_SecretShelf"
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"brittle":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_07: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no centro do interior, 56px acima do piso (o mesmo recuo do 1UP
+## da alcova). Continua um `collectible.tscn` (grupo "collectible": a seta-radar do
+## Capacete o enxerga — é a rede de segurança do segredo).
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
 	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
 	heart.set("collectible_type", Collectible.Type.HEART)
 	heart.set("stage_id", 7)
-	heart.global_position = Vector2(9900.0, FLOOR_Y - 138.0)
+	heart.position = Vector2(inn.get_center().x, inn.end.y - 56.0)
 	add_child(heart)
 
 # ── Zona 4 — Corredor final com canhões de luz ────────────────────────────────

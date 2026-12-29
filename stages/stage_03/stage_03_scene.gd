@@ -35,6 +35,19 @@ const SECRET_ALCOVES := [
 	 "required": "terragor", "entry_top": FLOOR_Y + 64.0, "gate_script": null},
 ]
 
+# SEGREDOS do registro 1 (achados na primeira passagem, guardam o Coração da fase).
+# Convenção das chaves e a geometria: `stages/secret_chamber.gd` (a fase constrói
+# DELA; `tests/test_secret_escape.gd` mede o construído contra ela).
+# Fase 03: sala atrás do ponto de partida. O spawn está em x200 e a fase só anda
+# para a direita; a sala fica à ESQUERDA do início (x < 0), fora da rota do bot.
+const SECRETS := [
+	{"zone": "z1", "kind": "brittle", "x_in": 0.0, "x_end": -384.0,
+	 "interior_top": 608.0, "interior_bottom": 800.0, "piece": "Z1_SecretWall",
+	 "clue": "fresta de 64x64 no canto superior do bloco à esquerda do spawn, junto à parede, por onde se vê o interior; a face da parede é de tile da z2 com tingimento marrom de entulho"},
+]
+# Métodos que constroem o terreno ao redor dos segredos (o gate os chama antes de `_build_secrets`).
+const SECRET_CONTEXT := ["_build_zone1", "_build_zone_ceilings03"]
+
 const _CORR_INTERIOR := 192.0
 
 const _CP1_ENTRY_X := 9600.0
@@ -155,6 +168,7 @@ func _ready() -> void:
 	_glass_tex = load("res://stages/stage_03/stage_03_glass.png") as Texture2D
 	_setup_corridors()
 	_build_zone1()
+	_build_secrets()
 	_build_zone2()
 	_build_zone3()
 	_build_zone4()
@@ -453,6 +467,30 @@ func _build_zone1() -> void:
 	_shock_rail("Z1_Rail2", 3760.0, FLOOR_Y, 320.0, 0.0)
 	_shock_rail("Z1_Rail3", 4360.0, FLOOR_Y, 320.0, 1.65)   # alternado com o Rail2
 
+# ── Segredos (registro 1) ────────────────────────────────────────────────────
+
+func _build_secrets() -> void:
+	for e: Dictionary in SECRETS:
+		match e["kind"]:
+			"brittle":
+				SecretChamber.build(self, e)
+				_place_secret_heart(e)
+			_:
+				push_error("stage_03: kind de segredo sem construtor: %s" % e["kind"])
+
+## O Coração mora no centro do interior, 56px acima do piso (a convenção das oito fases; antes
+## era um número digitado na `.tscn`, e mexer em `SECRETS` o deixaria para trás). Continua um
+## `collectible.tscn` (grupo "collectible": a seta-radar do Capacete o enxerga — é a rede de
+## segurança do segredo).
+func _place_secret_heart(e: Dictionary) -> void:
+	var inn: Rect2 = SecretChamber.geometry(e)["interior"]
+	var heart := preload("res://stages/collectible.tscn").instantiate()
+	heart.name = "Heart"
+	heart.set("collectible_type", Collectible.Type.HEART)
+	heart.set("stage_id", 3)
+	heart.position = Vector2(inn.get_center().x, inn.end.y - 56.0)
+	add_child(heart)
+
 # Z2 — trilhos: plataformas móveis sobre abismos mortais (vidro nas faces) +
 # ilha com o Torso do Zael suspenso no ápice do pulo.
 func _build_zone2() -> void:
@@ -482,7 +520,7 @@ func _build_zone3() -> void:
 	_step_up("Z3", 12800.0, 13300.0)
 	_floor_seg("Z3", 13300.0, 13600.0, FLOOR_Y)
 	_bolt("Z3_Bolt3", 12600.0, FLOOR_Y, 0.4)
-	_bolt("Z3_Bolt4", 13050.0, FLOOR_Y - 64.0, 1.6, 300.0)   # sobre o degrau (Coração)
+	_bolt("Z3_Bolt4", 13050.0, FLOOR_Y - 64.0, 1.6, 300.0)   # sobre o degrau (o Coração morava aqui; hoje está no segredo SECRETS)
 	_bolt("Z3_Bolt5", 13500.0, FLOOR_Y, 0.9)
 	_recoverable_pit("Z3", 13600.0, 14400.0, 13900.0, 14100.0)
 	_floor_seg("Z3", 14400.0, 15200.0, FLOOR_Y)
@@ -607,7 +645,7 @@ const _CEIL03_SEGS := {
 		# que abre o teto de verdade, arte inclusa.
 		[10400.0, SHAFT_CEIL_GAP_L, 448.0],
 		[SHAFT_CEIL_GAP_R, 12736.0, 448.0],
-		[12736.0, 13376.0, 384.0],  # degrau do Coração
+		[12736.0, 13376.0, 384.0],  # degrau (antes do Coração)
 		[13376.0, 15200.0, 448.0],
 	],
 	"Z4": [

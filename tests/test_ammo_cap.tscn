@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://test_ammo_cap"]
+
+[ext_resource type="Script" path="res://tests/test_ammo_cap.gd" id="1_script"]
+
+[node name="TestAmmoCap" type="Node"]
+script = ExtResource("1_script")
