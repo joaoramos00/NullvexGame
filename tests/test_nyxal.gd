@@ -11,7 +11,7 @@ const EXPECTED_ANIMS := [
 const EXPECTED_FRAMES := {
 	"idle": 5, "run_start": 2, "run": 11, "run_stop": 2, "jump": 6,
 	"shoot_1": 3, "shoot_2": 4, "shoot_3": 6, "dash": 4, "wall_slide": 2,
-	"hurt": 5, "death": 6, "run_shoot": 11, "jump_shoot": 6, "dash_shoot": 4,
+	"hurt": 5, "death": 8, "run_shoot": 11, "jump_shoot": 6, "dash_shoot": 4,
 }
 
 # Linhas da folha registradas mesmo sem estado da FSM ligado a elas.

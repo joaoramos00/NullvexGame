@@ -23,6 +23,12 @@ func _end_of_frame() -> void:
 		await get_tree().process_frame
 	set_process(false)
 
+## Igual, devolvendo quanto tempo passou — para medir duração de animação.
+func _end_of_frame_delta() -> float:
+	var t0 := Time.get_ticks_usec()
+	await _end_of_frame()
+	return float(Time.get_ticks_usec() - t0) / 1_000_000.0
+
 func _ready() -> void:
 	process_priority = 1000
 	set_process(false)
@@ -36,6 +42,11 @@ func _ready() -> void:
 	await test_jump_phase_frames()
 	await test_muzzle_moves_bullet_without_touching_stats()
 	await test_no_legacy_frames_in_sprite_frames()
+	await test_death_plays_its_own_row_in_all_combos()
+	await test_death_layers_stay_in_sync()
+	await test_death_emits_died_once_after_the_last_frame()
+	await test_death_is_not_interrupted_by_other_states()
+	await test_death_keeps_facing_and_respawn_flow()
 	print("=== All Nyxal rig tests passed ===")
 	get_tree().quit()
 
@@ -251,3 +262,135 @@ func test_no_legacy_frames_in_sprite_frames() -> void:
 						"%s/%s[%d] veio de %s" % [layer.name, anim, f, t.atlas.resource_path])
 	n.queue_free()
 	print("PASS: test_no_legacy_frames_in_sprite_frames")
+
+
+# ── Desligamento (death) ────────────────────────────────────────────────────
+
+## A morte é a linha PRÓPRIA da folha (quadros 107-114), não mais um remendo de
+## hurt+kneel — e funciona nas 16 combinações, camada por camada.
+func test_death_plays_its_own_row_in_all_combos() -> void:
+	var n = await _new_nyxal()
+	for combo in 16:
+		var armor := NyxalSheet.armor_from_combo(combo)
+		_set_armor(armor["helmet"], armor["torso"], armor["arms"], armor["legs"])
+		n.refresh_armor()
+		for layer in n.rig.layers:
+			var sf: SpriteFrames = layer.sprite_frames
+			assert(sf.get_frame_count("death") == 8,
+					"combo %d camada %s: death com %d quadros"
+					% [combo, layer.name, sf.get_frame_count("death")])
+			assert(not sf.get_animation_loop("death"),
+					"combo %d camada %s: death com loop" % [combo, layer.name])
+			for f in 8:
+				var at := sf.get_frame_texture("death", f) as AtlasTexture
+				var want := Rect2(NyxalSheet.frame_rect("death", f))
+				assert(at.region == want,
+						"combo %d camada %s death[%d] recorta %s, esperado %s"
+						% [combo, layer.name, f, at.region, want])
+	_set_armor(false, false, false, false)
+	n.queue_free()
+	print("PASS: test_death_plays_its_own_row_in_all_combos (16/16)")
+
+func test_death_layers_stay_in_sync() -> void:
+	var n = await _new_nyxal()
+	_set_armor(true, true, true, true)
+	n.refresh_armor()
+	n.set_physics_process(false)
+	n.get_node("AnimatedSprite2D").play("death")
+	for i in 10:
+		await _end_of_frame()
+		assert(n.rig.is_in_sync(),
+				"camadas fora de sincronia na morte (quadro %d)"
+				% n.get_node("AnimatedSprite2D").frame)
+	_set_armor(false, false, false, false)
+	n.queue_free()
+	print("PASS: test_death_layers_stay_in_sync")
+
+## `died` tem de sair UMA vez, e só depois do último quadro — nunca antes.
+func test_death_emits_died_once_after_the_last_frame() -> void:
+	var n = await _new_nyxal()
+	n.set_physics_process(false)
+	var count := [0]
+	n.died.connect(func() -> void: count[0] += 1)
+	var sp: AnimatedSprite2D = n.get_node("AnimatedSprite2D")
+	n.current_hp = 1
+	n.take_damage(10)
+	assert(n.is_dead, "take_damage letal devia matar")
+	assert(sp.animation == "death", "devia estar tocando death, está em %s" % sp.animation)
+	assert(count[0] == 0, "died saiu antes do fim da animação")
+	# 0,60s de animação; 1,2s de folga cobre qualquer frame rate do headless
+	var elapsed := 0.0
+	while count[0] == 0 and elapsed < 1.2:
+		elapsed += await _end_of_frame_delta()
+	assert(count[0] == 1, "died saiu %d vezes" % count[0])
+	assert(sp.frame == 7, "died saiu no quadro %d, esperado o último (7)" % sp.frame)
+	# uma segunda morte não pode disparar de novo
+	n.take_damage(10)
+	n.kill()
+	await _end_of_frame()
+	assert(count[0] == 1, "died repetiu depois de já estar morta (%d)" % count[0])
+	n.queue_free()
+	print("PASS: test_death_emits_died_once_after_the_last_frame (%.2fs)" % elapsed)
+
+## Correndo, pulando, em dash ou atirando: nada troca a animação depois da morte.
+func test_death_is_not_interrupted_by_other_states() -> void:
+	for estado in ["correndo", "pulando", "dash", "atirando"]:
+		var n = await _new_nyxal()
+		var sp: AnimatedSprite2D = n.get_node("AnimatedSprite2D")
+		match estado:
+			"correndo":
+				sp.play("run")
+				n.velocity.x = CharacterBase.SPEED
+			"pulando":
+				sp.play("jump")
+				n.velocity.y = -300.0
+			"dash":
+				n._is_dashing = true
+				n._dash_timer = 0.1
+				sp.play("dash")
+			"atirando":
+				n._is_shooting = true
+				n._shoot_timer = 0.2
+				sp.play("shoot_1")
+		n.current_hp = 1
+		n.take_damage(10)
+		assert(sp.animation == "death",
+				"morrendo %s: animação virou %s" % [estado, sp.animation])
+		# _update_animation roda a cada frame físico e não pode roubar a morte
+		for i in 3:
+			n._update_animation()
+			assert(sp.animation == "death",
+					"morrendo %s: _update_animation trocou para %s" % [estado, sp.animation])
+		n.queue_free()
+	print("PASS: test_death_is_not_interrupted_by_other_states (run/jump/dash/tiro)")
+
+## Direção preservada, equipamento preservado, e o respawn devolve a Nyxal viva
+## com a aparência certa (fluxo de Game Over inalterado: quem conta vidas é o
+## GameManager, pelo sinal died).
+func test_death_keeps_facing_and_respawn_flow() -> void:
+	var n = await _new_nyxal()
+	n.set_physics_process(false)
+	_set_armor(true, false, true, false)   # combo 5
+	n.refresh_armor()
+	var sp: AnimatedSprite2D = n.get_node("AnimatedSprite2D")
+	n.facing_right = false
+	sp.flip_h = true
+	n.current_hp = 1
+	n.take_damage(10)
+	for i in 4:
+		await _end_of_frame()
+		assert(sp.flip_h, "a morte virou a Nyxal para o outro lado")
+		assert(n.rig.is_in_sync(), "camadas dessincronizaram durante a morte")
+	assert(n.rig.combo == 5, "a morte perdeu o equipamento (combo %d)" % n.rig.combo)
+
+	var lives_before: int = GameManager.lives
+	GameManager.lose_life()
+	assert(GameManager.lives == lives_before - 1, "lose_life não debitou")
+	n.respawn(Vector2(10.0, 20.0))
+	assert(not n.is_dead, "respawn devia reviver")
+	assert(n.current_hp == GameManager.max_hp, "respawn não restaurou o HP")
+	assert(n.rig.combo == 5, "respawn perdeu o equipamento (combo %d)" % n.rig.combo)
+	GameManager.lives = lives_before
+	_set_armor(false, false, false, false)
+	n.queue_free()
+	print("PASS: test_death_keeps_facing_and_respawn_flow")

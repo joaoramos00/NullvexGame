@@ -9,7 +9,11 @@ extends Control
 # e ver o alinhamento dos pés e a cápsula de colisão.
 #
 # Teclado: ←/→ combinação · ↑/↓ animação · Espaço pausa · ,/. quadro a quadro ·
-#          -/+ velocidade · F espelha · G grade · C colisão.
+#          -/+ velocidade · F espelha · G grade · C colisão · R reinicia a anim.
+#
+# A lista de animações sai de NyxalSheet.ANIMS, então `death` (Desligamento, os
+# 8 quadros da linha 17) aparece sozinha — e o painel mostra fps, duração e se
+# repete, que é o que prova os 0,60s sem loop quadro a quadro.
 
 const _NYXAL := "res://characters/ranged/nyxal/nyxal.tscn"
 
@@ -153,7 +157,9 @@ func _apply_combo() -> void:
 
 func _apply_anim() -> void:
 	var anim := _anim_names[_anim_idx]
+	_paused = false
 	_sprite.play(anim)
+	_sprite.set_frame_and_progress(0, 0.0)
 	_sprite.speed_scale = 0.0 if _paused else _speed
 	_sprite.flip_h = _flip
 	_anim_option.selected = _anim_idx
@@ -201,6 +207,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_flip = not _flip
 			_sprite.flip_h = _flip
 			_nyxal.rig.sync()
+		KEY_R: _apply_anim()      # reinicia do quadro 1 (útil em death)
 		KEY_G: _show_grid = not _show_grid
 		KEY_C: _show_collision = not _show_collision
 		KEY_ESCAPE: get_tree().quit()
@@ -212,10 +219,13 @@ func _process(_delta: float) -> void:
 	_combo_label.text = "Combinacao %d — %s" % [_combo, NyxalSheet.combo_name(_combo)]
 	var sync := "OK" if _nyxal.rig.is_in_sync() else "DESSINCRONIZADO"
 	_anim_label.text = "Anim: %s   camadas: %s" % [_sprite.animation, sync]
-	_frame_label.text = "Quadro %d/%d  (progresso %.2f)" % [
-		_sprite.frame + 1,
-		_sprite.sprite_frames.get_frame_count(_sprite.animation),
-		_sprite.frame_progress]
+	var total: int = _sprite.sprite_frames.get_frame_count(_sprite.animation)
+	var fps: float = _sprite.sprite_frames.get_animation_speed(_sprite.animation)
+	var loops: bool = _sprite.sprite_frames.get_animation_loop(_sprite.animation)
+	_frame_label.text = "Quadro %d/%d (progresso %.2f) — %.2f fps, %.2fs, %s" % [
+		_sprite.frame + 1, total, _sprite.frame_progress, fps,
+		(float(total) / fps) if fps > 0.0 else 0.0,
+		"em loop" if loops else "uma vez"]
 	_speed_label.text = "Velocidade %.2fx%s   zoom %.0fx   %s" % [
 		_speed, "  [PAUSADO]" if _paused else "",
 		_zoom, "espelhado" if _flip else "normal"]
