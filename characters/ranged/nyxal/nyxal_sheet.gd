@@ -8,11 +8,11 @@ class_name NyxalSheet
 # PIXEL, qualquer uma das 16 folhas prontas do pacote original — logo nada se
 # perde ao usar camadas, e só 4 folhas ficam residentes em vez de 16.
 #
-# GRADE: 11 colunas x 16 linhas de células de 128x120. Cada linha tem um número
+# GRADE: 11 colunas x 17 linhas de células de 128x120. Cada linha tem um número
 # diferente de quadros e fica CENTRALIZADA na folha, então o x inicial varia:
 #     rect = [ (11 - n) * 64 + coluna * 128 , linha * 120 , 128 , 120 ]
-# Essa fórmula reproduz exatamente os 106 `rect` de `sheets/mapa_referencia.json`
-# (há teste que confere os 106). Por isso NÃO lemos JSON em runtime e NÃO usamos
+# Essa fórmula reproduz exatamente os 114 `rect` de `sheets/mapa_referencia.json`
+# (há teste que confere os 114). Por isso NÃO lemos JSON em runtime e NÃO usamos
 # DirAccess: ambos são frágeis em build exportada (PCK).
 #
 # `reference_rect` do JSON é a posição na referência original — NUNCA usado aqui.
@@ -20,7 +20,7 @@ class_name NyxalSheet
 const SHEET_DIR := "res://characters/ranged/nyxal/sheets/"
 const CELL := Vector2i(128, 120)
 const COLUMNS := 11
-const ROWS := 16
+const ROWS := 17
 
 # Linha do chão dentro da célula: todos os quadros apoiados têm o pé em y=110.
 const FOOT_Y := 110.0
@@ -42,6 +42,10 @@ const SHEET_ROWS := [
 	["jump_shoot", 6], ["run", 11], ["run_shoot", 11], ["dash", 4],
 	["dash_shoot", 4], ["attack", 6], ["climb", 8], ["hurt", 6],
 	["kneel", 5], ["air_attack", 8], ["portraits", 5], ["projectiles", 6],
+	# Linha 17 (quadros 107-114), acrescentada pelo pacote Desligamento. Os 106
+	# quadros anteriores ficaram nas MESMAS coordenadas e com os mesmos pixels
+	# (conferido folha a folha antes da troca).
+	["death", 8],
 ]
 
 # Camadas, da mais FUNDA para a mais PRÓXIMA (ordem de desenho exigida pelo
@@ -89,9 +93,12 @@ const ANIMS := [
 	# que não pode entrar no recuo — vira anim própria.
 	["hurt",        "hurt",       [0,1,2,3,4],    15.0, false],
 	["hurt_flash",  "hurt",       [5],            10.0, false],
-	# death: NÃO há linha de morte no pacote. Subconjunto: recuo + queda de
-	# joelhos. Lacuna de arte conhecida (ver relatório).
-	["death",       "hurt",       [0, 1],         10.0, false],
+	# death ("Desligamento"): 8 quadros originais em 0,60s — impacto, recuo,
+	# braços cedem, perda de equilíbrio, joelho no chão, canhão de apoio, perda
+	# de energia, visor apagado. Mesma duração da morte provisória anterior
+	# (6 quadros a 10fps). Nunca interrompida: `_update_animation` sai cedo
+	# enquanto `is_dead`, e `died` sai no `animation_finished`.
+	["death",       "death",      [],      8.0 / 0.60, false],
 	# ── registradas e disponíveis, NÃO ligadas a mecânica nenhuma ──
 	["teleport",    "teleport",   [],             12.0, false],
 	["arrival",     "arrival",    [],             12.0, false],
@@ -102,9 +109,6 @@ const ANIMS := [
 	["portraits",   "portraits",  [],              4.0, false],
 	["projectiles", "projectiles",[],             14.0,  true],
 ]
-
-# `death` é montada com quadros de DUAS linhas; as extras entram aqui.
-const DEATH_EXTRA := [["kneel", 0], ["kneel", 1], ["kneel", 1], ["kneel", 1]]
 
 # ── Grade ───────────────────────────────────────────────────────────────────
 
@@ -177,9 +181,6 @@ static func anim_frames(anim_name: String) -> Array:
 		else:
 			for c in idx:
 				out.append([row, int(c)])
-		if anim_name == "death":
-			for e in DEATH_EXTRA:
-				out.append([e[0], int(e[1])])
 		return out
 	return []
 
