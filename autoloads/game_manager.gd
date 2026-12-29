@@ -6,6 +6,7 @@ signal stage_completed(stage_id: int)
 signal ability_unlocked(ability_id: String)
 signal ability_changed(ability_id: String)   # troca de habilidade ativa (Q/E em tempo real ou pelo menu de pausa)
 signal character_changed(character: String)
+signal armor_changed(armor: Dictionary)   # peça de armadura ganha/perdida, carga de save ou jogo novo
 signal game_over
 
 const DEFAULT_SAVE_PATH := "user://savegame.json"
@@ -78,6 +79,7 @@ func reset() -> void:
     zael_armor = {"helmet": false, "torso": false, "arms": false, "legs": false}
     zael_shot_types = ["single"]
     zael_selected_shot = "single"
+    armor_changed.emit(zael_armor)
 
 func set_active_character(character: String) -> void:
     # "nyxal" compartilha savedata/habilidades do Zael (extends Zael).
@@ -194,7 +196,10 @@ func cycle_zael_shot(dir: int = 1) -> void:
 
 func set_zael_armor(piece: String, value: bool) -> void:
     assert(piece in zael_armor, "invalid armor piece: " + piece)
+    if zael_armor[piece] == value:
+        return
     zael_armor[piece] = value
+    armor_changed.emit(zael_armor)
 
 
 func get_active_armor() -> Dictionary:
@@ -272,6 +277,7 @@ func load_game() -> bool:
     zael_armor = data.get("zael_armor", {"helmet": false, "torso": false, "arms": false, "legs": false})
     zael_shot_types = _to_string_array(data.get("zael_shot_types", ["single"]))
     zael_selected_shot = data.get("zael_selected_shot", "single")
+    armor_changed.emit(zael_armor)
     return true
 
 func has_save() -> bool:

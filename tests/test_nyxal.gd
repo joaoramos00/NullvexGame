@@ -6,19 +6,26 @@ const EXPECTED_ANIMS := [
 	"hurt", "death", "run_shoot", "jump_shoot", "dash_shoot",
 ]
 
-# Contagens finais dos frames curados em characters/ranged/nyxal/anims/.
-# Se regerar alguma anim com contagem diferente, ajustar aqui, não no loader.
+# Contagens das anims montadas das folhas modulares (ver NyxalSheet.ANIMS).
+# Se mudar a tabela de anims, ajustar aqui — não no montador.
 const EXPECTED_FRAMES := {
-	"idle": 8, "run_start": 4, "run": 8, "run_stop": 4, "jump": 4,
-	"shoot_1": 4, "shoot_2": 4, "shoot_3": 4, "dash": 1, "wall_slide": 4,
-	"hurt": 4, "death": 6, "run_shoot": 6, "jump_shoot": 4, "dash_shoot": 1,
+	"idle": 5, "run_start": 2, "run": 11, "run_stop": 2, "jump": 6,
+	"shoot_1": 3, "shoot_2": 4, "shoot_3": 6, "dash": 4, "wall_slide": 2,
+	"hurt": 5, "death": 6, "run_shoot": 11, "jump_shoot": 6, "dash_shoot": 4,
 }
+
+# Linhas da folha registradas mesmo sem estado da FSM ligado a elas.
+const EXPECTED_EXTRA_ANIMS := [
+	"teleport", "arrival", "attack", "climb", "kneel", "air_attack",
+	"portraits", "projectiles", "hurt_flash",
+]
 
 func _ready() -> void:
 	await test_nyxal_instantiates()
 	await test_nyxal_is_zael_subclass()
 	await test_nyxal_has_all_animations()
 	await test_nyxal_frame_counts()
+	await test_nyxal_registers_extra_sheet_rows()
 	print("=== All Nyxal tests passed ===")
 	get_tree().quit()
 
@@ -61,3 +68,14 @@ func test_nyxal_frame_counts() -> void:
 		assert(got == want, "anim %s: expected %d frames, got %d" % [anim, want, got])
 	n.queue_free()
 	print("PASS: test_nyxal_frame_counts")
+
+## As linhas do pacote que ainda não têm estado na FSM ficam registradas para
+## uso futuro (e para a cena de visualização), sem mudar mecânica nenhuma.
+func test_nyxal_registers_extra_sheet_rows() -> void:
+	var n = await _new_nyxal()
+	var sprite: AnimatedSprite2D = n.get_node("AnimatedSprite2D")
+	var got: PackedStringArray = sprite.sprite_frames.get_animation_names()
+	for anim in EXPECTED_EXTRA_ANIMS:
+		assert(anim in got, "missing sheet row animation: %s (got %s)" % [anim, got])
+	n.queue_free()
+	print("PASS: test_nyxal_registers_extra_sheet_rows")
