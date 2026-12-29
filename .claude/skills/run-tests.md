@@ -107,12 +107,36 @@ falhar (padrão `_fail` + `print("FAIL: ...")` + `get_tree().quit(1)` de `tests/
   seguintes podem nem rodar, e o marcador final ainda sai com exit 0. "Exit 0 + PASS no fim + um
   Assertion failed" é justamente a assinatura de um teste quebrado (aconteceu em
   `test_ability_gate` e `test_ability_ammo`, desde convertidos para o padrão `FAIL:`).
-  - Assertion failed que o próprio teste PROVOCA num caminho negativo declarado (pré-existente em
-    `test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`, `test_stage_bot`,
-    `test_stage_controller`, `test_zael`) — não é FAIL. Confira a linha citada: tem de ser o assert
-    do código sob teste reagindo a entrada inválida de propósito, não uma asserção do teste.
+  - **A antiga isenção para `test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`,
+    `test_stage_bot`, `test_stage_controller` e `test_zael` era FALSA** e foi removida. Esta skill
+    dizia que o Assertion failed desses sete era "caminho negativo declarado de propósito". Não era:
+    os sete estavam medindo um jogo que mudou debaixo deles (HP do grunt, fade assíncrono da morte,
+    HUD redesenhada, menu de pausa com botão permanente, `_HitboxView` reescrita, contagem de
+    quadros do Zael) e a isenção escrita aqui foi justamente o que deixou isso apodrecer sem
+    ninguém olhar. Os sete foram convertidos para `TestHarness`.
   - Assertion failed em qualquer outro lugar → tratar como FAIL mesmo com exit 0, e converter o
-    teste para o padrão `_fail`/`FAIL:`/`quit(1)` antes de confiar no resultado.
+    teste para `TestHarness` (abaixo) antes de confiar no resultado.
+
+## `TestHarness` — o padrão novo
+
+`tests/test_harness.gd` (`class_name TestHarness`) é a base das cenas de teste convertidas.
+Um teste que herda dela **sai com código 1 se qualquer check falhou**, então nela o veredito é o
+CÓDIGO DE SAÍDA e nada mais:
+
+```bash
+godot4 --headless --path . res://tests/test_hud.tscn; echo $?
+```
+
+- `check(cond, msg)` conta em vez de abortar, e devolve a condição (`if check(x != null, "..."):`
+  para só então tocar em `x`, já que um check que falha NÃO interrompe a função).
+- `check_eq(got, want, msg)` mostra o valor obtido na falha — é o que torna "FAIL: hp certo"
+  investigável.
+- `finish("<Suite>")` imprime `=== <Suite>: N passed, M failed ===`, mais uma linha
+  `TEST FAILURE em <Suite>` quando há falha, e sai com o código certo.
+
+Já herdam de `TestHarness`: `test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`,
+`test_stage_bot`, `test_stage_controller`, `test_zael`. Ao mexer em qualquer outra cena de teste,
+converta-a também em vez de acrescentar mais um `assert` + `print("ALL TESTS PASSED")`.
 
 ## Formato de Reporte
 

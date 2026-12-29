@@ -56,6 +56,24 @@ godot4 --headless --path . res://tests/bot/stage_geom.tscn -- --geom=NN
 
 **Importante:** Testes usam `extends Node` + `.tscn` associada. NÃO usar `extends SceneTree` — esse modo não carrega autoloads do projeto.
 
+### `TestHarness` — por que o veredito é o código de saída
+
+Em GDScript um `assert` que falha aborta SÓ a função atual: a execução volta pro chamador e segue.
+Teste escrito como `_ready(): test_a(); test_b(); print("ALL TESTS PASSED")` portanto **imprime
+"ALL TESTS PASSED" com asserts falhando, e sai com código 0**. Sete suítes apodreceram assim —
+o jogo mudou (HP do grunt base virou 2, a morte do player ganhou fade assíncrono, a HUD foi
+redesenhada, o menu de pausa ganhou botão permanente, a `_HitboxView` foi reescrita, a contagem de
+quadros do Zael mudou) e ninguém viu, porque a saída continuava dizendo que estava tudo bem. A
+skill `run-tests` chegou a registrar esses sete como "caminho negativo declarado de propósito",
+isentando-os — era falso, e foi o que selou o silêncio.
+
+`tests/test_harness.gd` (`class_name TestHarness`) conserta isso: `check(cond, msg)` /
+`check_eq(got, want, msg)` contam em vez de abortar, e `finish("<Suite>")` sai com **código 1** se
+algo falhou. Um teste que herda dela se julga por `echo $?`, não pelo que imprimiu. Já convertidos:
+`test_enemy_base`, `test_hud`, `test_img_debug`, `test_pause_menu`, `test_stage_bot`,
+`test_stage_controller`, `test_zael`. Ao mexer numa cena de teste antiga, converta em vez de
+acrescentar mais um `assert`.
+
 ---
 
 ## Estado Atual

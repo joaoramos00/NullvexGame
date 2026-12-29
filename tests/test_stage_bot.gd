@@ -1,23 +1,23 @@
 # tests/test_stage_bot.gd
-extends Node
-
-var _passed := 0
-var _failed := 0
+extends TestHarness
 
 func _ready() -> void:
 	_test_walk_to_completion()
 	_test_screenshot_completes()
 	_test_dist_to_goal()
-	_print_results()
-	get_tree().quit()
+	finish("StageBot")
 
 func _assert(cond: bool, msg: String) -> void:
-	if cond: _passed += 1; print("  PASS: " + msg)
-	else:    _failed += 1; print("  FAIL: " + msg)
+	check(cond, msg)
 
+## O player de mentira precisa ser um CharacterBase de verdade: o
+## `_physics_process` do bot ganhou detecção de morte e lê `_player.is_dead`
+## todo frame. Com um `CharacterBody2D` pelado isso estourava
+## ("Invalid access to property 'is_dead'") DEPOIS dos checks passarem — a
+## suíte dizia "0 failed" e mesmo assim sujava o log com SCRIPT ERROR.
 func _make_bot_with_player() -> Node:
 	var bot: Node = preload("res://tests/bot/stage_bot.gd").new()
-	var p := CharacterBody2D.new()
+	var p: CharacterBase = load("res://characters/base/character_base.tscn").instantiate()
 	p.add_to_group("player")
 	add_child(p)
 	bot._player = p
@@ -48,5 +48,4 @@ func _test_dist_to_goal() -> void:
 	_assert(absf(d - 500.0) < 0.5, "_dist_to_goal de walk_to = |alvo - x|")
 	bot._player.queue_free(); bot.queue_free()
 
-func _print_results() -> void:
-	print("\n=== %d passed, %d failed ===" % [_passed, _failed])
+
