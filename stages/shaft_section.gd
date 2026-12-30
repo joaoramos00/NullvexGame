@@ -36,7 +36,7 @@ const STRIP_INSET   := 32.0    # meio tile de recuo no canto EXTERNO do baffle
 const STRIP_DROP    := 57.0    # base embutida na rocha (offset de playtest)
 const CRUMBLE_T     := 32.0    # espessura do crumble
 const _TS           := 64.0    # tile no mundo
-const _SRC          := 32.0    # tile no PNG
+const _HALF         := TileAtlas.WORLD_HALF   # meia célula DE MUNDO (deslocamento)
 const CAM_MARGIN_X  := 126.0   # área de câmera excede o envelope (700 vs 448 na fase 01)
 const TOP_BAND_H    := 64.0    # faixa do detector de topo, no alto da boca
 const FILL_OUTSIDE  := 320.0   # rocha de preenchimento fora das paredes externas
@@ -472,21 +472,27 @@ func _draw_crumbles() -> void:
 # Uma fileira de crosta (32px de colisão, arte de 64 começando 32px acima — a
 # mesma regra de offset do `_draw_wall_plat`), com ponta arredondada nos DOIS
 # lados: o crumble é pouso avulso no meio do vão, sem parede atrás.
+## Lado da célula na textura deste shaft: 64 na V06, 32 no legado.
+## Era a const `_SRC = 32`, que misturava isto com a meia célula de MUNDO
+## (`_HALF`, sempre 32). Ver stages/tile_atlas.gd.
+func _src() -> float:
+	return TileAtlas.cell_size(tileset)
+
 func _draw_crumble_tiles(cx: float, top_y: float, w: float) -> void:
 	var x0: float = cx - w * 0.5
 	var cols: int = int(round(w / _TS))
-	var dy: float = top_y - _SRC
-	var straight := Vector2(3.0 * _SRC, 0.0)
-	var cap_left  := Vector2(1.0 * _SRC, 3.0 * _SRC)   # = cap externo do baffle "R"
+	var dy: float = top_y - _HALF
+	var straight := Vector2(3.0 * _src(), 0.0)
+	var cap_left  := Vector2(1.0 * _src(), 3.0 * _src())   # = cap externo do baffle "R"
 	var cap_right := Vector2(0.0, 0.0)                 # = cap externo do baffle "L"
 	for c in cols:
 		var dx: float = x0 + c * _TS
 		var src_l: Vector2 = cap_left if c == 0 else straight
 		draw_texture_rect_region(tileset, Rect2(dx, dy, _TS * 0.5, _TS),
-			Rect2(src_l, Vector2(_SRC * 0.5, _SRC)))
+			Rect2(src_l, Vector2(_src() * 0.5, _src())))
 		var src_r: Vector2 = cap_right if c == cols - 1 else straight
 		draw_texture_rect_region(tileset, Rect2(dx + _TS * 0.5, dy, _TS * 0.5, _TS),
-			Rect2(src_r + Vector2(_SRC * 0.5, 0.0), Vector2(_SRC * 0.5, _SRC)))
+			Rect2(src_r + Vector2(_src() * 0.5, 0.0), Vector2(_src() * 0.5, _src())))
 
 func _draw_outside_fill() -> void:
 	if outside_fill <= 0.0:
@@ -504,7 +510,7 @@ func _fill_rect(rect: Rect2) -> void:
 		while x < rect.end.x:
 			var dw := minf(_TS, rect.end.x - x)
 			draw_texture_rect_region(tileset, Rect2(x, y, dw, dh),
-				Rect2(2.0 * _SRC, 1.0 * _SRC, _SRC * dw / _TS, _SRC * dh / _TS))
+				Rect2(2.0 * _src(), 1.0 * _src(), _src() * dw / _TS, _src() * dh / _TS))
 			x += _TS
 		y += _TS
 
@@ -522,10 +528,10 @@ func _draw_walls() -> void:
 				shaft_rect.position.y, "L")
 
 func _draw_wall_face(face_x: float, y0: float, y1: float, side: String) -> void:
-	var face_src := Rect2(3.0 * _SRC, 2.0 * _SRC, _SRC, _SRC) if side == "L" \
-			else Rect2(1.0 * _SRC, 0.0, _SRC, _SRC)
-	var fx: float = face_x - 32.0
-	var slice_x: float = face_x - _TS if side == "L" else face_x + 32.0
+	var face_src := Rect2(3.0 * _src(), 2.0 * _src(), _src(), _src()) if side == "L" \
+			else Rect2(1.0 * _src(), 0.0, _src(), _src())
+	var fx: float = face_x - _HALF
+	var slice_x: float = face_x - _TS if side == "L" else face_x + _HALF
 	# Células no grid global de 64, com clip nas pontas: junções (topos ≡ 32 mod 64)
 	# caem exatas na grade.
 	var yc: float = floorf(y0 / _TS) * _TS
@@ -533,21 +539,21 @@ func _draw_wall_face(face_x: float, y0: float, y1: float, side: String) -> void:
 		var seg_top: float = maxf(yc, y0)
 		var seg_bot: float = minf(yc + _TS, y1)
 		if seg_bot > seg_top:
-			var v0: float = (seg_top - yc) / _TS * _SRC
-			var sh: float = (seg_bot - seg_top) / _TS * _SRC
+			var v0: float = (seg_top - yc) / _TS * _src()
+			var sh: float = (seg_bot - seg_top) / _TS * _src()
 			draw_texture_rect_region(tileset, Rect2(fx, seg_top, _TS, seg_bot - seg_top),
-				Rect2(face_src.position + Vector2(0.0, v0), Vector2(_SRC, sh)))
-			draw_texture_rect_region(tileset, Rect2(slice_x, seg_top, 32.0, seg_bot - seg_top),
-				Rect2(2.0 * _SRC + 8.0, 1.0 * _SRC + v0, _SRC * 0.5, sh))
+				Rect2(face_src.position + Vector2(0.0, v0), Vector2(_src(), sh)))
+			draw_texture_rect_region(tileset, Rect2(slice_x, seg_top, _HALF, seg_bot - seg_top),
+				Rect2(2.0 * _src() + _src() * 0.25, 1.0 * _src() + v0, _src() * 0.5, sh))
 		yc += _TS
 
 # Junção côncava substituindo o tile de face: esq (2,0)/(3,1); dir (1,1)/(2,2).
 func _draw_wall_junction(face_x: float, side: String, top: float, bottom: float) -> void:
-	var fx: float = face_x - 32.0
-	var t_src := Vector2(2.0 * _SRC, 0.0) if side == "L" else Vector2(1.0 * _SRC, 1.0 * _SRC)
-	var b_src := Vector2(3.0 * _SRC, 1.0 * _SRC) if side == "L" else Vector2(2.0 * _SRC, 2.0 * _SRC)
-	draw_texture_rect_region(tileset, Rect2(fx, top - 32.0, _TS, _TS), Rect2(t_src, Vector2(_SRC, _SRC)))
-	draw_texture_rect_region(tileset, Rect2(fx, bottom - 32.0, _TS, _TS), Rect2(b_src, Vector2(_SRC, _SRC)))
+	var fx: float = face_x - _HALF
+	var t_src := Vector2(2.0 * _src(), 0.0) if side == "L" else Vector2(1.0 * _src(), 1.0 * _src())
+	var b_src := Vector2(3.0 * _src(), 1.0 * _src()) if side == "L" else Vector2(2.0 * _src(), 2.0 * _src())
+	draw_texture_rect_region(tileset, Rect2(fx, top - _HALF, _TS, _TS), Rect2(t_src, Vector2(_src(), _src())))
+	draw_texture_rect_region(tileset, Rect2(fx, bottom - _HALF, _TS, _TS), Rect2(b_src, Vector2(_src(), _src())))
 
 func _draw_foothold(wall_x: float, cy: float, side: String, h: float) -> void:
 	var x: float = wall_x if side == "L" else wall_x - FOOTHOLD_D
@@ -593,28 +599,28 @@ func _draw_wall_plat(side: String, top: float) -> void:
 	var x0: float = xl if side == "L" else xr - plat_depth
 	var cols := int(plat_depth / _TS)
 	for row in 2:
-		var dy: float = top - _SRC + row * _TS
-		var straight := Vector2(3.0 * _SRC, 0.0) if row == 0 else Vector2(1.0 * _SRC, 2.0 * _SRC)
+		var dy: float = top - _HALF + row * _TS
+		var straight := Vector2(3.0 * _src(), 0.0) if row == 0 else Vector2(1.0 * _src(), 2.0 * _src())
 		var cap: Vector2
 		if side == "L":
-			cap = Vector2(0.0, 0.0) if row == 0 else Vector2(3.0 * _SRC, 3.0 * _SRC)
+			cap = Vector2(0.0, 0.0) if row == 0 else Vector2(3.0 * _src(), 3.0 * _src())
 		else:
-			cap = Vector2(1.0 * _SRC, 3.0 * _SRC) if row == 0 else Vector2(0.0, 2.0 * _SRC)
+			cap = Vector2(1.0 * _src(), 3.0 * _src()) if row == 0 else Vector2(0.0, 2.0 * _src())
 		for c in cols:
 			var dx: float = x0 + c * _TS
 			var outer: bool = (c == cols - 1) if side == "L" else (c == 0)
 			if not outer:
 				draw_texture_rect_region(tileset, Rect2(dx, dy, _TS, _TS),
-					Rect2(straight, Vector2(_SRC, _SRC)))
+					Rect2(straight, Vector2(_src(), _src())))
 				continue
 			if side == "L":
 				draw_texture_rect_region(tileset, Rect2(dx, dy, _TS * 0.5, _TS),
-					Rect2(straight + Vector2(_SRC * 0.5, 0.0), Vector2(_SRC * 0.5, _SRC)))
+					Rect2(straight + Vector2(_src() * 0.5, 0.0), Vector2(_src() * 0.5, _src())))
 				draw_texture_rect_region(tileset, Rect2(dx + _TS * 0.5, dy, _TS * 0.5, _TS),
-					Rect2(cap, Vector2(_SRC * 0.5, _SRC)))
+					Rect2(cap, Vector2(_src() * 0.5, _src())))
 			else:
 				draw_texture_rect_region(tileset, Rect2(dx - _TS * 0.5, dy, _TS, _TS),
-					Rect2(cap, Vector2(_SRC, _SRC)))
+					Rect2(cap, Vector2(_src(), _src())))
 				draw_texture_rect_region(tileset, Rect2(dx + _TS * 0.5, dy, _TS * 0.5, _TS),
-					Rect2(straight, Vector2(_SRC * 0.5, _SRC)))
+					Rect2(straight, Vector2(_src() * 0.5, _src())))
 	_draw_wall_junction(xl if side == "L" else xr, side, top, top + PLAT_T)

@@ -1,7 +1,9 @@
 extends Node
 
 const _TS := 64
-const _SRC_TS := 32
+# Meia célula DE MUNDO — é o deslocamento que `_draw_platform_tiles` aplica na
+# última coluna. Não é o tamanho da célula de origem (que na V06 virou 64).
+const _HALF := 32.0
 
 func _ready() -> void:
 	var stage_scene: PackedScene = load("res://stages/stage_00/stage_00.tscn")
@@ -62,7 +64,6 @@ func _dump_draw_lastcol(rect: Rect2) -> void:
 	# Replica EXATAMENTE a lógica corrigida de _draw_platform_tiles para a última
 	# coluna e confere que nenhum desenho ultrapassa a borda da colisão.
 	var ts := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var coll_right: float = rect.position.x + rect.size.x
 	var max_draw_x := -INF
@@ -74,7 +75,7 @@ func _dump_draw_lastcol(rect: Rect2) -> void:
 		max_draw_x = maxf(max_draw_x, gx + gw)
 
 	# tile principal da última coluna (com guarda dw>0)
-	var dx_main: float = rect.position.x + (cols - 1) * ts + src_ts
+	var dx_main: float = rect.position.x + (cols - 1) * ts + _HALF
 	var dw_main: float = minf(ts, coll_right - dx_main)
 	if dw_main > 0.0:
 		max_draw_x = maxf(max_draw_x, dx_main + dw_main)

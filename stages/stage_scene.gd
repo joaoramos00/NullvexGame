@@ -4,7 +4,10 @@ const ZAEL_SCENE := preload("res://characters/ranged/zael.tscn")
 const NYXAL_SCENE := preload("res://characters/ranged/nyxal/nyxal.tscn")
 
 const _TS     := 64   # tamanho de destino no mundo (game units)
-const _SRC_TS := 32   # tamanho do tile no PNG (pixels)
+const _SRC_TS := 32   # LEGADO: célula de 32px (lava, vidro, efeitos que seguem em 128×128)
+# Meia célula NO MUNDO. Era escrita como `_SRC_TS` porque os dois valiam 32; os
+# tilesets V06 (célula de origem 64px) separaram os papéis. Ver stages/tile_atlas.gd.
+const _HALF   := TileAtlas.WORLD_HALF
 
 @export var platform_color: Color = Color(0.35, 0.35, 0.35)
 
@@ -15,6 +18,10 @@ var _zone_tilesets: Array[Texture2D] = []
 # per-frame inside _draw() drops the reference each frame; on web (WebGL2) the
 # GPU re-upload can't keep up with that churn and the texture renders pure white.
 var _override_tex_cache: Dictionary = {}
+# Encaixes: catálogo (TerrainLinks) e o mapa célula→lados, montado uma vez.
+var _links: TerrainLinks = null
+var _link_sides: Dictionary = {}       # Vector2i(célula de mundo) → {"R": true, ...}
+var _link_conflicts: Array = []        # células com mais de um lado (não tratadas)
 var _zone_min: float = 0.0
 var _zone_max: float = 1.0
 var _zone_use_y: bool = false
@@ -219,12 +226,51 @@ func _draw() -> void:
 			else:
 				draw_rect(rect, platform_color)
 
+# ─── Encaixes entre terrenos (terrain_links) ─────────────────────────────────
+# Quando duas peças de MATERIAIS DIFERENTES se tocam, a célula de cada lado da
+# divisão troca de textura pela variante de junta: A.R na última coluna de A e
+# B.L na primeira de B (horizontal), A.D e B.U (vertical). A variante é a folha
+# inteira — só a textura muda, o índice da célula e o destino continuam iguais.
+#
+# Estes quatro ganchos são o ÚNICO ponto onde isso entra no desenho. Cada um
+# devolve a textura a usar naquela célula: a base, quando não há junta.
+# O mapa de contatos é montado uma vez por fase (_build_terrain_links), nunca
+# varrido por quadro.
+
+func _fill_tex(tex: Texture2D, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, Vector2i(2, 1), dx, dy)
+
+func _platform_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+func _room_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+func _fp_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+## Resolve a textura de uma célula desenhada em (dx,dy): devolve a variante de
+## junta quando aquela célula fica na divisa com outro material, senão a base.
+func _linked_tex(tex: Texture2D, _cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	if _links == null or _link_sides.is_empty():
+		return tex
+	var key := Vector2i(floori(dx / _TS), floori((dy + _HALF) / _TS))
+	var entry: Dictionary = _link_sides.get(key, {})
+	if entry.is_empty():
+		return tex
+	# Uma célula só pode receber UMA variante. Quando o contato é em T, cruzado
+	# ou pede dois lados ao mesmo tempo, o pacote não cobre o caso: fica a base
+	# dos dois lados e a ocorrência vai para o relatório (_link_conflicts).
+	if entry.size() > 1:
+		return tex
+	var side: String = entry.keys()[0]
+	var variant := _links.variant(tex, side)
+	return variant if variant != null else tex
+
 func _draw_fill_tiles(rect: Rect2, tex: Texture2D) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var rows := ceili(rect.size.y / ts)
-	var src := Rect2(2 * src_ts, 1 * src_ts, src_ts, src_ts)
 	for row in rows:
 		for col in cols:
 			var dx := rect.position.x + col * ts
@@ -232,19 +278,18 @@ func _draw_fill_tiles(rect: Rect2, tex: Texture2D) -> void:
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
 			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				Rect2(src.position, Vector2(src_ts * dw / ts, src_ts * dh / ts)))
+				TileAtlas.region(_fill_tex(tex, dx, dy), 2, 1, dw, dh))
 
 func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = PackedFloat32Array(),
 		skip_holes: PackedFloat32Array = PackedFloat32Array()) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var phys_rows := ceili(rect.size.y / ts)
 	var rows := maxi(phys_rows, 7 if phys_rows >= 2 else 0)
 	for row in rows:
 		for col in cols:
 			var dx := rect.position.x + col * ts
-			var dy := rect.position.y + row * ts - src_ts
+			var dy := rect.position.y + row * ts - TileAtlas.WORLD_HALF
 			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) if row < phys_rows else float(ts)
 			var dw := minf(float(ts), rect.position.x + rect.size.x - dx)
 			var cxw := dx + ts * 0.5
@@ -256,12 +301,12 @@ func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = P
 			var pit := _pit_tile_at(cxw, row, holes)
 			if pit.x >= 0:
 				draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-					Rect2(pit.x * src_ts, pit.y * src_ts, src_ts * dw / ts, src_ts * dh / ts))
+					TileAtlas.region_v(tex, pit, dw, dh))
 				continue
-			var tx := (3 * src_ts) if row == 0 else (2 * src_ts)   # piso normal: topo (3,0), corpo (2,1)
-			var ty := 0 if row == 0 else src_ts
+			# piso normal: topo (3,0) na primeira linha, corpo (2,1) abaixo
+			var cell := Vector2i(3, 0) if row == 0 else Vector2i(2, 1)
 			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				Rect2(tx, ty, src_ts * dw / ts, src_ts * dh / ts))
+				TileAtlas.region_v(tex, cell, dw, dh))
 
 func _in_hole(cxw: float, holes: PackedFloat32Array) -> bool:
 	for i in holes.size():
@@ -286,7 +331,6 @@ func _pit_tile_at(cxw: float, row: int, holes: PackedFloat32Array) -> Vector2i:
 
 func _draw_platform_tiles(rect: Rect2, tex: Texture2D, min_rows: int = 7) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var phys_rows := ceili(rect.size.y / ts)
 	var rows := maxi(phys_rows, min_rows if phys_rows >= 2 else 0)
@@ -294,36 +338,39 @@ func _draw_platform_tiles(rect: Rect2, tex: Texture2D, min_rows: int = 7) -> voi
 		for col in cols:
 			var tile := _tile_at(col, cols, row, rows)
 			var dx := rect.position.x + col * ts
-			var dy := rect.position.y + row * ts - src_ts
+			var dy := rect.position.y + row * ts - TileAtlas.WORLD_HALF
 			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) if row < phys_rows else float(ts)
+			# Meia célula nas pontas tapa a costura entre peças vizinhas.
+			# 32 e ts/2 aqui são MUNDO; TileAtlas converte para a origem certa.
 			if cols > 1:
 				var fill := _gap_fill_tile(row, rows)
 				if col == 0:
-					dx -= src_ts
+					dx -= TileAtlas.WORLD_HALF
 					draw_texture_rect_region(tex,
 						Rect2(rect.position.x + ts / 2.0, dy, ts / 2.0, dh),
-						Rect2(fill.x * src_ts, fill.y * src_ts, src_ts / 2, src_ts))
+						TileAtlas.region_v(tex, fill, ts / 2.0, TileAtlas.WORLD_TS))
 				elif col == cols - 1:
-					dx += src_ts
+					dx += TileAtlas.WORLD_HALF
 					draw_texture_rect_region(tex,
 						Rect2(rect.position.x + (cols - 1) * ts, dy, ts / 2.0, dh),
-						Rect2(fill.x * src_ts + src_ts / 2, fill.y * src_ts, src_ts / 2, src_ts))
+						TileAtlas.region_v(tex, fill, ts / 2.0, TileAtlas.WORLD_TS,
+							TileAtlas.WORLD_HALF, 0.0))
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
-			var src := Rect2(tile.x * src_ts, tile.y * src_ts, src_ts * dw / ts, src_ts * dh / ts)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh), src)
+			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(_platform_tex(tex, tile, dx, dy), tile, dw, dh))
 
 func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool = false, override_tex: Texture2D = null) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var tex: Texture2D = override_tex if override_tex != null else _get_zone_tileset(rect.get_center())
 	if tex == null:
 		return
 	var base_xs := 0
 	var base_ys := 0
-	if   piece_name.ends_with("_Floor"):                                      base_ys = -src_ts
-	elif piece_name.ends_with("_Ceil"):                                       base_ys =  src_ts
-	elif piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):   base_xs =  src_ts
-	elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):   base_xs = -src_ts
+	# Deslocamentos de MUNDO (meia célula), não de origem — ver TileAtlas.
+	if   piece_name.ends_with("_Floor"):                                      base_ys = -_HALF
+	elif piece_name.ends_with("_Ceil"):                                       base_ys =  _HALF
+	elif piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):   base_xs =  _HALF
+	elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):   base_xs = -_HALF
 	var cols := ceili(rect.size.x / ts)
 	var rows := ceili(rect.size.y / ts)
 	for row in rows:
@@ -334,7 +381,7 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			var is_bottom := row == 0
 			var tile: Vector2i
 			if piece_name.ends_with("_Ceil"):
-				# base_ys=+src_ts desloca row=1 para fora do rect (dh=0); só row=0 visível.
+				# base_ys=+_HALF desloca row=1 para fora do rect (dh=0); só row=0 visível.
 				if is_left:        tile = Vector2i(3, 3)   # canto inf-dir
 				elif is_right:     tile = Vector2i(0, 2)   # canto inf-esq
 				else:              tile = Vector2i(1, 2)   # face de teto
@@ -351,17 +398,17 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			var tx := base_xs
 			var ty := base_ys
 			if piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):
-				if is_bottom:   ty =  src_ts
-				elif is_top:    ty = -src_ts
+				if is_bottom:   ty =  _HALF
+				elif is_top:    ty = -_HALF
 			elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):
-				if is_bottom:   ty =  src_ts
-				elif is_top:    ty = -src_ts
+				if is_bottom:   ty =  _HALF
+				elif is_top:    ty = -_HALF
 			var dx := rect.position.x + col * ts + tx
 			var dy := rect.position.y + row * ts + ty
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
-			var src := Rect2(float(tile.x) * src_ts, float(tile.y) * src_ts, src_ts * dw / ts, src_ts * dh / ts)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh), src)
+			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(_room_tex(tex, tile, dx, dy), tile, dw, dh))
 
 func _gap_fill_tile(row: int, rows: int) -> Vector2i:
 	if row == 0:        return Vector2i(3, 0)  # TOP — linha visual superior
@@ -443,17 +490,17 @@ func _draw_fp_node(node: Node) -> void:
 	var gx: float = p["left_x"]
 	var gy: float = float(p["surface_y"]) - er * _TS   # topo da grade (topo da plataforma)
 	var ts := _TS
-	var src := _SRC_TS
 	for r in total_r:
 		for c in total_c:
 			if not _fp_solid(c, r, lc, pc, er, total_c, total_r, hole):
 				continue
 			var t := _fp_tile(c, r, lc, pc, er, total_c, total_r, hole)
 			var dx := gx + c * ts
-			var dy := gy + r * ts - src   # alinha face sólida superior com a colisão
+			# meia célula de MUNDO: alinha a face sólida superior com a colisão
+			var dy := gy + r * ts - _HALF
 			draw_texture_rect_region(tex,
 				Rect2(dx, dy, ts, ts),
-				Rect2(t.x * src, t.y * src, src, src))
+				TileAtlas.region_v(_fp_tex(tex, t, dx, dy), t, ts, ts))
 
 # Debug: ?zone=N spawna o player direto no início de uma zona (calibração do bot).
 # Cada cena define suas zonas em _zone_spawn(); base retorna ZERO (sem spawn).

@@ -6,7 +6,8 @@ const NYXAL_SCENE  := preload("res://characters/ranged/nyxal/nyxal.tscn")
 const _TILESET     := preload("res://stages/stage_00/Stage_00T.png")
 const _GLASS_TEX   := preload("res://stages/stage_00/stage_00_glass.png")
 const _TS          := 64  # tamanho de destino no mundo
-const _SRC_TS      := 32  # tamanho real do tile no PNG
+const _SRC_TS      := 32  # LEGADO: célula de 32px (vidro e afins em 128×128)
+const _HALF        := TileAtlas.WORLD_HALF  # meia célula DE MUNDO (deslocamento)
 const _DOOR_TEX    := preload("res://stages/door_pixellab.png")
 const _GRUNT_SCENE := preload("res://characters/enemies/enemy_base.tscn")
 const _FLYER_SCENE := preload("res://characters/enemies/enemy_flyer.tscn")
@@ -811,9 +812,8 @@ func _draw_z3_debug() -> void:
 
 func _draw_glass_panels() -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
-	var lat_src  := Rect2(1 * src_ts, 0 * src_ts, src_ts, src_ts)  # tile (1,0) — lateral
-	var fill_src := Rect2(2 * src_ts, 1 * src_ts, src_ts, src_ts)  # tile (2,1) — centro
+	var lat_src  := TileAtlas.region(_GLASS_TEX, 1, 0, ts, ts)  # tile (1,0) — lateral
+	var fill_src := TileAtlas.region(_GLASS_TEX, 2, 1, ts, ts)  # tile (2,1) — centro
 
 	# Teto elevado Z3/Corr3 em y=80 — 20 tiles × 64px (y=-1152 até y=128)
 	var col_rows := 20
@@ -938,10 +938,9 @@ func _draw_zone1_ceiling() -> void:
 
 
 func _draw_raw_tile(tile: Vector2i, dx: float, dy: float) -> void:
-	var src_ts := _SRC_TS
 	draw_texture_rect_region(_TILESET,
 		Rect2(dx, dy, _TS, _TS),
-		Rect2(float(tile.x) * src_ts, float(tile.y) * src_ts, src_ts, src_ts))
+		TileAtlas.region_v(_TILESET, tile, _TS, _TS))
 
 func _draw_platforms() -> void:
 	for child in get_children():
@@ -998,7 +997,6 @@ func _draw_boss_room() -> void:
 	if not (lwall and rwall and ceil_n and floor_n):
 		return
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var left   := lwall.position.x - ts * 0.5
 	var right  := rwall.position.x + ts * 0.5
 	var top    := ceil_n.position.y - ts * 0.5
@@ -1032,31 +1030,30 @@ func _draw_boss_room() -> void:
 			# do boss fica meio tile abaixo do corredor e o personagem parece flutuar.
 			var tx := 0
 			var ty := 0
-			if   is_t and is_l:     tile = Vector2i(3, 1); tx =  src_ts; ty =  src_ts   # canto sup-esq
-			elif is_t and is_r:     tile = Vector2i(2, 2); tx = -src_ts; ty =  src_ts   # canto sup-dir
-			elif bl_is_floor:       tile = Vector2i(3, 0);              ty = -src_ts    # chão rente à porta (sem canto)
-			elif is_b and is_l:     tile = Vector2i(2, 0); tx =  src_ts; ty = -src_ts   # canto inf-esq
-			elif is_b and is_r:     tile = Vector2i(1, 1); tx = -src_ts; ty = -src_ts   # canto inf-dir
-			elif is_t:              tile = Vector2i(1, 2);              ty =  src_ts    # teto
-			elif is_b:              tile = Vector2i(3, 0);              ty = -src_ts    # chão
-			elif is_l:              tile = Vector2i(3, 2); tx =  src_ts                 # parede esquerda
-			else:                   tile = Vector2i(1, 0); tx = -src_ts                 # parede direita
+			if   is_t and is_l:     tile = Vector2i(3, 1); tx =  _HALF; ty =  _HALF   # canto sup-esq
+			elif is_t and is_r:     tile = Vector2i(2, 2); tx = -_HALF; ty =  _HALF   # canto sup-dir
+			elif bl_is_floor:       tile = Vector2i(3, 0);              ty = -_HALF    # chão rente à porta (sem canto)
+			elif is_b and is_l:     tile = Vector2i(2, 0); tx =  _HALF; ty = -_HALF   # canto inf-esq
+			elif is_b and is_r:     tile = Vector2i(1, 1); tx = -_HALF; ty = -_HALF   # canto inf-dir
+			elif is_t:              tile = Vector2i(1, 2);              ty =  _HALF    # teto
+			elif is_b:              tile = Vector2i(3, 0);              ty = -_HALF    # chão
+			elif is_l:              tile = Vector2i(3, 2); tx =  _HALF                 # parede esquerda
+			else:                   tile = Vector2i(1, 0); tx = -_HALF                 # parede direita
 			var dx := left + col * ts + tx
 			var dy := top + row * ts + ty
 			draw_texture_rect_region(_TILESET,
 				Rect2(dx, dy, ts, ts),
-				Rect2(tile.x * src_ts, tile.y * src_ts, src_ts, src_ts))
+				TileAtlas.region_v(_TILESET, tile, _TS, _TS))
 
 func _draw_platform_tiles(rect: Rect2, tex: Texture2D, modulate: Color = Color.WHITE) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var rows := ceili(rect.size.y / ts)
 	for row in rows:
 		for col in cols:
 			var tile := _tile_at(col, cols, row, rows)
 			var dx := rect.position.x + col * ts
-			var dy := rect.position.y + row * ts - src_ts  # alinha face sólida com física
+			var dy := rect.position.y + row * ts - _HALF  # alinha face sólida com física
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
 			# Preenche as bordas com meia-tile sólida. NÃO REMOVER para piso reto:
 			# os tiles de canto (0,0)/(1,3) têm ~metade transparente (chanfro); sem este
@@ -1065,12 +1062,12 @@ func _draw_platform_tiles(rect: Rect2, tex: Texture2D, modulate: Color = Color.W
 			if cols > 1:
 				var fill := _gap_fill_tile(row, rows)
 				if col == 0:
-					dx -= src_ts
+					dx -= _HALF
 					draw_texture_rect_region(tex,
 						Rect2(rect.position.x + ts / 2.0, dy, ts / 2.0, dh),
-						Rect2(fill.x * src_ts, fill.y * src_ts, src_ts / 2, src_ts), modulate)
+						TileAtlas.region_v(tex, fill, ts / 2.0, ts), modulate)
 				elif col == cols - 1:
-					dx += src_ts
+					dx += _HALF
 					# Clampa o gap-fill à borda real da colisão. Para pisos cuja largura
 					# NÃO é múltiplo de 64 com sobra pequena (<32px), a meia-tile de
 					# preenchimento ultrapassava a colisão e criava um trecho visível sem
@@ -1080,11 +1077,11 @@ func _draw_platform_tiles(rect: Rect2, tex: Texture2D, modulate: Color = Color.W
 					if gw > 0.0:
 						draw_texture_rect_region(tex,
 							Rect2(gx, dy, gw, dh),
-							Rect2(fill.x * src_ts + src_ts / 2, fill.y * src_ts, src_ts * gw / ts, src_ts), modulate)
+							TileAtlas.region_v(tex, fill, gw, ts, _HALF, 0.0), modulate)
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			if dw <= 0.0:
 				continue  # tile principal ultrapassaria a colisão (sobra pequena) — não desenha
-			var src := Rect2(tile.x * src_ts, tile.y * src_ts, src_ts * dw / ts, src_ts * dh / ts)
+			var src := TileAtlas.region_v(tex, tile, dw, dh)
 			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh), src, modulate)
 
 func _gap_fill_tile(row: int, rows: int) -> Vector2i:
@@ -1138,7 +1135,6 @@ func _draw_fp_node(node: Node) -> void:
 	var total_c: int = lc + pc + rc
 	var total_r: int = er + dr
 	var ts := _TS
-	var src := _SRC_TS
 	var gx: float = p["left_x"]
 	var gy: float = float(p["surface_y"]) - er * ts   # topo da grade (topo da plataforma)
 	var surface_right: float = gx + float(p.get("surface_w", total_c * ts))
@@ -1148,7 +1144,8 @@ func _draw_fp_node(node: Node) -> void:
 				continue
 			var t := _fp_tile(c, r, lc, pc, er, total_c, total_r, hole)
 			var dx := gx + c * ts
-			var dy := gy + r * ts - src   # alinha face sólida superior com a colisão
+			# meia célula de MUNDO: alinha a face sólida superior com a colisão
+			var dy := gy + r * ts - _HALF
 			var dw: float = minf(float(ts), surface_right - dx)   # clamp à largura real do piso
 			if dw <= 0.0:
 				continue
@@ -1157,19 +1154,18 @@ func _draw_fp_node(node: Node) -> void:
 			# principal, para eliminar o vão invisível entre colisão e visual.
 			draw_texture_rect_region(tex,
 				Rect2(dx, dy, dw, float(ts)),
-				Rect2(t.x * src, t.y * src, src * dw / ts, src))
+				TileAtlas.region_v(tex, t, dw, float(ts)))
 
 func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool = false) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	# Shifts base por peça (face de contato → expõe metade transparente ao jogador)
 	var base_xs := 0
 	var base_ys := 0
-	if   piece_name.ends_with("_Floor"):                                      base_ys = -src_ts
-	elif piece_name.ends_with("_Ceil"):                                       base_ys =  src_ts
-	elif piece_name.ends_with("_Wall_L"):                                     base_xs =  src_ts
+	if   piece_name.ends_with("_Floor"):                                      base_ys = -_HALF
+	elif piece_name.ends_with("_Ceil"):                                       base_ys =  _HALF
+	elif piece_name.ends_with("_Wall_L"):                                     base_xs =  _HALF
 	elif piece_name.ends_with("LWall"):                                       base_xs =  0
-	elif piece_name.ends_with("_Wall_R"):                                     base_xs = -src_ts
+	elif piece_name.ends_with("_Wall_R"):                                     base_xs = -_HALF
 	elif piece_name.ends_with("RWall"):                                       base_xs =  0
 	var cols := ceili(rect.size.x / ts)
 	var rows := ceili(rect.size.y / ts)
@@ -1181,7 +1177,7 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			var is_bottom := row == 0
 			var tile: Vector2i
 			if piece_name.ends_with("_Ceil"):
-				# base_ys=+src_ts desloca row=1 para fora do rect (dh=0); só row=0 visível.
+				# base_ys=+_HALF desloca row=1 para fora do rect (dh=0); só row=0 visível.
 				if is_left:        tile = Vector2i(3, 3)   # canto inf-dir
 				elif is_right:     tile = Vector2i(0, 2)   # canto inf-esq
 				else:              tile = Vector2i(1, 2)   # face de teto
@@ -1202,17 +1198,17 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			# is_bottom=row==0=topo na tela; is_top=row==rows-1=base na tela
 			# is_right=col==0=esquerda na tela; is_left=col==cols-1=direita na tela
 			if piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):
-				if is_bottom:   ty =  src_ts   # topo da parede → junção com Ceil
-				elif is_top:    ty = -src_ts   # base da parede → junção com Floor
+				if is_bottom:   ty =  _HALF   # topo da parede → junção com Ceil
+				elif is_top:    ty = -_HALF   # base da parede → junção com Floor
 			elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):
-				if is_bottom:   ty =  src_ts
-				elif is_top:    ty = -src_ts
+				if is_bottom:   ty =  _HALF
+				elif is_top:    ty = -_HALF
 			# _Ceil e _Floor: sem shift horizontal — paredes cobrem os cantos por cima
 			var dx := rect.position.x + col * ts + tx
 			var dy := rect.position.y + row * ts + ty
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
-			var src := Rect2(tile.x * src_ts, tile.y * src_ts, src_ts * dw / ts, src_ts * dh / ts)
+			var src := TileAtlas.region_v(_TILESET, tile, dw, dh)
 			draw_texture_rect_region(_TILESET, Rect2(dx, dy, dw, dh), src)
 
 func _tile_at(col: int, cols: int, row: int, rows: int) -> Vector2i:

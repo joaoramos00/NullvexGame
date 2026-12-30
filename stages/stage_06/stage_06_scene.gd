@@ -840,13 +840,13 @@ func _draw() -> void:
 
 func _draw_zone_ceilings06() -> void:
 	var ts := float(_TS)
-	var sts := float(_SRC_TS)
 	var cut := _crack_footprint()
 	for zk: String in _CEIL06_SEGS:
 		var segs: Array = _CEIL06_SEGS[zk]
 		var tex := _cached_override_tex(_zone_tile_path(_CEIL06_TEX[zk] as String))
 		if tex == null:
 			continue
+		var sts := TileAtlas.cell_size(tex)   # 64 na V06, 32 no legado
 		var x0f: float = segs[0][0]
 		var x1f: float = segs[segs.size() - 1][1]
 		var x := x0f

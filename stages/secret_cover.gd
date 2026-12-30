@@ -15,7 +15,7 @@ func _draw() -> void:
 	if tex == null:
 		return
 	const TS := 64.0
-	const STS := 32.0
+	var STS := TileAtlas.cell_size(tex)   # 64 na V06, 32 no legado
 	for r: Rect2 in rects:
 		var y := r.position.y
 		while y < r.end.y:
