@@ -44,6 +44,32 @@ antiga tinha franja pontilhada no topo dos tiles, a V06 tem borda limpa. A de
 branco puro e **sumia no fundo branco**; a V06 tem estrutura visível. Plataformas,
 pisos, postes de porta e vidro ficam nas mesmas posições nas duas versões.
 
+### Fases 04 a 11 (lacuna fechada depois)
+
+A primeira varredura parou nas fases 00-03. As 04-11 foram comparadas no mesmo
+método, em 47 pontos escolhidos pelo centro de peças de colisão espalhadas ao
+longo de cada fase — pontos no ar dariam céu vazio nos dois lados e a
+comparação não diria nada.
+
+| divergência | pontos |
+|---|---|
+| 0,000% (exato) | 13 |
+| até 1,589% | 34 |
+| acima de 3% | nenhum |
+
+Mediana 0,756%, média 0,615%. A faixa bate com a das fases 00-03, e de novo
+**nenhuma é deslocamento**. A medição que decide isso não é a área da silhueta
+e sim a linha do topo: no pior ponto de todos (`s04_600`, 1,589%), **190 das
+194 colunas com terreno têm o topo exatamente no mesmo y**, com deslocamento
+médio de 0,19px. A superfície em que o jogador pisa não se mexeu.
+
+A silhueta nova é sistematicamente um pouco MAIOR, e
+`docs/tilesets_v06/geometria_s04_pre_pos.png` mostra por quê: a arte antiga
+tinha o topo denteado com **fundo branco aparecendo entre os dentes e o corpo
+do piso**. A V06 é contínua. É correção, não regressão — e os inimigos
+aparecem na mesma altura nas duas capturas, o que confirma que o piso é o
+mesmo.
+
 ## Achados
 
 ### 1. Buracos sob o piso — PRÉ-EXISTENTE, não é da V06
