@@ -260,6 +260,28 @@ Skills locais em `.claude/skills/`. Invocar dizendo "use a skill X" ou `/X`.
 
 ---
 
+## Entrada: `Input` vs `InputEvent`
+
+`is_action_just_pressed` existe em **`Input`** (o singleton), NÃO em `InputEvent`.
+`event.is_action_just_pressed("pause")` erra em todo evento — inclusive movimento de
+mouse, que enchia o log — e o erro **aborta a função ali mesmo**. Era o que havia nos
+três handlers de pausa (`stage_scene.gd`, `stage_00_scene.gd`, `ui/pause_menu.gd`):
+ESC não pausava, e no `pause_menu.gd` o aborto ainda matava a alternativa do ENTER logo
+abaixo, deixando só o botão ⏸ da tela. Num handler guiado por evento o certo é
+**`event.is_action_pressed("acao")`**, que já ignora repetição de tecla.
+
+Sobreviveu com os testes verdes porque `tests/test_pause_menu.gd` só chamava
+`toggle_pause()` direto, sem passar pela entrada. Agora a suíte entrega o evento pela
+mesma porta do jogo (`menu._input(ev)`) e cobre ESC, ENTER e movimento de mouse; os dois
+handlers de fase, que são inalcançáveis no jogo (o menu trata o ESC e marca o evento
+como tratado), têm checagem de texto nos dois arquivos exatos — sem varrer diretório,
+que não sobrevive ao PCK.
+
+**Regra:** teste de entrada entrega o evento pelo handler, nunca chama o método de
+negócio direto; senão a porta fica sem gate.
+
+---
+
 ## Input Map
 
 | Ação | Teclado |

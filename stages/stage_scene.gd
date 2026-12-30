@@ -105,7 +105,10 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_just_pressed("pause"):
+	# `is_action_just_pressed` NAO existe em InputEvent (so em Input): a chamada
+	# errava em todo evento, inclusive movimento de mouse, e ESC nunca pausava.
+	# `is_action_pressed` ja ignora repeticao de tecla, que e o que se queria.
+	if event.is_action_pressed("pause"):
 		$PauseMenu.toggle_pause()
 
 func _spawn_player() -> CharacterBase:
