@@ -386,7 +386,10 @@ func _piece_cells(piece: Dictionary, rect: Rect2) -> Array:
 	var min_rows: int = piece["min_rows"]
 	var cols := ceili(rect.size.x / _TS)
 	var phys_rows := ceili(rect.size.y / _TS)
-	var rows := maxi(phys_rows, min_rows) if (shifted and phys_rows >= 2) else phys_rows
+	# Espelha o desenhista: com deslocamento, `phys_rows + 1` (acima). Se
+	# divergir, o mapa de juntas marca celulas que ninguem desenha.
+	var rows := (maxi(phys_rows + 1, min_rows if phys_rows >= 2 else 0)
+		if shifted else phys_rows)
 	var out: Array = []
 	for r in rows:
 		for c in cols:
@@ -535,12 +538,21 @@ func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = P
 	var ts     := _TS
 	var cols := ceili(rect.size.x / ts)
 	var phys_rows := ceili(rect.size.y / ts)
-	var rows := maxi(phys_rows, 7 if phys_rows >= 2 else 0)
+	# A arte sai em `topo - 32` (a meia celula que poe o pe do jogador no topo da
+	# colisao, com os 8px de piso visiveis atras). Logo `phys_rows` linhas de 64
+	# terminam em `topo + altura - 32`: SEMPRE 32px acima do fundo da caixa.
+	# Dai o `+ 1`, com a ultima linha cortada no fundo da caixa. Isso era mais
+	# gritante na peca de UMA celula, que o guarda `phys_rows >= 2` deixava com
+	# uma linha so — meia laje de arte para uma caixa inteira — mas a falta de
+	# 32px valia para toda peca cujo `rows` nao passava de `phys_rows`.
+	var need := phys_rows + 1
+	var rows := maxi(need, 7 if phys_rows >= 2 else 0)
 	for row in rows:
 		for col in cols:
 			var dx := rect.position.x + col * ts
 			var dy := rect.position.y + row * ts - TileAtlas.WORLD_HALF
-			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) if row < phys_rows else float(ts)
+			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) \
+				if row < need else float(ts)
 			var dw := minf(float(ts), rect.position.x + rect.size.x - dx)
 			var cxw := dx + ts * 0.5
 			# skip_holes: corta a coluna por completo (lava de fundo) → fica VAZIO (fundo da cena).
@@ -588,13 +600,22 @@ func _draw_platform_tiles(rect: Rect2, tex: Texture2D, min_rows: int = 7) -> voi
 	var ts     := _TS
 	var cols := ceili(rect.size.x / ts)
 	var phys_rows := ceili(rect.size.y / ts)
-	var rows := maxi(phys_rows, min_rows if phys_rows >= 2 else 0)
+	# A arte sai em `topo - 32` (a meia celula que poe o pe do jogador no topo da
+	# colisao, com os 8px de piso visiveis atras). Logo `phys_rows` linhas de 64
+	# terminam em `topo + altura - 32`: SEMPRE 32px acima do fundo da caixa.
+	# Dai o `+ 1`, com a ultima linha cortada no fundo da caixa. Isso era mais
+	# gritante na peca de UMA celula, que o guarda `phys_rows >= 2` deixava com
+	# uma linha so — meia laje de arte para uma caixa inteira — mas a falta de
+	# 32px valia para toda peca cujo `rows` nao passava de `phys_rows`.
+	var need := phys_rows + 1
+	var rows := maxi(need, min_rows if phys_rows >= 2 else 0)
 	for row in rows:
 		for col in cols:
 			var tile := _tile_at(col, cols, row, rows)
 			var dx := rect.position.x + col * ts
 			var dy := rect.position.y + row * ts - TileAtlas.WORLD_HALF
-			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) if row < phys_rows else float(ts)
+			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) \
+				if row < need else float(ts)
 			# Meia célula nas pontas tapa a costura entre peças vizinhas.
 			# 32 e ts/2 aqui são MUNDO; TileAtlas converte para a origem certa.
 			if cols > 1:
