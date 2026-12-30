@@ -78,6 +78,22 @@ func setup(player: CharacterBase) -> void:
 	_setup_doors()
 	queue_redraw()
 
+## Resolver de junta, entregue pela fase depois que ela monta o mapa de contatos.
+## O corredor desenha o próprio terreno, então sem isto ele ficaria sempre na
+## textura base enquanto a sala ao lado já mostraria a variante — a junta
+## apareceria só de um lado, que é pior que não ter junta.
+var _link_resolver: Callable = Callable()
+
+func set_link_resolver(c: Callable) -> void:
+	_link_resolver = c
+	queue_redraw()
+
+func _linked(tex: Texture2D, dx: float, dy: float) -> Texture2D:
+	if not _link_resolver.is_valid():
+		return tex
+	var v: Texture2D = _link_resolver.call(tex, dx, dy)
+	return v if v != null else tex
+
 func _build_collision() -> void:
 	_add_static(floor_center,  floor_size,  1)
 	_add_static(ceil_center, ceil_size, 1)
@@ -335,18 +351,21 @@ func _draw_platform(rect: Rect2, tex: Texture2D) -> void:
 				var fill := _gap_fill(row, rows)
 				if col == 0:
 					dx -= _HALF
-					draw_texture_rect_region(tex,
+					var t0 := _linked(tex, dx, dy)
+					draw_texture_rect_region(t0,
 						Rect2(rect.position.x + _TS / 2.0, dy, _TS / 2.0, dh),
-						TileAtlas.region_v(tileset, fill, _TS / 2.0, _TS))
+						TileAtlas.region_v(t0, fill, _TS / 2.0, _TS))
 				elif col == cols - 1:
 					dx += _HALF
-					draw_texture_rect_region(tex,
+					var tn := _linked(tex, dx, dy)
+					draw_texture_rect_region(tn,
 						Rect2(rect.position.x + (cols - 1) * _TS, dy, _TS / 2.0, dh),
-						TileAtlas.region_v(tileset, fill, _TS / 2.0, _TS, _HALF, 0.0))
+						TileAtlas.region_v(tn, fill, _TS / 2.0, _TS, _HALF, 0.0))
 			var dw := minf(_TS, rect.position.x + rect.size.x - dx)
-			draw_texture_rect_region(tex,
+			var t_main := _linked(tex, dx, dy)
+			draw_texture_rect_region(t_main,
 				Rect2(dx, dy, dw, dh),
-				TileAtlas.region_v(tileset, tile, dw, dh))
+				TileAtlas.region_v(t_main, tile, dw, dh))
 
 func _draw_room(rect: Rect2, suffix: String) -> void:
 	var base_xs := _HALF if suffix == "Wall_L" else (-_HALF if suffix == "Wall_R" else 0.0)

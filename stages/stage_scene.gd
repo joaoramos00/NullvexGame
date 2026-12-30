@@ -24,6 +24,7 @@ var _link_sides: Dictionary = {}       # Vector2i(célula de mundo) → {"R": tr
 var _link_conflicts: Array = []        # células com mais de um lado (não tratadas)
 var _link_unaligned: Array = []        # peças fora da grade de 64 (sem junta)
 var _links_enabled: bool = true        # desligável para comparação A/B
+var _link_hits: int = 0                # variantes entregues ao desenho (diagnóstico)
 var _zone_min: float = 0.0
 var _zone_max: float = 1.0
 var _zone_use_y: bool = false
@@ -244,6 +245,9 @@ func _draw() -> void:
 # O mapa de contatos é montado uma vez por fase (_build_terrain_links), nunca
 # varrido por quadro.
 
+func _lava_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
 func _fill_tex(tex: Texture2D, dx: float, dy: float) -> Texture2D:
 	return _linked_tex(tex, Vector2i(2, 1), dx, dy)
 
@@ -259,10 +263,20 @@ func _fp_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
 ## Resolve a textura de uma célula desenhada em (dx,dy): devolve a variante de
 ## junta quando aquela célula fica na divisa com outro material, senão a base.
 func _linked_tex(tex: Texture2D, _cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	if not _links_enabled:
+		return tex
 	if _links == null or _link_sides.is_empty():
 		return tex
-	var key := Vector2i(roundi(dx), roundi(dy))
-	var entry: Dictionary = _link_sides.get(key, {})
+	# Busca tolerante a meia célula. Nas colunas de BORDA — que é onde toda junta
+	# vive — os desenhistas empurram `dx` em ±32 para fechar o gap-fill, então a
+	# posição que chega aqui não é a origem da célula que o mapa marcou. Exigir
+	# igualdade exata fazia o mapa reportar 21 juntas na fase 09 enquanto a tela
+	# não mudava um pixel.
+	var entry: Dictionary = {}
+	for off: float in [0.0, -_HALF, _HALF]:
+		entry = _link_sides.get(Vector2i(roundi(dx + off), roundi(dy)), {})
+		if not entry.is_empty():
+			break
 	if entry.is_empty():
 		return tex
 	# Uma célula só pode receber UMA variante. Quando o contato é em T, cruzado
@@ -272,7 +286,10 @@ func _linked_tex(tex: Texture2D, _cell: Vector2i, dx: float, dy: float) -> Textu
 		return tex
 	var side: String = entry.keys()[0]
 	var variant := _links.variant(tex, side)
-	return variant if variant != null else tex
+	if variant != null:
+		_link_hits += 1   # contador simples; nada de formatar string por tile
+		return variant
+	return tex
 
 ## Monta o mapa de juntas entre terrenos DIFERENTES, uma vez por fase.
 ##
@@ -315,6 +332,13 @@ func _build_terrain_links() -> void:
 				_link_column(a, b, ra, rb, false)
 			elif absf(rb.end.y - ra.position.y) < EPS:
 				_link_column(b, a, rb, ra, false)
+	for child in get_children():
+		if child is CorridorSection:
+			(child as CorridorSection).set_link_resolver(terrain_link_variant)
+	# O mapa é montado em `call_deferred`, ou seja DEPOIS do primeiro `_draw()`.
+	# Sem repintar aqui, a fase inteira fica desenhada com o mapa vazio e a junta
+	# nunca aparece — mesmo com mapa correto, gancho correto e variante correta.
+	queue_redraw()
 
 ## Marca a junta entre `first` (esquerda/cima) e `second` (direita/baixo), só na
 ## faixa onde as duas peças realmente se sobrepõem no outro eixo — contato
@@ -381,9 +405,18 @@ func _mark_link(key: Vector2i, side: String) -> void:
 		_link_conflicts.append(key)
 
 ## As peças de terreno da fase, com o material e o modo de desenho de cada uma.
-## Espelha a varredura de `_draw()`.
+## Espelha a varredura de `_draw()`, MAIS o terreno dos corredores.
+##
+## Os `CorridorSection` são nós próprios, com `_draw` e corpos próprios — não
+## filhos `StaticBody2D` da fase. Uma primeira versão só varria `get_children()`
+## e por isso não via corredor nenhum; nas fases 09-11, onde TODO contato é
+## sala↔corredor, isso dava zero junta. Como o corredor posiciona os corpos por
+## `global_position` e fica ele mesmo na origem, local e mundo coincidem.
 func _terrain_pieces() -> Array:
 	var out: Array = []
+	for child in get_children():
+		if child is CorridorSection:
+			_corridor_pieces(child as CorridorSection, out)
 	for child in get_children():
 		if not child is StaticBody2D:
 			continue
@@ -411,6 +444,29 @@ func _terrain_pieces() -> Array:
 			})
 	return out
 
+## Terreno de um corredor: piso, teto e paredes, no tileset do próprio corredor.
+## O vidro fica de fora — é legado (128×128), não tem variante de junta.
+func _corridor_pieces(corr: CorridorSection, out: Array) -> void:
+	if corr.tileset == null:
+		return
+	for body in corr.get_children():
+		if not body is StaticBody2D:
+			continue
+		if String(body.name).begins_with("Glass"):
+			continue
+		for sc in body.get_children():
+			if not sc is CollisionShape2D or not sc.shape is RectangleShape2D:
+				continue
+			var size: Vector2 = (sc.shape as RectangleShape2D).size
+			var center: Vector2 = (body as Node2D).global_position + (sc as Node2D).position
+			out.append({
+				"rect": Rect2(center - size * 0.5, size),
+				"tex": corr.tileset,
+				"shifted": true,
+				"min_rows": 0,   # o corredor desenha a altura exata; o fill é à parte
+				"name": "%s/%s" % [corr.name, body.name],
+			})
+
 ## Mesma escolha de material que `_draw()` faz para uma peça.
 func _terrain_tex_of(child: Node, center: Vector2) -> Texture2D:
 	if child.has_meta("lava_override"):
@@ -421,11 +477,24 @@ func _terrain_tex_of(child: Node, center: Vector2) -> Texture2D:
 		return _cached_override_tex(child.get_meta("platform_override"))
 	return _get_zone_tileset(center)
 
+## Resolver público: quem desenha o próprio terreno fora desta classe (os
+## `CorridorSection`, que são nós com `_draw` próprio) pergunta aqui qual textura
+## usar numa célula. Devolve a base quando não há junta.
+func terrain_link_variant(tex: Texture2D, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, Vector2i.ZERO, dx, dy)
+
 ## Liga/desliga as juntas em runtime, para comparação lado a lado (o painel
 ## imgdebug e as capturas A/B usam isto). Desligado, todo tile volta à base.
 func set_terrain_links_enabled(on: bool) -> void:
 	_links_enabled = on
 	queue_redraw()
+	# Os corredores têm `_draw` próprio: sem redesenhá-los, o A/B mostrava a
+	# fase alternando e o corredor congelado no primeiro desenho — o que fez a
+	# primeira comparação da fase 09 dar diferença ZERO e parecer que a junta
+	# não existia.
+	for child in get_children():
+		if child is CorridorSection:
+			(child as CorridorSection).queue_redraw()
 
 func terrain_links_enabled() -> bool:
 	return _links_enabled
@@ -437,6 +506,8 @@ func terrain_link_report() -> Dictionary:
 		"cells_with_link": _link_sides.size() - _link_conflicts.size(),
 		"conflicts": _link_conflicts.duplicate(),
 		"missing_variants": [] if _links == null else _links.missing_variants(),
+		"sides": _link_sides.duplicate(),
+		"hits": _link_hits,
 	}
 
 func _draw_fill_tiles(rect: Rect2, tex: Texture2D) -> void:
@@ -449,8 +520,12 @@ func _draw_fill_tiles(rect: Rect2, tex: Texture2D) -> void:
 			var dy := rect.position.y + row * ts
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				TileAtlas.region(_fill_tex(tex, dx, dy), 2, 1, dw, dh))
+			# A variante tem de ir no PRIMEIRO argumento (a textura desenhada).
+			# Alimentar só o recorte com ela não muda um pixel — foi assim que a
+			# primeira versão "aplicou" juntas sem nunca desenhar nenhuma.
+			var t_fill := _fill_tex(tex, dx, dy)
+			draw_texture_rect_region(t_fill, Rect2(dx, dy, dw, dh),
+				TileAtlas.region(t_fill, 2, 1, dw, dh))
 
 func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = PackedFloat32Array(),
 		skip_holes: PackedFloat32Array = PackedFloat32Array()) -> void:
@@ -472,13 +547,18 @@ func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = P
 			# = vazio). Abaixo das 2 linhas, o corpo do piso volta.
 			var pit := _pit_tile_at(cxw, row, holes)
 			if pit.x >= 0:
-				draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-					TileAtlas.region_v(tex, pit, dw, dh))
+				var t_pit := _lava_tex(tex, pit, dx, dy)
+				draw_texture_rect_region(t_pit, Rect2(dx, dy, dw, dh),
+					TileAtlas.region_v(t_pit, pit, dw, dh))
 				continue
 			# piso normal: topo (3,0) na primeira linha, corpo (2,1) abaixo
 			var cell := Vector2i(3, 0) if row == 0 else Vector2i(2, 1)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				TileAtlas.region_v(tex, cell, dw, dh))
+			# Gancho de junta. Faltava: este é o caminho que TODO piso das fases
+			# 09-11 usa (`lava_override`), então sem ele o mapa reportava 21
+			# juntas na fase 09 e a tela não mudava uma única vez.
+			var t_cell := _lava_tex(tex, cell, dx, dy)
+			draw_texture_rect_region(t_cell, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(t_cell, cell, dw, dh))
 
 func _in_hole(cxw: float, holes: PackedFloat32Array) -> bool:
 	for i in holes.size():
@@ -528,8 +608,9 @@ func _draw_platform_tiles(rect: Rect2, tex: Texture2D, min_rows: int = 7) -> voi
 						TileAtlas.region_v(tex, fill, ts / 2.0, TileAtlas.WORLD_TS,
 							TileAtlas.WORLD_HALF, 0.0))
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				TileAtlas.region_v(_platform_tex(tex, tile, dx, dy), tile, dw, dh))
+			var t_plat := _platform_tex(tex, tile, dx, dy)
+			draw_texture_rect_region(t_plat, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(t_plat, tile, dw, dh))
 
 func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool = false, override_tex: Texture2D = null) -> void:
 	var ts     := _TS
@@ -579,8 +660,9 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			var dy := rect.position.y + row * ts + ty
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				TileAtlas.region_v(_room_tex(tex, tile, dx, dy), tile, dw, dh))
+			var t_room := _room_tex(tex, tile, dx, dy)
+			draw_texture_rect_region(t_room, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(t_room, tile, dw, dh))
 
 func _gap_fill_tile(row: int, rows: int) -> Vector2i:
 	if row == 0:        return Vector2i(3, 0)  # TOP — linha visual superior
@@ -670,9 +752,10 @@ func _draw_fp_node(node: Node) -> void:
 			var dx := gx + c * ts
 			# meia célula de MUNDO: alinha a face sólida superior com a colisão
 			var dy := gy + r * ts - _HALF
-			draw_texture_rect_region(tex,
+			var t_fp := _fp_tex(tex, t, dx, dy)
+			draw_texture_rect_region(t_fp,
 				Rect2(dx, dy, ts, ts),
-				TileAtlas.region_v(_fp_tex(tex, t, dx, dy), t, ts, ts))
+				TileAtlas.region_v(t_fp, t, ts, ts))
 
 # Debug: ?zone=N spawna o player direto no início de uma zona (calibração do bot).
 # Cada cena define suas zonas em _zone_spawn(); base retorna ZERO (sem spawn).

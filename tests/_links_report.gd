@@ -19,6 +19,13 @@ func _ready() -> void:
 			print("stage %02d: pecas=%d  juntas=%d  conflitos=%d  faltando=%d" % [
 				sid, int(r["pieces"]), int(r["cells_with_link"]),
 				r["conflicts"].size(), r["missing_variants"].size()])
+			if sid in [9, 10]:
+				var sides: Dictionary = r["sides"]
+				var ks: Array = sides.keys()
+				ks.sort_custom(func(x, y): return x.x < y.x)
+				for k: Vector2i in ks:
+					print("          junta %s em (%d, %d)" % [
+						String(",").join((sides[k] as Dictionary).keys()), k.x, k.y])
 		else:
 			print("stage %02d: (sem relatorio)" % sid)
 		stage.queue_free()
