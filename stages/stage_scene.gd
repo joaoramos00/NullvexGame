@@ -22,6 +22,8 @@ var _override_tex_cache: Dictionary = {}
 var _links: TerrainLinks = null
 var _link_sides: Dictionary = {}       # Vector2i(célula de mundo) → {"R": true, ...}
 var _link_conflicts: Array = []        # células com mais de um lado (não tratadas)
+var _link_unaligned: Array = []        # peças fora da grade de 64 (sem junta)
+var _links_enabled: bool = true        # desligável para comparação A/B
 var _zone_min: float = 0.0
 var _zone_max: float = 1.0
 var _zone_use_y: bool = false
@@ -54,6 +56,11 @@ func _ready() -> void:
 				_player.process_mode = Node.PROCESS_MODE_DISABLED)
 			child.boss_intro_ended.connect(func():
 				_player.process_mode = Node.PROCESS_MODE_INHERIT)
+	# As fases chamam `super._ready()` ANTES de montar o próprio terreno (pisos,
+	# alcovas, portões), então montar o mapa aqui o montaria numa árvore vazia —
+	# foi o que fez a primeira versão reportar zero junta em todas as 12 fases.
+	# `call_deferred` o joga para o fim do quadro, com tudo já no lugar.
+	_build_terrain_links.call_deferred()
 	_maybe_spawn_bot()
 	$StageController.setup(_player)
 	$HUD.connect_to_player(_player)
@@ -254,7 +261,7 @@ func _fp_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
 func _linked_tex(tex: Texture2D, _cell: Vector2i, dx: float, dy: float) -> Texture2D:
 	if _links == null or _link_sides.is_empty():
 		return tex
-	var key := Vector2i(floori(dx / _TS), floori((dy + _HALF) / _TS))
+	var key := Vector2i(roundi(dx), roundi(dy))
 	var entry: Dictionary = _link_sides.get(key, {})
 	if entry.is_empty():
 		return tex
@@ -266,6 +273,171 @@ func _linked_tex(tex: Texture2D, _cell: Vector2i, dx: float, dy: float) -> Textu
 	var side: String = entry.keys()[0]
 	var variant := _links.variant(tex, side)
 	return variant if variant != null else tex
+
+## Monta o mapa de juntas entre terrenos DIFERENTES, uma vez por fase.
+##
+## O modelo é POR PEÇA, não por uma grade global do mundo: a regra do pacote é
+## "A.R na última coluna de A, B.L na primeira coluna de B". Uma primeira versão
+## deste código exigia que as peças caíssem numa grade de 64 alinhada em zero e
+## por isso não achava junta NENHUMA — os pisos das fases não vivem nessa grade
+## (os topos ficam em ≡32 mod 64 e os x saem de posições arbitrárias). O que
+## importa é a borda COMPARTILHADA entre duas peças, não onde ela cai no mundo.
+##
+## A chave do mapa é a posição exata de DESENHO da célula, que é o que
+## `_linked_tex` tem em mãos na hora de recortar.
+func _build_terrain_links() -> void:
+	_link_sides.clear()
+	_link_conflicts.clear()
+	_link_unaligned.clear()
+	var pieces := _terrain_pieces()
+	if pieces.size() < 2:
+		return
+	if _links == null:
+		_links = TerrainLinks.new()
+	const EPS := 1.0
+	for i in pieces.size():
+		for j in range(i + 1, pieces.size()):
+			var a: Dictionary = pieces[i]
+			var b: Dictionary = pieces[j]
+			if TerrainLinks.material_id(a["tex"]) == TerrainLinks.material_id(b["tex"]):
+				continue      # mesmo material: base dos dois lados
+			if not (_links.has_links(a["tex"]) and _links.has_links(b["tex"])):
+				continue      # legado (vidro, lava) não tem variante de junta
+			var ra: Rect2 = a["rect"]
+			var rb: Rect2 = b["rect"]
+			# horizontal: quem está à esquerda recebe R, quem está à direita, L
+			if absf(ra.end.x - rb.position.x) < EPS:
+				_link_column(a, b, ra, rb, true)
+			elif absf(rb.end.x - ra.position.x) < EPS:
+				_link_column(b, a, rb, ra, true)
+			# vertical: quem está em cima recebe D, quem está embaixo, U
+			elif absf(ra.end.y - rb.position.y) < EPS:
+				_link_column(a, b, ra, rb, false)
+			elif absf(rb.end.y - ra.position.y) < EPS:
+				_link_column(b, a, rb, ra, false)
+
+## Marca a junta entre `first` (esquerda/cima) e `second` (direita/baixo), só na
+## faixa onde as duas peças realmente se sobrepõem no outro eixo — contato
+## parcial não vira junta na extensão inteira.
+func _link_column(first: Dictionary, second: Dictionary, rf: Rect2, rs: Rect2,
+		horizontal: bool) -> void:
+	var lo: float
+	var hi: float
+	if horizontal:
+		lo = maxf(rf.position.y, rs.position.y)
+		hi = minf(rf.end.y, rs.end.y)
+	else:
+		lo = maxf(rf.position.x, rs.position.x)
+		hi = minf(rf.end.x, rs.end.x)
+	if hi - lo <= 1.0:
+		return        # só encostam de quina: não é contato
+	var sides := ["R", "L"] if horizontal else ["D", "U"]
+	_mark_edge(first, rf, sides[0], lo, hi, horizontal, true)
+	_mark_edge(second, rs, sides[1], lo, hi, horizontal, false)
+
+## Marca as células de borda de uma peça. `last` escolhe a borda: a última
+## coluna/linha (lado que encosta no vizinho da direita/baixo) ou a primeira.
+func _mark_edge(piece: Dictionary, rect: Rect2, side: String, lo: float, hi: float,
+		horizontal: bool, last: bool) -> void:
+	for cell: Dictionary in _piece_cells(piece, rect):
+		var dx: float = cell["dx"]
+		var dy: float = cell["dy"]
+		var on_edge: bool
+		if horizontal:
+			on_edge = (cell["col"] == cell["cols"] - 1) if last else (cell["col"] == 0)
+			if not on_edge or dy + _TS <= lo or dy >= hi:
+				continue
+		else:
+			on_edge = (cell["row"] == cell["rows"] - 1) if last else (cell["row"] == 0)
+			if not on_edge or dx + _TS <= lo or dx >= hi:
+				continue
+		_mark_link(Vector2i(roundi(dx), roundi(dy)), side)
+
+## Células desenhadas de uma peça, com a posição EXATA que o desenhista usa.
+func _piece_cells(piece: Dictionary, rect: Rect2) -> Array:
+	var shifted: bool = piece["shifted"]
+	var min_rows: int = piece["min_rows"]
+	var cols := ceili(rect.size.x / _TS)
+	var phys_rows := ceili(rect.size.y / _TS)
+	var rows := maxi(phys_rows, min_rows) if (shifted and phys_rows >= 2) else phys_rows
+	var out: Array = []
+	for r in rows:
+		for c in cols:
+			out.append({
+				"col": c, "row": r, "cols": cols, "rows": rows,
+				"dx": rect.position.x + c * _TS,
+				"dy": rect.position.y + r * _TS - (_HALF if shifted else 0.0),
+			})
+	return out
+
+## Marca um lado numa célula de desenho. Uma célula só aceita UM lado: contato em
+## T, cruzado ou que peça duas variantes ao mesmo tempo não é coberto pelo
+## pacote, então fica a base dos dois lados e vai para `_link_conflicts`.
+func _mark_link(key: Vector2i, side: String) -> void:
+	var entry: Dictionary = _link_sides.get(key, {})
+	entry[side] = true
+	_link_sides[key] = entry
+	if entry.size() > 1 and not _link_conflicts.has(key):
+		_link_conflicts.append(key)
+
+## As peças de terreno da fase, com o material e o modo de desenho de cada uma.
+## Espelha a varredura de `_draw()`.
+func _terrain_pieces() -> Array:
+	var out: Array = []
+	for child in get_children():
+		if not child is StaticBody2D:
+			continue
+		if child.has_meta("skip_base_draw"):
+			continue
+		if child.has_meta("fp_params"):
+			continue        # heightfield: desenho próprio, fora do escopo da junta
+		for shape_child in child.get_children():
+			if not shape_child is CollisionShape2D:
+				continue
+			if not shape_child.shape is RectangleShape2D:
+				continue
+			var size: Vector2 = (shape_child.shape as RectangleShape2D).size
+			var center: Vector2 = (child as Node2D).position + (shape_child as Node2D).position
+			var tex := _terrain_tex_of(child, center)
+			if tex == null:
+				continue
+			var shifted := not child.has_meta("tileset_override")
+			out.append({
+				"rect": Rect2(center - size * 0.5, size),
+				"tex": tex,
+				"shifted": shifted,
+				"min_rows": 7 if shifted else 0,
+				"name": String(child.name),
+			})
+	return out
+
+## Mesma escolha de material que `_draw()` faz para uma peça.
+func _terrain_tex_of(child: Node, center: Vector2) -> Texture2D:
+	if child.has_meta("lava_override"):
+		return _cached_override_tex(child.get_meta("lava_override"))
+	if child.has_meta("tileset_override"):
+		return _cached_override_tex(child.get_meta("tileset_override"))
+	if child.has_meta("platform_override"):
+		return _cached_override_tex(child.get_meta("platform_override"))
+	return _get_zone_tileset(center)
+
+## Liga/desliga as juntas em runtime, para comparação lado a lado (o painel
+## imgdebug e as capturas A/B usam isto). Desligado, todo tile volta à base.
+func set_terrain_links_enabled(on: bool) -> void:
+	_links_enabled = on
+	queue_redraw()
+
+func terrain_links_enabled() -> bool:
+	return _links_enabled
+
+## Relatório: juntas aplicadas e casos deixados na base.
+func terrain_link_report() -> Dictionary:
+	return {
+		"pieces": _terrain_pieces().size(),
+		"cells_with_link": _link_sides.size() - _link_conflicts.size(),
+		"conflicts": _link_conflicts.duplicate(),
+		"missing_variants": [] if _links == null else _links.missing_variants(),
+	}
 
 func _draw_fill_tiles(rect: Rect2, tex: Texture2D) -> void:
 	var ts     := _TS
