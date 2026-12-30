@@ -1,6 +1,15 @@
 extends Control
 class_name ImgDebug
 
+## Célula INTEIRA do atlas, na resolução da própria textura: 64 na V06, 32 no
+## vidro legado. As views abaixo tinham uma `const _SRC := 32.0` cada — com a
+## V06 isso recorta um quarto do tile. Como `_FillTileView` e `_GlassCornerView`
+## desenham terreno E vidro, não dá para trocar a constante por 64: tem de ser
+## por textura.
+static func atlas_cell(tex: Texture2D, col: int, row: int) -> Rect2:
+    return TileAtlas.region_v(tex, Vector2i(col, row),
+        TileAtlas.WORLD_TS, TileAtlas.WORLD_TS)
+
 const _SPRITES: Array = [
     {"char": "ZAEL", "anim": "Idle",      "path": "res://characters/ranged/ZaelIdle.png",      "frames": 8, "fps": 8.0},
     {"char": "ZAEL", "anim": "Run",       "path": "res://characters/ranged/ZaelCorrendo.png",  "frames": 6, "fps": 10.0},
@@ -221,7 +230,6 @@ class _LateralView extends Control:
     var tile_tex: Texture2D
     var sprite_tex: Texture2D
 
-    const _TILE_SRC  := 32.0
     const _TILE_W    := 64.0
     const _CAP_R     := 10.0
     const _CAP_TOT   := 48.0   # height(28) + 2×radius(10)
@@ -238,8 +246,8 @@ class _LateralView extends Control:
         var cy := _MT + _TILE_W
 
         if tile_tex:
-            var src_l := Rect2(3.0 * _TILE_SRC, 2.0 * _TILE_SRC, _TILE_SRC, _TILE_SRC)
-            var src_r := Rect2(1.0 * _TILE_SRC, 0.0 * _TILE_SRC, _TILE_SRC, _TILE_SRC)
+            var src_l := ImgDebug.atlas_cell(tile_tex, 3, 2)
+            var src_r := ImgDebug.atlas_cell(tile_tex, 1, 0)
             for i in 2:
                 draw_texture_rect_region(tile_tex, Rect2(_ML, _MT + i * _TILE_W, _TILE_W, _TILE_W), src_l)
                 draw_texture_rect_region(tile_tex, Rect2(_TILE_X2, _MT + i * _TILE_W, _TILE_W, _TILE_W), src_r)
@@ -281,7 +289,6 @@ class _CornerView extends Control:
     var corner: int = 0  # 0=topo-dir  1=topo-esq  2=base-dir  3=base-esq
 
     const _TW   := 64.0
-    const _SRC  := 32.0
     const _CR   := 10.0    # display capsule radius
     const _CH   := 48.0    # display capsule height
     const _CHH  := 24.0    # half of _CH (dist center→foot/head)
@@ -294,7 +301,7 @@ class _CornerView extends Control:
         if not tile_tex:
             return
         draw_texture_rect_region(tile_tex, dst,
-            Rect2(src.x * _SRC, src.y * _SRC, _SRC, _SRC))
+            ImgDebug.atlas_cell(tile_tex, src.x, src.y))
 
     func _draw() -> void:
         draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.14))
@@ -394,7 +401,6 @@ class _GlassLateralView extends Control:
     var glass_tex:  Texture2D
     var sprite_tex: Texture2D
 
-    const _SRC  := 32.0
     const _TW   := 64.0
     const _CR   := 10.0
     const _CHH  := 24.0
@@ -413,8 +419,8 @@ class _GlassLateralView extends Control:
         var font := ThemeDB.fallback_font
 
         if glass_tex:
-            var src_l := Rect2(3.0 * _SRC, 2.0 * _SRC, _SRC, _SRC)  # (3,2) face esq
-            var src_r := Rect2(1.0 * _SRC, 0.0,         _SRC, _SRC)  # (1,0) face dir
+            var src_l := ImgDebug.atlas_cell(glass_tex, 3, 2)  # (3,2) face esq
+            var src_r := ImgDebug.atlas_cell(glass_tex, 1, 0)  # (1,0) face dir
             for i in 2:
                 draw_texture_rect_region(glass_tex, Rect2(_ML, _MT + i * _TW, _TW, _TW), src_l)
                 draw_texture_rect_region(glass_tex, Rect2(_X2, _MT + i * _TW, _TW, _TW), src_r)
@@ -459,7 +465,6 @@ class _GlassCornerView extends Control:
     var corner: int = 0         # 0=topo-dir  1=topo-esq  2=base-dir  3=base-esq
 
     const _TW   := 64.0
-    const _SRC  := 32.0
     const _CR   := 10.0
     const _CH   := 48.0
     const _CHH  := 24.0
@@ -472,7 +477,7 @@ class _GlassCornerView extends Control:
         if not tex:
             return
         draw_texture_rect_region(tex, dst,
-            Rect2(src.x * _SRC, src.y * _SRC, _SRC, _SRC))
+            ImgDebug.atlas_cell(tex, src.x, src.y))
 
     func _draw() -> void:
         draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.14))
@@ -560,7 +565,6 @@ class _GlassGapView extends Control:
     var tile_tex:   Texture2D
     var sprite_tex: Texture2D
 
-    const _SRC  := 32.0
     const _TW   := 64.0
     const _CR   := 10.0
     const _CH   := 48.0
@@ -587,7 +591,7 @@ class _GlassGapView extends Control:
 
         # Floor tiles
         if tile_tex:
-            var src_top := Rect2(3.0 * _SRC, 0.0, _SRC, _SRC)
+            var src_top := ImgDebug.atlas_cell(tile_tex, 3, 0)
             var tx := 0.0
             while tx <= W:
                 draw_texture_rect_region(tile_tex,
@@ -596,8 +600,8 @@ class _GlassGapView extends Control:
 
         # Coluna de vidro: lateral (3,2) + fill (2,1), 2 tiles altos, terminando em gpy
         if glass_tex:
-            var src_lat  := Rect2(3.0 * _SRC, 2.0 * _SRC, _SRC, _SRC)
-            var src_fill := Rect2(2.0 * _SRC, 1.0 * _SRC, _SRC, _SRC)
+            var src_lat  := ImgDebug.atlas_cell(glass_tex, 3, 2)
+            var src_fill := ImgDebug.atlas_cell(glass_tex, 2, 1)
             for i in 2:
                 var ty := gpy - float(i + 1) * _TW
                 draw_texture_rect_region(glass_tex, Rect2(gx,        ty, _TW, _TW), src_lat)
@@ -635,7 +639,6 @@ class _GlassCompareView extends Control:
     var tile_tex:   Texture2D
     var sprite_tex: Texture2D
 
-    const _SRC  := 32.0
     const _TW   := 64.0
     const _CR   := 10.0
     const _CH   := 48.0
@@ -654,7 +657,7 @@ class _GlassCompareView extends Control:
         var yel := Color(1.0, 0.9, 0.0, 0.85)
         var cyn := Color(0.5, 0.9, 1.0, 0.9)
         var font := ThemeDB.fallback_font
-        var src_wall := Rect2(3.0 * _SRC, 2.0 * _SRC, _SRC, _SRC)  # (3,2)
+        var src_wall := ImgDebug.atlas_cell(tile_tex, 3, 2)  # (3,2)
         var sd := _SPR * _SCL
 
         # Divisória central
@@ -704,7 +707,6 @@ class _GlassPanelView extends Control:
     var mirror:    bool = false
 
     const _FILL_COLS := 5
-    const _SRC  := 32.0
     const _TW   := 64.0
     const _ROWS := 2
 
@@ -717,9 +719,9 @@ class _GlassPanelView extends Control:
         var sx         := (size.x - panel_w) * 0.5
         var sy         := (size.y - float(_ROWS) * _TW - 28.0) * 0.5
 
-        var src_lat_l  := Rect2(1.0 * _SRC, 0.0,         _SRC, _SRC)  # (1,0)
-        var src_lat_r  := Rect2(3.0 * _SRC, 2.0 * _SRC,  _SRC, _SRC)  # (3,2)
-        var src_fill   := Rect2(2.0 * _SRC, 1.0 * _SRC,  _SRC, _SRC)  # (2,1)
+        var src_lat_l  := ImgDebug.atlas_cell(glass_tex, 1, 0)  # (1,0)
+        var src_lat_r  := ImgDebug.atlas_cell(glass_tex, 3, 2)  # (3,2)
+        var src_fill   := ImgDebug.atlas_cell(glass_tex, 2, 1)  # (2,1)
         var font       := ThemeDB.fallback_font
         var lc         := Color(0.5, 0.9, 1.0, 0.9)
 
@@ -755,14 +757,12 @@ class _FillTileView extends Control:
     var tile_tex:  Texture2D
     var glass_tex: Texture2D
 
-    const _SRC  := 32.0
     const _TW   := 64.0
     const _COLS := 5
     const _ROWS := 3
 
     func _draw() -> void:
         draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.06, 0.14))
-        var src  := Rect2(2.0 * _SRC, 1.0 * _SRC, _SRC, _SRC)
         var font := ThemeDB.fallback_font
         var lc   := Color(0.85, 0.85, 0.6)
         var mg   := 20.0
@@ -774,7 +774,8 @@ class _FillTileView extends Control:
             for row in _ROWS:
                 for col in _COLS:
                     draw_texture_rect_region(tile_tex,
-                        Rect2(mg + col * _TW, mg + row * _TW, _TW, _TW), src)
+                        Rect2(mg + col * _TW, mg + row * _TW, _TW, _TW),
+                        ImgDebug.atlas_cell(tile_tex, 2, 1))
         draw_string(font, Vector2(mg, mg + ph + 18.0),
             "Stage_00T  (2,1)", HORIZONTAL_ALIGNMENT_LEFT, pw, 15, lc)
 
@@ -783,7 +784,8 @@ class _FillTileView extends Control:
             for row in _ROWS:
                 for col in _COLS:
                     draw_texture_rect_region(glass_tex,
-                        Rect2(x1 + col * _TW, mg + row * _TW, _TW, _TW), src)
+                        Rect2(x1 + col * _TW, mg + row * _TW, _TW, _TW),
+                        ImgDebug.atlas_cell(glass_tex, 2, 1))
         draw_string(font, Vector2(x1, mg + ph + 18.0),
             "Glass  (2,1)", HORIZONTAL_ALIGNMENT_LEFT, pw, 15, lc)
 
@@ -795,9 +797,38 @@ class _PlatformView extends Control:
     var rows: int = 2
     var cols: int = 3
     var mode: String = "platform"   # "platform" | "room" | "floor_platform" | "floor_platform_hole" | "floor_hole" | "floor_wall" | "foothold" | "wall_platform" | "wall_obstacle" | "wall_plat_spikes" | "wall_plat_spikes_under" | "ceil_flat" | "ceil_step" | "ceil_hole" | "ceil_platform" | "ceil_plat_pit" | "ceil_wall_floor" | "tileset_union"
+    ## Encaixes V06 no modo "União": aplica a variante R/L do pacote
+    ## `terrain_links` na coluna de cada lado da costura, que é exatamente onde
+    ## o jogo as aplica. Desligado mostra as duas bases se encostando cruas —
+    ## é o A/B que diz se o encaixe está fazendo diferença.
+    var show_links: bool = true
+    ## Linhas de guia (costura, cantos, offsets de colisão). Desligar deixa só a
+    ## arte, para julgar o encaixe sem nada por cima.
+    var show_guides: bool = true
+    var _links: TerrainLinks = null
+
+    ## Textura da coluna `col` no modo União, já com a variante de junta quando
+    ## ela encosta na costura.
+    func _union_tex(base: Texture2D, col: int, half: int, other: Texture2D) -> Texture2D:
+        if not show_links or base == other:
+            return base
+        if _links == null:
+            _links = TerrainLinks.new()
+        var side := ""
+        if col == half - 1:
+            side = "R"      # última coluna do tileset da esquerda
+        elif col == half:
+            side = "L"      # primeira coluna do tileset da direita
+        if side == "":
+            return base
+        var v := _links.variant(base, side)
+        return v if v != null else base
+
     var mirror_hole: bool = false    # floor_platform_hole: false = abismo à direita, true = à esquerda; ceil_step: false = degrau à direita, true = à esquerda; wall_*: false = parede à esquerda, true = à direita
 
-    const _TS := 32.0   # tamanho source
+    # Lado da tira de spikes.png (32×32 real, NÃO é atlas 4×4 de tileset): o
+    # único recorte desta view que não vem de `ImgDebug.atlas_cell`.
+    const _SPIKE_PX := 32.0
     const _TD := 48.0   # tamanho exibido
     const _EMPTY := Vector2i(0, 3)
     # Modo "floor_platform": piso reto + plataforma elevada (sem vão) + piso reto.
@@ -899,10 +930,10 @@ class _PlatformView extends Control:
                     var fill := _gap_fill_tile(row, rows)
                     draw_texture_rect_region(tile_tex,
                         Rect2(col * _TD, row * _TD, _TD, _TD),
-                        Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tile_tex, fill.x, fill.y))
                 draw_texture_rect_region(tile_tex,
                     Rect2(col * _TD, row * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
         if cols >= 2 and rows >= 2:
             _draw_corner_offsets()
 
@@ -929,6 +960,8 @@ class _PlatformView extends Control:
     # Linhas amarelas nas faces de colisão + crosshair nos cantos (offset = raio cápsula 10px)
     # Escala: 10px game / 64px tile * 48px display = 7.5px
     func _draw_corner_offsets() -> void:
+        if not show_guides:
+            return
         const OFS := 7.5
         const ARM := 5.0
         var yellow := Color(1.0, 0.9, 0.0, 0.9)
@@ -1054,7 +1087,7 @@ class _PlatformView extends Control:
                     t = Vector2i(3, 0) if r == 0 else Vector2i(2, 1)   # piso: topo (3,0), corpo (2,1)
                 draw_texture_rect_region(tile_tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
 
     # ── Modo "Piso+Parede" ────────────────────────────────────────────────────
     func _fw_grid() -> Vector2i:
@@ -1084,11 +1117,11 @@ class _PlatformView extends Control:
                     var fill := _edge_fill_tile(solid, c, r)
                     draw_texture_rect_region(tile_tex,
                         Rect2(c * _TD, r * _TD, _TD, _TD),
-                        Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tile_tex, fill.x, fill.y))
                 var t := _fp_tile_for(c, r, solid)
                 draw_texture_rect_region(tile_tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
 
     # ── Modo "União de Tilesets" ─────────────────────────────────────────────
     # Mesma forma da Plataforma (marching-squares via _tile_at), só que a
@@ -1103,12 +1136,14 @@ class _PlatformView extends Control:
                 var t := _tile_at(col, cols, row, rows)
                 if t == _EMPTY:
                     continue
-                var tex := tile_tex if col < half else tex2
+                var base := tile_tex if col < half else tex2
+                var tex := _union_tex(base, col, half,
+                    tex2 if col < half else tile_tex)
                 draw_texture_rect_region(tex,
                     Rect2(col * _TD, row * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tex, t.x, t.y))
         # Linha vermelha marcando a costura entre os dois tilesets.
-        if half > 0 and half < cols:
+        if show_guides and half > 0 and half < cols:
             var seam_x := float(half) * _TD
             draw_line(Vector2(seam_x, 0.0), Vector2(seam_x, float(rows) * _TD),
                 Color(1.0, 0.2, 0.2, 0.9), 2.0)
@@ -1166,7 +1201,7 @@ class _PlatformView extends Control:
                 var t := _cwf_tile_for(c, r, solid)
                 draw_texture_rect_region(tile_tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
 
     func _fp_solid(c: int, r: int) -> bool:
         var g := _fp_grid()
@@ -1218,11 +1253,11 @@ class _PlatformView extends Control:
                     var fill := _edge_fill_tile(solid, c, r)
                     draw_texture_rect_region(tile_tex,
                         Rect2(c * _TD, r * _TD, _TD, _TD),
-                        Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tile_tex, fill.x, fill.y))
                 var t := _fp_tile(c, r)
                 draw_texture_rect_region(tile_tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
         # Linha amarela na superfície que o player percorre. Com buraco, o caminho
         # para no penhasco do lado vazio (não desce nem segue como piso).
         var yellow := Color(1.0, 0.9, 0.0, 0.9)
@@ -1258,11 +1293,11 @@ class _PlatformView extends Control:
                     var fill := _edge_fill_tile(solid, c, r)
                     draw_texture_rect_region(tex,
                         Rect2(c * _TD, r * _TD, _TD, _TD),
-                        Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tex, fill.x, fill.y))
                 var t := _fp_tile(c, r)
                 draw_texture_rect_region(tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tex, t.x, t.y))
         var lx := float(_FP_SIDE) * _TD
         var red := Color(1.0, 0.2, 0.2, 0.9)
         draw_line(Vector2(lx, 0.0), Vector2(lx, float(g.y) * _TD), red, 2.0)
@@ -1291,11 +1326,11 @@ class _PlatformView extends Control:
                             var fill := _edge_fill_tile(solid, c, r)
                             draw_texture_rect_region(tx,
                                 Rect2(c * _TD, r * _TD, _TD, _TD),
-                                Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                                ImgDebug.atlas_cell(tx, fill.x, fill.y))
                         var t := _fp_tile(c, r)
                         draw_texture_rect_region(tx,
                             Rect2(c * _TD, r * _TD, _TD, _TD),
-                            Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                            ImgDebug.atlas_cell(tx, t.x, t.y))
                 var sx := float(seam) * _TD
                 draw_line(Vector2(sx, 0.0), Vector2(sx, float(g.y) * _TD), red, 2.0)
             "floor_hole":
@@ -1313,9 +1348,10 @@ class _PlatformView extends Control:
                                 t = Vector2i(1, 3) if r == 0 else (Vector2i(1, 1) if r == 1 else Vector2i(1, 0))
                         else:
                             t = Vector2i(3, 0) if r == 0 else Vector2i(2, 1)
-                        draw_texture_rect_region(tex2 if c >= seam else tile_tex,
+                        var utex: Texture2D = tex2 if c >= seam else tile_tex
+                        draw_texture_rect_region(utex,
                             Rect2(c * _TD, r * _TD, _TD, _TD),
-                            Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                            ImgDebug.atlas_cell(utex, t.x, t.y))
                 var sx := float(seam) * _TD
                 draw_line(Vector2(sx, 0.0), Vector2(sx, float(g.y) * _TD), red, 2.0)
             "floor_wall":
@@ -1331,11 +1367,11 @@ class _PlatformView extends Control:
                             var fill := _edge_fill_tile(solid, c, r)
                             draw_texture_rect_region(tx,
                                 Rect2(c * _TD, r * _TD, _TD, _TD),
-                                Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                                ImgDebug.atlas_cell(tx, fill.x, fill.y))
                         var t := _fp_tile_for(c, r, solid)
                         draw_texture_rect_region(tx,
                             Rect2(c * _TD, r * _TD, _TD, _TD),
-                            Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                            ImgDebug.atlas_cell(tx, t.x, t.y))
                 var sx := float(seam) * _TD
                 draw_line(Vector2(sx, 0.0), Vector2(sx, float(g.y) * _TD), red, 2.0)
             "foothold":
@@ -1361,11 +1397,11 @@ class _PlatformView extends Control:
                             var fill := _edge_fill_tile(fsolid, c, r)
                             draw_texture_rect_region(tx,
                                 Rect2(c * _TD, r * _TD, _TD, _TD),
-                                Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                                ImgDebug.atlas_cell(tx, fill.x, fill.y))
                         var t := _fp_tile_for(c, r, fsolid)
                         draw_texture_rect_region(tx,
                             Rect2(c * _TD, r * _TD, _TD, _TD),
-                            Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                            ImgDebug.atlas_cell(tx, t.x, t.y))
                 var sx := float(seam) * _TD
                 draw_line(Vector2(sx, 0.0), Vector2(sx, float(g.y) * _TD), red, 2.0)
             "ceil_wall_floor":
@@ -1377,9 +1413,10 @@ class _PlatformView extends Control:
                         if not _cwf_solid(c, r):
                             continue
                         var t := _cwf_tile_for(c, r, solid)
-                        draw_texture_rect_region(tex2 if c >= seam else tile_tex,
+                        var utex: Texture2D = tex2 if c >= seam else tile_tex
+                        draw_texture_rect_region(utex,
                             Rect2(c * _TD, r * _TD, _TD, _TD),
-                            Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                            ImgDebug.atlas_cell(utex, t.x, t.y))
                 var sx := float(seam) * _TD
                 draw_line(Vector2(sx, 0.0), Vector2(sx, float(g.y) * _TD), red, 2.0)
             "ceil_flat", "ceil_step", "ceil_hole", "ceil_platform", "ceil_plat_pit":
@@ -1398,15 +1435,15 @@ class _PlatformView extends Control:
                         if _ceil_solid_c(c, r):
                             var t := _ceil_tile_for(c, r, csol)
                             draw_texture_rect_region(tex, Rect2(c * _TD, r * _TD, _TD, _TD),
-                                Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                                ImgDebug.atlas_cell(tex, t.x, t.y))
                         elif _floor_solid_c(c, r):
                             if c == 0 or c == g.x - 1:   # pontas livres do piso
                                 var fill := _edge_fill_tile(fsol, c, r)
                                 draw_texture_rect_region(tex, Rect2(c * _TD, r * _TD, _TD, _TD),
-                                    Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                                    ImgDebug.atlas_cell(tex, fill.x, fill.y))
                             var t := _fp_tile_for(c, r, fsol)
                             draw_texture_rect_region(tex, Rect2(c * _TD, r * _TD, _TD, _TD),
-                                Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                                ImgDebug.atlas_cell(tex, t.x, t.y))
                 _draw_ceil_guide(g)
                 var sx := float(seam) * _TD
                 draw_line(Vector2(sx, 0.0), Vector2(sx, float(g.y) * _TD), red, 2.0)
@@ -1434,11 +1471,11 @@ class _PlatformView extends Control:
                     var fill := _edge_fill_tile(_fsolid, c, r)
                     draw_texture_rect_region(tile_tex,
                         Rect2(c * _TD, r * _TD, _TD, _TD),
-                        Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tile_tex, fill.x, fill.y))
                 var t := _fp_tile_for(c, r, _fsolid)
                 draw_texture_rect_region(tile_tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
 
     # ── Modos de parede (vista de shaft) ─────────────────────────────────────
     # Parede vertical de fundo com 2 colunas (miolo (2,1) + face) + elemento de
@@ -1497,7 +1534,7 @@ class _PlatformView extends Control:
                     continue
                 draw_texture_rect_region(tile_tex,
                     Rect2(c * _TD, r * _TD, _TD, _TD),
-                    Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                    ImgDebug.atlas_cell(tile_tex, t.x, t.y))
         var yellow := Color(1.0, 0.9, 0.0, 0.9)
         var x_wall: float = 2.0 * _TD if not mirror_hole else (g.x - 2) * _TD   # face da parede
         var x_out:  float = (2 + _wall_eff_cols()) * _TD if not mirror_hole else (g.x - 2 - _wall_eff_cols()) * _TD
@@ -1523,7 +1560,7 @@ class _PlatformView extends Control:
                 draw_set_transform(Vector2(tip_x, y_sp + sl), -PI * 0.5, Vector2.ONE)
             draw_texture_rect_region(spike_tex,
                 Rect2(0.0, 0.0, sl, _TD),
-                Rect2(0.0, 0.0, _FP_DEPTH * _TS, _TS))
+                Rect2(0.0, 0.0, _FP_DEPTH * _SPIKE_PX, _SPIKE_PX))
             draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
         if mode == "wall_plat_spikes_under" and spike_tex:
             # Espinhos pendurados na parte de baixo da plataforma, apontando pra
@@ -1545,7 +1582,7 @@ class _PlatformView extends Control:
                 draw_set_transform(Vector2(ax, y1 + 0.25 * _TD), PI, Vector2.ONE)
                 draw_texture_rect_region(spike_tex,
                     Rect2(0.0, 0.0, sw, _TD),
-                    Rect2(0.0, 0.0, sw / _TD * _TS, _TS))
+                    Rect2(0.0, 0.0, sw / _TD * _SPIKE_PX, _SPIKE_PX))
                 draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
         if mode != "wall_obstacle":
             draw_line(Vector2(x0, y0), Vector2(x1, y0), yellow, 1.5)   # superfície pisável
@@ -1651,15 +1688,15 @@ class _PlatformView extends Control:
                     # contínua, borda-de-recorte) — sem backing aqui.
                     var t := _ceil_tile_for(c, r, csol)
                     draw_texture_rect_region(tile_tex, Rect2(c * _TD, r * _TD, _TD, _TD),
-                        Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tile_tex, t.x, t.y))
                 elif _floor_solid_c(c, r):
                     if c == 0 or c == g.x - 1:   # pontas livres do piso
                         var fill := _edge_fill_tile(fsol, c, r)
                         draw_texture_rect_region(tile_tex, Rect2(c * _TD, r * _TD, _TD, _TD),
-                            Rect2(fill.x * _TS, fill.y * _TS, _TS, _TS))
+                            ImgDebug.atlas_cell(tile_tex, fill.x, fill.y))
                     var t := _fp_tile_for(c, r, fsol)
                     draw_texture_rect_region(tile_tex, Rect2(c * _TD, r * _TD, _TD, _TD),
-                        Rect2(t.x * _TS, t.y * _TS, _TS, _TS))
+                        ImgDebug.atlas_cell(tile_tex, t.x, t.y))
         _draw_ceil_guide(g)
 
     # Meio tile (em unidades de display _TD) — corresponde aos 32px reais do
@@ -1671,6 +1708,8 @@ class _PlatformView extends Control:
     const _CEIL_FACE_GAP_TD := 0.5
 
     func _draw_ceil_guide(g: Vector2i) -> void:
+        if not show_guides:
+            return
         var yellow := Color(1.0, 0.9, 0.0, 0.9)
         var cyan := Color(0.25, 0.9, 0.95, 0.9)
         for c in g.x:
@@ -1700,7 +1739,6 @@ class _PlatformView extends Control:
 
 # Nó que vive dentro do SubViewport — desenha fundo, tiles e linhas de colisão
 class _MovWorld extends Node2D:
-    const _TS := 32.0
     const _TW := 64.0
     var tile_tex:    Texture2D
     var glass_tex:   Texture2D
@@ -1719,12 +1757,12 @@ class _MovWorld extends Node2D:
         draw_rect(Rect2(-32000.0, -32000.0, 64000.0, 64000.0), Color(0.07, 0.08, 0.16))
         if not tile_tex:
             return
-        var src_top    := Rect2(3.0 * _TS, 0.0,        _TS, _TS)  # (3,0) chão
-        var src_fill   := Rect2(2.0 * _TS, 1.0 * _TS,  _TS, _TS)  # (2,1) miolo
-        var src_left   := Rect2(3.0 * _TS, 2.0 * _TS,  _TS, _TS)  # (3,2) parede esq
-        var src_rght   := Rect2(1.0 * _TS, 0.0,         _TS, _TS)  # (1,0) parede dir
-        var src_corn_l := Rect2(2.0 * _TS, 0.0,         _TS, _TS)  # (2,0) canto esq-chão
-        var src_corn_r := Rect2(1.0 * _TS, 1.0 * _TS,   _TS, _TS)  # (1,1) canto dir-chão
+        var src_top    := ImgDebug.atlas_cell(tile_tex, 3, 0)  # (3,0) chão
+        var src_fill   := ImgDebug.atlas_cell(tile_tex, 2, 1)  # (2,1) miolo
+        var src_left   := ImgDebug.atlas_cell(tile_tex, 3, 2)  # (3,2) parede esq
+        var src_rght   := ImgDebug.atlas_cell(tile_tex, 1, 0)  # (1,0) parede dir
+        var src_corn_l := ImgDebug.atlas_cell(tile_tex, 2, 0)  # (2,0) canto esq-chão
+        var src_corn_r := ImgDebug.atlas_cell(tile_tex, 1, 1)  # (1,1) canto dir-chão
         # TOP tile tem metade superior transparente → deslocar 32px para cima
         # para que a superfície sólida fique alinhada com a linha amarela (ground_y)
         var floor_y := ground_y - _TW * 0.5
@@ -1741,10 +1779,9 @@ class _MovWorld extends Node2D:
             draw_texture_rect_region(tile_tex, Rect2(wall_r,       ty, _TW, _TW), src_rght)
         # Paredes de vidro (glass_tex)
         if glass_tex:
-            var src      := _TS
-            var fill_src := Rect2(2.0 * src, 1.0 * src, src, src)  # (2,1) fill
-            var lat_r    := Rect2(1.0 * src, 0.0,        src, src)  # (1,0) borda dir
-            var lat_l    := Rect2(3.0 * src, 2.0 * src,  src, src)  # (3,2) borda esq
+            var fill_src := ImgDebug.atlas_cell(glass_tex, 2, 1)  # (2,1) fill
+            var lat_r    := ImgDebug.atlas_cell(glass_tex, 1, 0)  # (1,0) borda dir
+            var lat_l    := ImgDebug.atlas_cell(glass_tex, 3, 2)  # (3,2) borda esq
             var grows    := glass_rows - 1
             for gx: float in [glass_wall_l, glass_wall_r]:
                 var is_left := gx == glass_wall_l
@@ -1782,7 +1819,6 @@ class _MovWorld extends Node2D:
 
 # Mundo do teste de teto de fill: chão + paredes + painel de glass como teto
 class _FillCeilWorld extends Node2D:
-    const _TS        := 32.0
     const _TW        := 64.0
     const _FILL_COLS := 14
     const _GROUND_Y  := 60.0
@@ -1801,11 +1837,11 @@ class _FillCeilWorld extends Node2D:
         draw_rect(Rect2(-5000.0, -5000.0, 15000.0, 15000.0), Color(0.07, 0.08, 0.16))
         if not tile_tex or not glass_tex:
             return
-        var src_top  := Rect2(3.0 * _TS, 0.0,          _TS, _TS)
-        var src_fill := Rect2(2.0 * _TS, 1.0 * _TS,    _TS, _TS)
-        var src_lat  := Rect2(1.0 * _TS, 0.0,          _TS, _TS)
-        var src_left := Rect2(3.0 * _TS, 2.0 * _TS,    _TS, _TS)
-        var src_rght := Rect2(1.0 * _TS, 0.0,          _TS, _TS)
+        var src_top  := ImgDebug.atlas_cell(tile_tex, 3, 0)
+        var src_fill := ImgDebug.atlas_cell(tile_tex, 2, 1)
+        var src_lat  := ImgDebug.atlas_cell(glass_tex, 1, 0)
+        var src_left := ImgDebug.atlas_cell(tile_tex, 3, 2)
+        var src_rght := ImgDebug.atlas_cell(tile_tex, 1, 0)
         # Chão
         var floor_ty := _GROUND_Y - _TW * 0.5
         var tx := _WALL_L
@@ -1858,7 +1894,6 @@ class _FillCeilWorld extends Node2D:
                 draw_line(pos + Vector2( r, -hs), pos + Vector2( r, hs), hcol, 2.0)
 
 class _HitboxOverlay extends Node2D:
-    const _TILE_SRC := 32.0
     const _TILE_DRAW := 64.0
     # Texturas reais dos projéteis que têm sprite (fogo). Desenhadas no preview
     # no tamanho de jogo (frame único da sheet 2x2, escala 0.35 = igual ao fire_projectile.tscn).
@@ -2085,8 +2120,8 @@ class _HitboxOverlay extends Node2D:
         if floor_tex == null:
             draw_rect(Rect2(0.0, ground_y, 900.0, 160.0), Color(0.16, 0.2, 0.24))
             return
-        var top_src := Rect2(3.0 * _TILE_SRC, 0.0, _TILE_SRC, _TILE_SRC)
-        var fill_src := Rect2(2.0 * _TILE_SRC, 1.0 * _TILE_SRC, _TILE_SRC, _TILE_SRC)
+        var top_src := ImgDebug.atlas_cell(floor_tex, 3, 0)
+        var fill_src := ImgDebug.atlas_cell(floor_tex, 2, 1)
         var x := -_TILE_DRAW
         while x < 900.0 + _TILE_DRAW:
             draw_texture_rect_region(floor_tex, Rect2(x, ground_y - _TILE_DRAW * 0.5, _TILE_DRAW, _TILE_DRAW), top_src)
@@ -3760,7 +3795,8 @@ func _refresh_tiles() -> void:
             ts_panels.append(panel)
 
             var info_lbl := Label.new()
-            info_lbl.text = "clique num tile para zoom  ·  %dx%d, %dpx cada" % [ts_data.cols, ts_data.rows, ts_data.tile_size]
+            info_lbl.text = "clique num tile para zoom  ·  %dx%d, %dpx cada" % [ts_data.cols, ts_data.rows,
+                int(TileAtlas.cell_size(load(ts_data.path) as Texture2D))]
             info_lbl.add_theme_font_size_override("font_size", 22)
             info_lbl.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
             panel.add_child(info_lbl)
@@ -3808,7 +3844,9 @@ func _refresh_tiles() -> void:
             var tex: Texture2D = null
             if ResourceLoader.exists(ts_data.path):
                 tex = load(ts_data.path) as Texture2D
-            var ts_px: int = ts_data.tile_size
+            # Lado da célula DA PRÓPRIA textura: a tabela `_TILESETS` ainda traz
+            # "tile_size": 32, que virou mentira quando os terrenos foram à V06.
+            var ts_px := int(TileAtlas.cell_size(tex))
 
             for row in ts_data.rows:
                 for col in ts_data.cols:
@@ -4391,6 +4429,35 @@ func _refresh_tiles() -> void:
         pview.queue_redraw())
     ctrl_row.add_child(mirror_btn)
 
+    # Encaixe ligado/desligado — o A/B que a integração da V06 pede. Só muda
+    # alguma coisa no modo União, onde há dois tilesets se encostando.
+    var links_btn := Button.new()
+    links_btn.add_theme_font_size_override("font_size", 24)
+    var _links_lbl := func() -> void:
+        links_btn.text = "Encaixe: ON" if pview.show_links else "Encaixe: OFF"
+        links_btn.modulate = Color(1.0, 1.0, 0.0) if pview.show_links \
+            else Color(0.6, 0.6, 0.6)
+    _links_lbl.call()
+    links_btn.pressed.connect(func():
+        pview.show_links = not pview.show_links
+        _links_lbl.call()
+        pview.queue_redraw())
+    ctrl_row.add_child(links_btn)
+
+    # Linhas de debug (costura, cantos, offsets). Desligar deixa só a arte.
+    var guides_btn := Button.new()
+    guides_btn.add_theme_font_size_override("font_size", 24)
+    var _guides_lbl := func() -> void:
+        guides_btn.text = "Linhas: ON" if pview.show_guides else "Linhas: OFF"
+        guides_btn.modulate = Color(1.0, 1.0, 0.0) if pview.show_guides \
+            else Color(0.6, 0.6, 0.6)
+    _guides_lbl.call()
+    guides_btn.pressed.connect(func():
+        pview.show_guides = not pview.show_guides
+        _guides_lbl.call()
+        pview.queue_redraw())
+    ctrl_row.add_child(guides_btn)
+
     plat_panel.add_child(pview)
     pview.set_dims(2, 3)
 
@@ -4413,9 +4480,9 @@ func _on_tile_input(event: InputEvent, col: int, row: int, ts_name: String) -> v
         else:
             d.info.text = "Tile selecionado: (%d, %d)" % [col, row]
     if is_instance_valid(d.preview) and not is_empty:
-        var ts_px: int = ts_data.tile_size
         var at := AtlasTexture.new()
         at.atlas = load(ts_data.path) as Texture2D
+        var ts_px := int(TileAtlas.cell_size(at.atlas))
         at.filter_clip = true
         at.region = Rect2(col * ts_px, row * ts_px, ts_px, ts_px)
         d.preview.texture = at
@@ -4429,7 +4496,6 @@ func _on_tile_input(event: InputEvent, col: int, row: int, ts_name: String) -> v
 # com HP 99999. tile_tex deve ser setado ANTES do add_child (usado em _draw).
 class _BossBattleWorld extends Node2D:
     const _TS      := 64.0
-    const _SRC     := 32.0
     const _COLS    := 15
     const _ROWS    := 8
     const _FLOOR_Y := 448.0   # superfície do chão (topo) — coords locais
@@ -4518,7 +4584,10 @@ class _BossBattleWorld extends Node2D:
             return
         # Caixa fechada — mapeamento canônico de _draw_boss_room (sem abertura de porta)
         var ts := _TS
-        var src := _SRC
+        # Meia célula DE MUNDO: desloca a tile de canto para dentro da caixa.
+        # Não é o tamanho da célula de origem, que na V06 virou 64 — foi a mesma
+        # confusão que `stage_scene` carregava em `_SRC_TS`.
+        var half := TileAtlas.WORLD_HALF
         for row in _ROWS:
             for col in _COLS:
                 var is_l := col == 0
@@ -4530,19 +4599,19 @@ class _BossBattleWorld extends Node2D:
                 var tile: Vector2i
                 var tx := 0.0
                 var ty := 0.0
-                if   is_t and is_l: tile = Vector2i(3, 1); tx =  src; ty =  src
-                elif is_t and is_r: tile = Vector2i(2, 2); tx = -src; ty =  src
-                elif is_b and is_l: tile = Vector2i(2, 0); tx =  src; ty = -src
-                elif is_b and is_r: tile = Vector2i(1, 1); tx = -src; ty = -src
-                elif is_t:          tile = Vector2i(1, 2);            ty =  src
-                elif is_b:          tile = Vector2i(3, 0);            ty = -src
-                elif is_l:          tile = Vector2i(3, 2); tx =  src
-                else:               tile = Vector2i(1, 0); tx = -src
+                if   is_t and is_l: tile = Vector2i(3, 1); tx =  half; ty =  half
+                elif is_t and is_r: tile = Vector2i(2, 2); tx = -half; ty =  half
+                elif is_b and is_l: tile = Vector2i(2, 0); tx =  half; ty = -half
+                elif is_b and is_r: tile = Vector2i(1, 1); tx = -half; ty = -half
+                elif is_t:          tile = Vector2i(1, 2);            ty =  half
+                elif is_b:          tile = Vector2i(3, 0);            ty = -half
+                elif is_l:          tile = Vector2i(3, 2); tx =  half
+                else:               tile = Vector2i(1, 0); tx = -half
                 var dx := col * ts + tx
                 var dy := row * ts + ty
                 draw_texture_rect_region(tile_tex,
                     Rect2(dx, dy, ts, ts),
-                    Rect2(tile.x * src, tile.y * src, src, src))
+                    ImgDebug.atlas_cell(tile_tex, tile.x, tile.y))
 
 
 # ── View da seção BATALHA: tela de seleção (hub) + SubViewport da sala ────────
