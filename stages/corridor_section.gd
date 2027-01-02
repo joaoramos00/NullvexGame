@@ -6,7 +6,8 @@ extends Node2D
 
 const _DOOR_SCENE := preload("res://stages/checkpoint_door.tscn")
 const _TS  := 64
-const _SRC := 32
+const _SRC  := 32            # LEGADO: célula de 32px (vidro em 128×128)
+const _HALF := TileAtlas.WORLD_HALF   # meia célula DE MUNDO — deslocamento, não resolução
 
 # ─── Visual ───────────────────────────────────────────────────────────────────
 @export var tileset:   Texture2D  ## tiles de plataforma (floor/walls)
@@ -76,6 +77,22 @@ func setup(player: CharacterBase) -> void:
 	_build_collision()
 	_setup_doors()
 	queue_redraw()
+
+## Resolver de junta, entregue pela fase depois que ela monta o mapa de contatos.
+## O corredor desenha o próprio terreno, então sem isto ele ficaria sempre na
+## textura base enquanto a sala ao lado já mostraria a variante — a junta
+## apareceria só de um lado, que é pior que não ter junta.
+var _link_resolver: Callable = Callable()
+
+func set_link_resolver(c: Callable) -> void:
+	_link_resolver = c
+	queue_redraw()
+
+func _linked(tex: Texture2D, dx: float, dy: float) -> Texture2D:
+	if not _link_resolver.is_valid():
+		return tex
+	var v: Texture2D = _link_resolver.call(tex, dx, dy)
+	return v if v != null else tex
 
 func _build_collision() -> void:
 	_add_static(floor_center,  floor_size,  1)
@@ -246,37 +263,35 @@ func _draw() -> void:
 # quando a câmera sobe/desce além do corredor (ex.: corredor pré-boss). Não
 # mexe nas tiles visíveis do teto/piso, só estende pra fora da caixa delas.
 # IMPORTANTE: _draw_room/_draw_platform desenham a tile da borda deslocada
-# meio-tile (_SRC=32) pra dentro da caixa de colisão (ty=+_SRC no teto,
-# dy=...-_SRC no piso) — a tile visível NÃO ocupa a caixa inteira. O
+# meio-tile (_HALF=32 de MUNDO) pra dentro da caixa de colisão (ty=+_HALF no teto,
+# dy=...-_HALF no piso) — a tile visível NÃO ocupa a caixa inteira. O
 # preenchimento precisa começar onde a textura de verdade termina (borda +
-# _SRC), não na borda crua da caixa, senão sobra uma faixa de 32px sem nada.
+# _HALF), não na borda crua da caixa, senão sobra uma faixa de 32px sem nada.
 const _FILL_ROWS := 6
 
 func _draw_ceil_fill() -> void:
 	var rect := Rect2(ceil_center - ceil_size * 0.5, ceil_size)
 	var cols := ceili(rect.size.x / _TS)
-	var fill_src := Rect2(2 * _SRC, 1 * _SRC, _SRC, _SRC)
-	var edge_y := rect.position.y + _SRC   # topo real da tile do teto (ver _draw_room ty=+_SRC)
+	var edge_y := rect.position.y + _HALF   # topo real da tile do teto (ver _draw_room ty=+_HALF)
 	for col in cols:
 		var dx := rect.position.x + col * _TS
 		var dw := minf(_TS, rect.position.x + rect.size.x - dx)
 		for row in _FILL_ROWS:
 			var dy := edge_y - (row + 1) * _TS
 			draw_texture_rect_region(tileset, Rect2(dx, dy, dw, _TS),
-				Rect2(fill_src.position, Vector2(_SRC * dw / _TS, _SRC)))
+				TileAtlas.region(tileset, 2, 1, dw, _TS))
 
 func _draw_floor_fill() -> void:
 	var rect := Rect2(floor_center - floor_size * 0.5, floor_size)
 	var cols := ceili(rect.size.x / _TS)
-	var fill_src := Rect2(2 * _SRC, 1 * _SRC, _SRC, _SRC)
-	var edge_y := rect.position.y - _SRC + _TS   # base real da tile do piso (ver _draw_platform dy=...-_SRC, altura _TS)
+	var edge_y := rect.position.y - _HALF + _TS   # base real da tile do piso (ver _draw_platform dy=...-_HALF, altura _TS)
 	for col in cols:
 		var dx := rect.position.x + col * _TS
 		var dw := minf(_TS, rect.position.x + rect.size.x - dx)
 		for row in _FILL_ROWS:
 			var dy := edge_y + row * _TS
 			draw_texture_rect_region(tileset, Rect2(dx, dy, dw, _TS),
-				Rect2(fill_src.position, Vector2(_SRC * dw / _TS, _SRC)))
+				TileAtlas.region(tileset, 2, 1, dw, _TS))
 
 func _draw_door_underlays() -> void:
 	var dv := door_height / 3.0
@@ -301,18 +316,18 @@ func _draw_wall_tiles() -> void:
 	_draw_room(Rect2(wall_r_center - wall_r_size * 0.5, wall_r_size), "Wall_R")
 
 func _draw_glass() -> void:
-	var lat_src  := Rect2(1 * _SRC, 0 * _SRC, _SRC, _SRC)
-	var fill_src := Rect2(2 * _SRC, 1 * _SRC, _SRC, _SRC)
+	var lat_src  := TileAtlas.region(glass_tex, 1, 0, _TS, _TS)
+	var fill_src := TileAtlas.region(glass_tex, 2, 1, _TS, _TS)
 	var col_top  := glass_col_bot - glass_col_rows * _TS
 	if glass_mirror:
-		var right_lat_src := Rect2(3 * _SRC, 2 * _SRC, _SRC, _SRC)  # tile (3,2) — face esquerda
+		var right_lat_src := TileAtlas.region(glass_tex, 3, 2, _TS, _TS)  # tile (3,2) — face esquerda
 		for row in glass_col_rows:
 			var dy := col_top + row * _TS
 			for col in glass_fill_cols:
 				draw_texture_rect_region(glass_tex, Rect2(glass_fill_x + col * _TS, dy, _TS, _TS), fill_src)
 			draw_texture_rect_region(glass_tex, Rect2(glass_lateral_x, dy, _TS, _TS), right_lat_src)
 	else:
-		var cap_src := Rect2(3 * _SRC, 2 * _SRC, _SRC, _SRC)  # tile (3,2) — borda lisa (espelho)
+		var cap_src := TileAtlas.region(glass_tex, 3, 2, _TS, _TS)  # tile (3,2) — borda lisa (espelho)
 		for row in glass_col_rows:
 			var dy := col_top + row * _TS
 			draw_texture_rect_region(glass_tex, Rect2(glass_lateral_x, dy, _TS, _TS), lat_src)
@@ -330,28 +345,31 @@ func _draw_platform(rect: Rect2, tex: Texture2D) -> void:
 		for col in cols:
 			var tile := _tile_at(col, cols, row, rows)
 			var dx   := rect.position.x + col * _TS
-			var dy   := rect.position.y + row * _TS - _SRC
+			var dy   := rect.position.y + row * _TS - _HALF
 			var dh   := minf(_TS, rect.position.y + rect.size.y - dy)
 			if cols > 1:
 				var fill := _gap_fill(row, rows)
 				if col == 0:
-					dx -= _SRC
-					draw_texture_rect_region(tex,
+					dx -= _HALF
+					var t0 := _linked(tex, dx, dy)
+					draw_texture_rect_region(t0,
 						Rect2(rect.position.x + _TS / 2.0, dy, _TS / 2.0, dh),
-						Rect2(fill.x * _SRC, fill.y * _SRC, _SRC / 2, _SRC))
+						TileAtlas.region_v(t0, fill, _TS / 2.0, _TS))
 				elif col == cols - 1:
-					dx += _SRC
-					draw_texture_rect_region(tex,
+					dx += _HALF
+					var tn := _linked(tex, dx, dy)
+					draw_texture_rect_region(tn,
 						Rect2(rect.position.x + (cols - 1) * _TS, dy, _TS / 2.0, dh),
-						Rect2(fill.x * _SRC + _SRC / 2, fill.y * _SRC, _SRC / 2, _SRC))
+						TileAtlas.region_v(tn, fill, _TS / 2.0, _TS, _HALF, 0.0))
 			var dw := minf(_TS, rect.position.x + rect.size.x - dx)
-			draw_texture_rect_region(tex,
+			var t_main := _linked(tex, dx, dy)
+			draw_texture_rect_region(t_main,
 				Rect2(dx, dy, dw, dh),
-				Rect2(tile.x * _SRC, tile.y * _SRC, _SRC * dw / _TS, _SRC * dh / _TS))
+				TileAtlas.region_v(t_main, tile, dw, dh))
 
 func _draw_room(rect: Rect2, suffix: String) -> void:
-	var base_xs := _SRC if suffix == "Wall_L" else (-_SRC if suffix == "Wall_R" else 0)
-	var base_ys := _SRC if suffix == "Ceil" else 0
+	var base_xs := _HALF if suffix == "Wall_L" else (-_HALF if suffix == "Wall_R" else 0.0)
+	var base_ys := _HALF if suffix == "Ceil" else 0.0
 	var cols    := ceili(rect.size.x / _TS)
 	var rows    := ceili(rect.size.y / _TS)
 	for row in rows:
@@ -378,15 +396,15 @@ func _draw_room(rect: Rect2, suffix: String) -> void:
 			var tx := base_xs
 			var ty := base_ys
 			if suffix in ["Wall_L", "Wall_R"]:
-				if is_bottom: ty =  _SRC
-				elif is_top:  ty = -_SRC
+				if is_bottom: ty =  _HALF
+				elif is_top:  ty = -_HALF
 			var dx := rect.position.x + col * _TS + tx
 			var dy := rect.position.y + row * _TS + ty
 			var dw := minf(_TS, rect.position.x + rect.size.x - dx)
 			var dh := minf(_TS, rect.position.y + rect.size.y - dy)
 			draw_texture_rect_region(tileset,
 				Rect2(dx, dy, dw, dh),
-				Rect2(tile.x * _SRC, tile.y * _SRC, _SRC * dw / _TS, _SRC * dh / _TS))
+				TileAtlas.region_v(tileset, tile, dw, dh))
 
 func _tile_at(col: int, cols: int, row: int, rows: int) -> Vector2i:
 	var is_left   := col == cols - 1

@@ -281,7 +281,7 @@ func _draw_z4_secret_wall_floor() -> void:
 	if tex == null:
 		return
 	var ts  := _TS
-	var sts := _SRC_TS
+	var sts := TileAtlas.cell_size(tex)
 
 	var wall := get_node_or_null("Z4SecretWL")
 	if is_instance_valid(wall):
@@ -376,7 +376,7 @@ func _draw_z4_shaft_walls() -> void:
 # Retângulo de preenchimento com o miolo (2,1) — rocha sólida fora do shaft.
 func _z4_fill_rect(tex: Texture2D, rect: Rect2) -> void:
 	var ts := _TS
-	var sts := _SRC_TS
+	var sts := TileAtlas.cell_size(tex)
 	var y := rect.position.y
 	while y < rect.end.y:
 		var dh := minf(ts, rect.end.y - y)
@@ -390,7 +390,7 @@ func _z4_fill_rect(tex: Texture2D, rect: Rect2) -> void:
 
 func _z4_draw_wall_face(tex: Texture2D, face_x: float, y0: float, y1: float, side: String) -> void:
 	var ts := _TS
-	var sts := _SRC_TS
+	var sts := TileAtlas.cell_size(tex)
 	var face_src := Rect2(3.0 * sts, 2.0 * sts, sts, sts) if side == "L" \
 			else Rect2(1.0 * sts, 0.0, sts, sts)
 	var fx: float = face_x - 32.0                                  # coluna de face a cavalo
@@ -417,7 +417,7 @@ func _z4_draw_wall_face(tex: Texture2D, face_x: float, y0: float, y1: float, sid
 func _z4_draw_wall_junction(tex: Texture2D, face_x: float, side: String,
 		top: float, bottom: float) -> void:
 	var ts := _TS
-	var sts := _SRC_TS
+	var sts := TileAtlas.cell_size(tex)
 	var fx: float = face_x - 32.0
 	if side == "L":
 		draw_texture_rect_region(tex, Rect2(fx, top - 32.0, ts, ts),
@@ -446,8 +446,8 @@ func _draw_z4_footholds() -> void:
 		_z4_draw_wall_junction(tex, wall_x, side, top, top + h)
 
 func _draw_foothold_tiles(rect: Rect2, tex: Texture2D, side: String) -> void:
-	var hs := 32.0   # meia-célula no mundo
-	var q  := 16.0   # quadrante no src (metade de _SRC_TS)
+	var hs := TileAtlas.WORLD_HALF   # meia-célula NO MUNDO (não escala com a origem)
+	var q  := TileAtlas.cell_size(tex) * 0.5   # quadrante NA ORIGEM: 32 na V06, 16 no legado
 	var rows := int(round(rect.size.y / hs))
 	# Offsets (px no tileset) do quadrante de cada papel. Cantos convexos: (0,0) quad
 	# inf-esq, (1,3) quad inf-dir, (0,2) quad sup-dir, (3,3) quad sup-esq. Faces:
@@ -493,7 +493,7 @@ func _draw_z4_wall_plats() -> void:
 	if tex == null:
 		return
 	var ts := _TS
-	var sts := _SRC_TS
+	var sts := TileAtlas.cell_size(tex)
 	var xl: float = _SHAFT_SEGS[0][2]
 	var xr: float = _SHAFT_SEGS[0][3]
 	for bf in _Z4_WALL_PLATS:
@@ -753,7 +753,6 @@ func _ceil_solid(zk: String, wx: float, y: float) -> bool:
 
 func _draw_zone_ceilings() -> void:
 	var ts := _TS
-	var sts := _SRC_TS
 	var cut := _crack_footprint()
 	for zk: String in _CEIL_SEGS:
 		var segs: Array = _CEIL_SEGS[zk]
@@ -762,6 +761,7 @@ func _draw_zone_ceilings() -> void:
 		var tex := _get_zone_tileset(Vector2((x0f + x1f) * 0.5, segs[0][2]))
 		if tex == null:
 			continue
+		var sts := TileAtlas.cell_size(tex)   # 64 na V06, 32 no legado
 		var x := x0f
 		while x < x1f:
 			var yb := _ceil_surface_at(zk, x)
@@ -804,7 +804,6 @@ func _first_collision_shape(node: Node) -> CollisionShape2D:
 # Teto da sala da armadura secreta: tile (1,2) via room-tiles (faixa reta).
 func _draw_stage01_ceilings() -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	for n_name in ["SecretArmorCeil"]:
 		var node := get_node_or_null(n_name)
 		if not is_instance_valid(node):
@@ -815,7 +814,7 @@ func _draw_stage01_ceilings() -> void:
 		var size := (cs.shape as RectangleShape2D).size
 		var center := (node as Node2D).position + cs.position
 		var y_bot := center.y + size.y * 0.5
-		_draw_room_tiles(Rect2(center.x - size.x * 0.5, y_bot - ts - src_ts, size.x, ts + src_ts), n_name + "_Ceil")
+		_draw_room_tiles(Rect2(center.x - size.x * 0.5, y_bot - ts - _HALF, size.x, ts + _HALF), n_name + "_Ceil")
 	# Topo do shaft Z4: UM corpo só (Z4TopCeil) cobrindo da sala secreta até a
 	# entrada do corredor pré-boss — mesma rocha de zona 1. Antes eram 4 corpos
 	# encostados (Z4CollectCeil/Z4PreLCeil/Z4ShaftMouthCeil/Z4PreRCeil), cada um
@@ -838,7 +837,7 @@ func _draw_z4_top_ceil() -> void:
 	if tex == null:
 		return
 	var ts  := _TS
-	var sts := _SRC_TS
+	var sts := TileAtlas.cell_size(tex)
 	var size := (cs.shape as RectangleShape2D).size
 	var center := (top_ceil as Node2D).position + cs.position
 	var rect := Rect2(center - size * 0.5, size)
@@ -876,7 +875,7 @@ func _draw_boss_room() -> void:
 	if not (lwall and rwall and ceil_n and floor_n):
 		return
 	var ts     := _TS
-	var src_ts := _SRC_TS
+	var src_ts := TileAtlas.cell_size(_ROOM_TILE)
 	var left   := lwall.position.x  - ts * 0.5
 	var right  := rwall.position.x  + ts * 0.5
 	var top    := ceil_n.position.y  - ts * 0.5
@@ -903,15 +902,16 @@ func _draw_boss_room() -> void:
 			# Shifts de meia-célula p/ a face sólida coincidir com a colisão (igual stage_00).
 			var tx := 0
 			var ty := 0
-			if   is_t and is_l:   tile = Vector2i(3, 1); tx =  src_ts; ty =  src_ts
-			elif is_t and is_r:   tile = Vector2i(2, 2); tx = -src_ts; ty =  src_ts
-			elif bl_is_floor:     tile = Vector2i(3, 0);               ty = -src_ts
-			elif is_b and is_l:   tile = Vector2i(2, 0); tx =  src_ts; ty = -src_ts
-			elif is_b and is_r:   tile = Vector2i(1, 1); tx = -src_ts; ty = -src_ts
-			elif is_t:            tile = Vector2i(1, 2);               ty =  src_ts
-			elif is_b:            tile = Vector2i(3, 0);               ty = -src_ts
-			elif is_l:            tile = Vector2i(3, 2); tx =  src_ts
-			else:                 tile = Vector2i(1, 0); tx = -src_ts
+			# tx/ty são deslocamento DE MUNDO (meia célula) — não escalam com a origem
+			if   is_t and is_l:   tile = Vector2i(3, 1); tx =  _HALF; ty =  _HALF
+			elif is_t and is_r:   tile = Vector2i(2, 2); tx = -_HALF; ty =  _HALF
+			elif bl_is_floor:     tile = Vector2i(3, 0);               ty = -_HALF
+			elif is_b and is_l:   tile = Vector2i(2, 0); tx =  _HALF; ty = -_HALF
+			elif is_b and is_r:   tile = Vector2i(1, 1); tx = -_HALF; ty = -_HALF
+			elif is_t:            tile = Vector2i(1, 2);               ty =  _HALF
+			elif is_b:            tile = Vector2i(3, 0);               ty = -_HALF
+			elif is_l:            tile = Vector2i(3, 2); tx =  _HALF
+			else:                 tile = Vector2i(1, 0); tx = -_HALF
 			var dx := left + col * ts + tx
 			var dy := top + row * ts + ty
 			draw_texture_rect_region(_ROOM_TILE,

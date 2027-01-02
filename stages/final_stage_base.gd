@@ -188,11 +188,11 @@ func _draw() -> void:
 
 func _draw_ceilings() -> void:
 	var ts := float(_TS)
-	var sts := float(_SRC_TS)
 	for s: Array in _ceil_segs:
 		var tex := _cached_override_tex(_zone_tile_path(s[3]))
 		if tex == null:
 			continue
+		var sts := TileAtlas.cell_size(tex)   # 64 na V06, 32 no legado
 		var x0: float = s[0]
 		var x1: float = s[1]
 		var yb: float = s[2]

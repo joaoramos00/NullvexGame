@@ -13,7 +13,7 @@ extends AnimatableBody2D
 @export var anim_fps: float = 10.0
 
 const _TS  := 64.0
-const _STS := 32.0
+
 
 var _dir: float = 1.0
 var _traveled: float = 0.0
@@ -70,7 +70,7 @@ func _draw() -> void:
 		var dx := left + col * _TS
 		var dw := minf(_TS, left + plat_size.x - dx)
 		draw_texture_rect_region(tex, Rect2(dx, -plat_size.y * 0.5, dw, plat_size.y),
-			Rect2(3.0 * _STS, 0.0, _STS * dw / _TS, _STS))
+			TileAtlas.region(tex, 3, 0, dw, _TS))
 
 func _physics_process(delta: float) -> void:
 	if DebugBoot.bot_enabled:

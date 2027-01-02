@@ -17,7 +17,11 @@ func _ready() -> void:
 	_pause_btn.focus_mode = Control.FOCUS_NONE
 
 func _input(event: InputEvent) -> void:
-	var is_toggle: bool = event.is_action_just_pressed("pause")
+	# `is_action_just_pressed` NAO existe em InputEvent (so em Input). A chamada
+	# erra, e o erro abortava esta funcao ANTES da alternativa do ENTER abaixo:
+	# nenhuma tecla pausava, so o botao na tela. `is_action_pressed` ja ignora
+	# repeticao de tecla.
+	var is_toggle: bool = event.is_action_pressed("pause")
 	if not is_toggle and event is InputEventKey:
 		var ke := event as InputEventKey
 		is_toggle = ke.pressed and not ke.echo and ke.keycode == KEY_ENTER

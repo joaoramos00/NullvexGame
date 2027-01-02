@@ -4,7 +4,10 @@ const ZAEL_SCENE := preload("res://characters/ranged/zael.tscn")
 const NYXAL_SCENE := preload("res://characters/ranged/nyxal/nyxal.tscn")
 
 const _TS     := 64   # tamanho de destino no mundo (game units)
-const _SRC_TS := 32   # tamanho do tile no PNG (pixels)
+const _SRC_TS := 32   # LEGADO: célula de 32px (lava, vidro, efeitos que seguem em 128×128)
+# Meia célula NO MUNDO. Era escrita como `_SRC_TS` porque os dois valiam 32; os
+# tilesets V06 (célula de origem 64px) separaram os papéis. Ver stages/tile_atlas.gd.
+const _HALF   := TileAtlas.WORLD_HALF
 
 @export var platform_color: Color = Color(0.35, 0.35, 0.35)
 
@@ -15,6 +18,13 @@ var _zone_tilesets: Array[Texture2D] = []
 # per-frame inside _draw() drops the reference each frame; on web (WebGL2) the
 # GPU re-upload can't keep up with that churn and the texture renders pure white.
 var _override_tex_cache: Dictionary = {}
+# Encaixes: catálogo (TerrainLinks) e o mapa célula→lados, montado uma vez.
+var _links: TerrainLinks = null
+var _link_sides: Dictionary = {}       # Vector2i(célula de mundo) → {"R": true, ...}
+var _link_conflicts: Array = []        # células com mais de um lado (não tratadas)
+var _link_unaligned: Array = []        # peças fora da grade de 64 (sem junta)
+var _links_enabled: bool = true        # desligável para comparação A/B
+var _link_hits: int = 0                # variantes entregues ao desenho (diagnóstico)
 var _zone_min: float = 0.0
 var _zone_max: float = 1.0
 var _zone_use_y: bool = false
@@ -47,6 +57,11 @@ func _ready() -> void:
 				_player.process_mode = Node.PROCESS_MODE_DISABLED)
 			child.boss_intro_ended.connect(func():
 				_player.process_mode = Node.PROCESS_MODE_INHERIT)
+	# As fases chamam `super._ready()` ANTES de montar o próprio terreno (pisos,
+	# alcovas, portões), então montar o mapa aqui o montaria numa árvore vazia —
+	# foi o que fez a primeira versão reportar zero junta em todas as 12 fases.
+	# `call_deferred` o joga para o fim do quadro, com tudo já no lugar.
+	_build_terrain_links.call_deferred()
 	_maybe_spawn_bot()
 	$StageController.setup(_player)
 	$HUD.connect_to_player(_player)
@@ -90,7 +105,10 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_just_pressed("pause"):
+	# `is_action_just_pressed` NAO existe em InputEvent (so em Input): a chamada
+	# errava em todo evento, inclusive movimento de mouse, e ESC nunca pausava.
+	# `is_action_pressed` ja ignora repeticao de tecla, que e o que se queria.
+	if event.is_action_pressed("pause"):
 		$PauseMenu.toggle_pause()
 
 func _spawn_player() -> CharacterBase:
@@ -219,33 +237,322 @@ func _draw() -> void:
 			else:
 				draw_rect(rect, platform_color)
 
+# ─── Encaixes entre terrenos (terrain_links) ─────────────────────────────────
+# Quando duas peças de MATERIAIS DIFERENTES se tocam, a célula de cada lado da
+# divisão troca de textura pela variante de junta: A.R na última coluna de A e
+# B.L na primeira de B (horizontal), A.D e B.U (vertical). A variante é a folha
+# inteira — só a textura muda, o índice da célula e o destino continuam iguais.
+#
+# Estes quatro ganchos são o ÚNICO ponto onde isso entra no desenho. Cada um
+# devolve a textura a usar naquela célula: a base, quando não há junta.
+# O mapa de contatos é montado uma vez por fase (_build_terrain_links), nunca
+# varrido por quadro.
+
+func _lava_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+func _fill_tex(tex: Texture2D, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, Vector2i(2, 1), dx, dy)
+
+func _platform_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+func _room_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+func _fp_tex(tex: Texture2D, cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, cell, dx, dy)
+
+## Resolve a textura de uma célula desenhada em (dx,dy): devolve a variante de
+## junta quando aquela célula fica na divisa com outro material, senão a base.
+func _linked_tex(tex: Texture2D, _cell: Vector2i, dx: float, dy: float) -> Texture2D:
+	if not _links_enabled:
+		return tex
+	if _links == null or _link_sides.is_empty():
+		return tex
+	# Busca tolerante a meia célula. Nas colunas de BORDA — que é onde toda junta
+	# vive — os desenhistas empurram `dx` em ±32 para fechar o gap-fill, então a
+	# posição que chega aqui não é a origem da célula que o mapa marcou. Exigir
+	# igualdade exata fazia o mapa reportar 21 juntas na fase 09 enquanto a tela
+	# não mudava um pixel.
+	var entry: Dictionary = {}
+	for off: float in [0.0, -_HALF, _HALF]:
+		entry = _link_sides.get(Vector2i(roundi(dx + off), roundi(dy)), {})
+		if not entry.is_empty():
+			break
+	if entry.is_empty():
+		return tex
+	# Uma célula só pode receber UMA variante. Quando o contato é em T, cruzado
+	# ou pede dois lados ao mesmo tempo, o pacote não cobre o caso: fica a base
+	# dos dois lados e a ocorrência vai para o relatório (_link_conflicts).
+	if entry.size() > 1:
+		return tex
+	var side: String = entry.keys()[0]
+	var variant := _links.variant(tex, side)
+	if variant != null:
+		_link_hits += 1   # contador simples; nada de formatar string por tile
+		return variant
+	return tex
+
+## Monta o mapa de juntas entre terrenos DIFERENTES, uma vez por fase.
+##
+## O modelo é POR PEÇA, não por uma grade global do mundo: a regra do pacote é
+## "A.R na última coluna de A, B.L na primeira coluna de B". Uma primeira versão
+## deste código exigia que as peças caíssem numa grade de 64 alinhada em zero e
+## por isso não achava junta NENHUMA — os pisos das fases não vivem nessa grade
+## (os topos ficam em ≡32 mod 64 e os x saem de posições arbitrárias). O que
+## importa é a borda COMPARTILHADA entre duas peças, não onde ela cai no mundo.
+##
+## A chave do mapa é a posição exata de DESENHO da célula, que é o que
+## `_linked_tex` tem em mãos na hora de recortar.
+func _build_terrain_links() -> void:
+	_link_sides.clear()
+	_link_conflicts.clear()
+	_link_unaligned.clear()
+	var pieces := _terrain_pieces()
+	if pieces.size() < 2:
+		return
+	if _links == null:
+		_links = TerrainLinks.new()
+	const EPS := 1.0
+	for i in pieces.size():
+		for j in range(i + 1, pieces.size()):
+			var a: Dictionary = pieces[i]
+			var b: Dictionary = pieces[j]
+			if TerrainLinks.material_id(a["tex"]) == TerrainLinks.material_id(b["tex"]):
+				continue      # mesmo material: base dos dois lados
+			if not (_links.has_links(a["tex"]) and _links.has_links(b["tex"])):
+				continue      # legado (vidro, lava) não tem variante de junta
+			var ra: Rect2 = a["rect"]
+			var rb: Rect2 = b["rect"]
+			# horizontal: quem está à esquerda recebe R, quem está à direita, L
+			if absf(ra.end.x - rb.position.x) < EPS:
+				_link_column(a, b, ra, rb, true)
+			elif absf(rb.end.x - ra.position.x) < EPS:
+				_link_column(b, a, rb, ra, true)
+			# vertical: quem está em cima recebe D, quem está embaixo, U
+			elif absf(ra.end.y - rb.position.y) < EPS:
+				_link_column(a, b, ra, rb, false)
+			elif absf(rb.end.y - ra.position.y) < EPS:
+				_link_column(b, a, rb, ra, false)
+	for child in get_children():
+		if child is CorridorSection:
+			(child as CorridorSection).set_link_resolver(terrain_link_variant)
+	# O mapa é montado em `call_deferred`, ou seja DEPOIS do primeiro `_draw()`.
+	# Sem repintar aqui, a fase inteira fica desenhada com o mapa vazio e a junta
+	# nunca aparece — mesmo com mapa correto, gancho correto e variante correta.
+	queue_redraw()
+
+## Marca a junta entre `first` (esquerda/cima) e `second` (direita/baixo), só na
+## faixa onde as duas peças realmente se sobrepõem no outro eixo — contato
+## parcial não vira junta na extensão inteira.
+func _link_column(first: Dictionary, second: Dictionary, rf: Rect2, rs: Rect2,
+		horizontal: bool) -> void:
+	var lo: float
+	var hi: float
+	if horizontal:
+		lo = maxf(rf.position.y, rs.position.y)
+		hi = minf(rf.end.y, rs.end.y)
+	else:
+		lo = maxf(rf.position.x, rs.position.x)
+		hi = minf(rf.end.x, rs.end.x)
+	if hi - lo <= 1.0:
+		return        # só encostam de quina: não é contato
+	var sides := ["R", "L"] if horizontal else ["D", "U"]
+	_mark_edge(first, rf, sides[0], lo, hi, horizontal, true)
+	_mark_edge(second, rs, sides[1], lo, hi, horizontal, false)
+
+## Marca as células de borda de uma peça. `last` escolhe a borda: a última
+## coluna/linha (lado que encosta no vizinho da direita/baixo) ou a primeira.
+func _mark_edge(piece: Dictionary, rect: Rect2, side: String, lo: float, hi: float,
+		horizontal: bool, last: bool) -> void:
+	for cell: Dictionary in _piece_cells(piece, rect):
+		var dx: float = cell["dx"]
+		var dy: float = cell["dy"]
+		var on_edge: bool
+		if horizontal:
+			on_edge = (cell["col"] == cell["cols"] - 1) if last else (cell["col"] == 0)
+			if not on_edge or dy + _TS <= lo or dy >= hi:
+				continue
+		else:
+			on_edge = (cell["row"] == cell["rows"] - 1) if last else (cell["row"] == 0)
+			if not on_edge or dx + _TS <= lo or dx >= hi:
+				continue
+		_mark_link(Vector2i(roundi(dx), roundi(dy)), side)
+
+## Células desenhadas de uma peça, com a posição EXATA que o desenhista usa.
+func _piece_cells(piece: Dictionary, rect: Rect2) -> Array:
+	var shifted: bool = piece["shifted"]
+	var min_rows: int = piece["min_rows"]
+	var cols := ceili(rect.size.x / _TS)
+	var phys_rows := ceili(rect.size.y / _TS)
+	# Espelha o desenhista: com deslocamento, `phys_rows + 1` (acima). Se
+	# divergir, o mapa de juntas marca celulas que ninguem desenha.
+	var rows := (maxi(phys_rows + 1, min_rows if phys_rows >= 2 else 0)
+		if shifted else phys_rows)
+	var out: Array = []
+	for r in rows:
+		for c in cols:
+			out.append({
+				"col": c, "row": r, "cols": cols, "rows": rows,
+				"dx": rect.position.x + c * _TS,
+				"dy": rect.position.y + r * _TS - (_HALF if shifted else 0.0),
+			})
+	return out
+
+## Marca um lado numa célula de desenho. Uma célula só aceita UM lado: contato em
+## T, cruzado ou que peça duas variantes ao mesmo tempo não é coberto pelo
+## pacote, então fica a base dos dois lados e vai para `_link_conflicts`.
+func _mark_link(key: Vector2i, side: String) -> void:
+	var entry: Dictionary = _link_sides.get(key, {})
+	entry[side] = true
+	_link_sides[key] = entry
+	if entry.size() > 1 and not _link_conflicts.has(key):
+		_link_conflicts.append(key)
+
+## As peças de terreno da fase, com o material e o modo de desenho de cada uma.
+## Espelha a varredura de `_draw()`, MAIS o terreno dos corredores.
+##
+## Os `CorridorSection` são nós próprios, com `_draw` e corpos próprios — não
+## filhos `StaticBody2D` da fase. Uma primeira versão só varria `get_children()`
+## e por isso não via corredor nenhum; nas fases 09-11, onde TODO contato é
+## sala↔corredor, isso dava zero junta. Como o corredor posiciona os corpos por
+## `global_position` e fica ele mesmo na origem, local e mundo coincidem.
+func _terrain_pieces() -> Array:
+	var out: Array = []
+	for child in get_children():
+		if child is CorridorSection:
+			_corridor_pieces(child as CorridorSection, out)
+	for child in get_children():
+		if not child is StaticBody2D:
+			continue
+		if child.has_meta("skip_base_draw"):
+			continue
+		if child.has_meta("fp_params"):
+			continue        # heightfield: desenho próprio, fora do escopo da junta
+		for shape_child in child.get_children():
+			if not shape_child is CollisionShape2D:
+				continue
+			if not shape_child.shape is RectangleShape2D:
+				continue
+			var size: Vector2 = (shape_child.shape as RectangleShape2D).size
+			var center: Vector2 = (child as Node2D).position + (shape_child as Node2D).position
+			var tex := _terrain_tex_of(child, center)
+			if tex == null:
+				continue
+			var shifted := not child.has_meta("tileset_override")
+			out.append({
+				"rect": Rect2(center - size * 0.5, size),
+				"tex": tex,
+				"shifted": shifted,
+				"min_rows": 7 if shifted else 0,
+				"name": String(child.name),
+			})
+	return out
+
+## Terreno de um corredor: piso, teto e paredes, no tileset do próprio corredor.
+## O vidro fica de fora — é legado (128×128), não tem variante de junta.
+func _corridor_pieces(corr: CorridorSection, out: Array) -> void:
+	if corr.tileset == null:
+		return
+	for body in corr.get_children():
+		if not body is StaticBody2D:
+			continue
+		if String(body.name).begins_with("Glass"):
+			continue
+		for sc in body.get_children():
+			if not sc is CollisionShape2D or not sc.shape is RectangleShape2D:
+				continue
+			var size: Vector2 = (sc.shape as RectangleShape2D).size
+			var center: Vector2 = (body as Node2D).global_position + (sc as Node2D).position
+			out.append({
+				"rect": Rect2(center - size * 0.5, size),
+				"tex": corr.tileset,
+				"shifted": true,
+				"min_rows": 0,   # o corredor desenha a altura exata; o fill é à parte
+				"name": "%s/%s" % [corr.name, body.name],
+			})
+
+## Mesma escolha de material que `_draw()` faz para uma peça.
+func _terrain_tex_of(child: Node, center: Vector2) -> Texture2D:
+	if child.has_meta("lava_override"):
+		return _cached_override_tex(child.get_meta("lava_override"))
+	if child.has_meta("tileset_override"):
+		return _cached_override_tex(child.get_meta("tileset_override"))
+	if child.has_meta("platform_override"):
+		return _cached_override_tex(child.get_meta("platform_override"))
+	return _get_zone_tileset(center)
+
+## Resolver público: quem desenha o próprio terreno fora desta classe (os
+## `CorridorSection`, que são nós com `_draw` próprio) pergunta aqui qual textura
+## usar numa célula. Devolve a base quando não há junta.
+func terrain_link_variant(tex: Texture2D, dx: float, dy: float) -> Texture2D:
+	return _linked_tex(tex, Vector2i.ZERO, dx, dy)
+
+## Liga/desliga as juntas em runtime, para comparação lado a lado (o painel
+## imgdebug e as capturas A/B usam isto). Desligado, todo tile volta à base.
+func set_terrain_links_enabled(on: bool) -> void:
+	_links_enabled = on
+	queue_redraw()
+	# Os corredores têm `_draw` próprio: sem redesenhá-los, o A/B mostrava a
+	# fase alternando e o corredor congelado no primeiro desenho — o que fez a
+	# primeira comparação da fase 09 dar diferença ZERO e parecer que a junta
+	# não existia.
+	for child in get_children():
+		if child is CorridorSection:
+			(child as CorridorSection).queue_redraw()
+
+func terrain_links_enabled() -> bool:
+	return _links_enabled
+
+## Relatório: juntas aplicadas e casos deixados na base.
+func terrain_link_report() -> Dictionary:
+	return {
+		"pieces": _terrain_pieces().size(),
+		"cells_with_link": _link_sides.size() - _link_conflicts.size(),
+		"conflicts": _link_conflicts.duplicate(),
+		"missing_variants": [] if _links == null else _links.missing_variants(),
+		"sides": _link_sides.duplicate(),
+		"hits": _link_hits,
+	}
+
 func _draw_fill_tiles(rect: Rect2, tex: Texture2D) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var rows := ceili(rect.size.y / ts)
-	var src := Rect2(2 * src_ts, 1 * src_ts, src_ts, src_ts)
 	for row in rows:
 		for col in cols:
 			var dx := rect.position.x + col * ts
 			var dy := rect.position.y + row * ts
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				Rect2(src.position, Vector2(src_ts * dw / ts, src_ts * dh / ts)))
+			# A variante tem de ir no PRIMEIRO argumento (a textura desenhada).
+			# Alimentar só o recorte com ela não muda um pixel — foi assim que a
+			# primeira versão "aplicou" juntas sem nunca desenhar nenhuma.
+			var t_fill := _fill_tex(tex, dx, dy)
+			draw_texture_rect_region(t_fill, Rect2(dx, dy, dw, dh),
+				TileAtlas.region(t_fill, 2, 1, dw, dh))
 
 func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = PackedFloat32Array(),
 		skip_holes: PackedFloat32Array = PackedFloat32Array()) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var phys_rows := ceili(rect.size.y / ts)
-	var rows := maxi(phys_rows, 7 if phys_rows >= 2 else 0)
+	# A arte sai em `topo - 32` (a meia celula que poe o pe do jogador no topo da
+	# colisao, com os 8px de piso visiveis atras). Logo `phys_rows` linhas de 64
+	# terminam em `topo + altura - 32`: SEMPRE 32px acima do fundo da caixa.
+	# Dai o `+ 1`, com a ultima linha cortada no fundo da caixa. Isso era mais
+	# gritante na peca de UMA celula, que o guarda `phys_rows >= 2` deixava com
+	# uma linha so — meia laje de arte para uma caixa inteira — mas a falta de
+	# 32px valia para toda peca cujo `rows` nao passava de `phys_rows`.
+	var need := phys_rows + 1
+	var rows := maxi(need, 7 if phys_rows >= 2 else 0)
 	for row in rows:
 		for col in cols:
 			var dx := rect.position.x + col * ts
-			var dy := rect.position.y + row * ts - src_ts
-			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) if row < phys_rows else float(ts)
+			var dy := rect.position.y + row * ts - TileAtlas.WORLD_HALF
+			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) \
+				if row < need else float(ts)
 			var dw := minf(float(ts), rect.position.x + rect.size.x - dx)
 			var cxw := dx + ts * 0.5
 			# skip_holes: corta a coluna por completo (lava de fundo) → fica VAZIO (fundo da cena).
@@ -255,13 +562,18 @@ func _draw_lava_tiles(rect: Rect2, tex: Texture2D, holes: PackedFloat32Array = P
 			# = vazio). Abaixo das 2 linhas, o corpo do piso volta.
 			var pit := _pit_tile_at(cxw, row, holes)
 			if pit.x >= 0:
-				draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-					Rect2(pit.x * src_ts, pit.y * src_ts, src_ts * dw / ts, src_ts * dh / ts))
+				var t_pit := _lava_tex(tex, pit, dx, dy)
+				draw_texture_rect_region(t_pit, Rect2(dx, dy, dw, dh),
+					TileAtlas.region_v(t_pit, pit, dw, dh))
 				continue
-			var tx := (3 * src_ts) if row == 0 else (2 * src_ts)   # piso normal: topo (3,0), corpo (2,1)
-			var ty := 0 if row == 0 else src_ts
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh),
-				Rect2(tx, ty, src_ts * dw / ts, src_ts * dh / ts))
+			# piso normal: topo (3,0) na primeira linha, corpo (2,1) abaixo
+			var cell := Vector2i(3, 0) if row == 0 else Vector2i(2, 1)
+			# Gancho de junta. Faltava: este é o caminho que TODO piso das fases
+			# 09-11 usa (`lava_override`), então sem ele o mapa reportava 21
+			# juntas na fase 09 e a tela não mudava uma única vez.
+			var t_cell := _lava_tex(tex, cell, dx, dy)
+			draw_texture_rect_region(t_cell, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(t_cell, cell, dw, dh))
 
 func _in_hole(cxw: float, holes: PackedFloat32Array) -> bool:
 	for i in holes.size():
@@ -286,44 +598,56 @@ func _pit_tile_at(cxw: float, row: int, holes: PackedFloat32Array) -> Vector2i:
 
 func _draw_platform_tiles(rect: Rect2, tex: Texture2D, min_rows: int = 7) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var cols := ceili(rect.size.x / ts)
 	var phys_rows := ceili(rect.size.y / ts)
-	var rows := maxi(phys_rows, min_rows if phys_rows >= 2 else 0)
+	# A arte sai em `topo - 32` (a meia celula que poe o pe do jogador no topo da
+	# colisao, com os 8px de piso visiveis atras). Logo `phys_rows` linhas de 64
+	# terminam em `topo + altura - 32`: SEMPRE 32px acima do fundo da caixa.
+	# Dai o `+ 1`, com a ultima linha cortada no fundo da caixa. Isso era mais
+	# gritante na peca de UMA celula, que o guarda `phys_rows >= 2` deixava com
+	# uma linha so — meia laje de arte para uma caixa inteira — mas a falta de
+	# 32px valia para toda peca cujo `rows` nao passava de `phys_rows`.
+	var need := phys_rows + 1
+	var rows := maxi(need, min_rows if phys_rows >= 2 else 0)
 	for row in rows:
 		for col in cols:
 			var tile := _tile_at(col, cols, row, rows)
 			var dx := rect.position.x + col * ts
-			var dy := rect.position.y + row * ts - src_ts
-			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) if row < phys_rows else float(ts)
+			var dy := rect.position.y + row * ts - TileAtlas.WORLD_HALF
+			var dh := minf(float(ts), rect.position.y + rect.size.y - dy) \
+				if row < need else float(ts)
+			# Meia célula nas pontas tapa a costura entre peças vizinhas.
+			# 32 e ts/2 aqui são MUNDO; TileAtlas converte para a origem certa.
 			if cols > 1:
 				var fill := _gap_fill_tile(row, rows)
 				if col == 0:
-					dx -= src_ts
+					dx -= TileAtlas.WORLD_HALF
 					draw_texture_rect_region(tex,
 						Rect2(rect.position.x + ts / 2.0, dy, ts / 2.0, dh),
-						Rect2(fill.x * src_ts, fill.y * src_ts, src_ts / 2, src_ts))
+						TileAtlas.region_v(tex, fill, ts / 2.0, TileAtlas.WORLD_TS))
 				elif col == cols - 1:
-					dx += src_ts
+					dx += TileAtlas.WORLD_HALF
 					draw_texture_rect_region(tex,
 						Rect2(rect.position.x + (cols - 1) * ts, dy, ts / 2.0, dh),
-						Rect2(fill.x * src_ts + src_ts / 2, fill.y * src_ts, src_ts / 2, src_ts))
+						TileAtlas.region_v(tex, fill, ts / 2.0, TileAtlas.WORLD_TS,
+							TileAtlas.WORLD_HALF, 0.0))
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
-			var src := Rect2(tile.x * src_ts, tile.y * src_ts, src_ts * dw / ts, src_ts * dh / ts)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh), src)
+			var t_plat := _platform_tex(tex, tile, dx, dy)
+			draw_texture_rect_region(t_plat, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(t_plat, tile, dw, dh))
 
 func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool = false, override_tex: Texture2D = null) -> void:
 	var ts     := _TS
-	var src_ts := _SRC_TS
 	var tex: Texture2D = override_tex if override_tex != null else _get_zone_tileset(rect.get_center())
 	if tex == null:
 		return
 	var base_xs := 0
 	var base_ys := 0
-	if   piece_name.ends_with("_Floor"):                                      base_ys = -src_ts
-	elif piece_name.ends_with("_Ceil"):                                       base_ys =  src_ts
-	elif piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):   base_xs =  src_ts
-	elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):   base_xs = -src_ts
+	# Deslocamentos de MUNDO (meia célula), não de origem — ver TileAtlas.
+	if   piece_name.ends_with("_Floor"):                                      base_ys = -_HALF
+	elif piece_name.ends_with("_Ceil"):                                       base_ys =  _HALF
+	elif piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):   base_xs =  _HALF
+	elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):   base_xs = -_HALF
 	var cols := ceili(rect.size.x / ts)
 	var rows := ceili(rect.size.y / ts)
 	for row in rows:
@@ -334,7 +658,7 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			var is_bottom := row == 0
 			var tile: Vector2i
 			if piece_name.ends_with("_Ceil"):
-				# base_ys=+src_ts desloca row=1 para fora do rect (dh=0); só row=0 visível.
+				# base_ys=+_HALF desloca row=1 para fora do rect (dh=0); só row=0 visível.
 				if is_left:        tile = Vector2i(3, 3)   # canto inf-dir
 				elif is_right:     tile = Vector2i(0, 2)   # canto inf-esq
 				else:              tile = Vector2i(1, 2)   # face de teto
@@ -351,17 +675,18 @@ func _draw_room_tiles(rect: Rect2, piece_name: String, skip_bottom_corner: bool 
 			var tx := base_xs
 			var ty := base_ys
 			if piece_name.ends_with("_Wall_L") or piece_name.ends_with("LWall"):
-				if is_bottom:   ty =  src_ts
-				elif is_top:    ty = -src_ts
+				if is_bottom:   ty =  _HALF
+				elif is_top:    ty = -_HALF
 			elif piece_name.ends_with("_Wall_R") or piece_name.ends_with("RWall"):
-				if is_bottom:   ty =  src_ts
-				elif is_top:    ty = -src_ts
+				if is_bottom:   ty =  _HALF
+				elif is_top:    ty = -_HALF
 			var dx := rect.position.x + col * ts + tx
 			var dy := rect.position.y + row * ts + ty
 			var dw := minf(ts, rect.position.x + rect.size.x - dx)
 			var dh := minf(ts, rect.position.y + rect.size.y - dy)
-			var src := Rect2(float(tile.x) * src_ts, float(tile.y) * src_ts, src_ts * dw / ts, src_ts * dh / ts)
-			draw_texture_rect_region(tex, Rect2(dx, dy, dw, dh), src)
+			var t_room := _room_tex(tex, tile, dx, dy)
+			draw_texture_rect_region(t_room, Rect2(dx, dy, dw, dh),
+				TileAtlas.region_v(t_room, tile, dw, dh))
 
 func _gap_fill_tile(row: int, rows: int) -> Vector2i:
 	if row == 0:        return Vector2i(3, 0)  # TOP — linha visual superior
@@ -443,17 +768,18 @@ func _draw_fp_node(node: Node) -> void:
 	var gx: float = p["left_x"]
 	var gy: float = float(p["surface_y"]) - er * _TS   # topo da grade (topo da plataforma)
 	var ts := _TS
-	var src := _SRC_TS
 	for r in total_r:
 		for c in total_c:
 			if not _fp_solid(c, r, lc, pc, er, total_c, total_r, hole):
 				continue
 			var t := _fp_tile(c, r, lc, pc, er, total_c, total_r, hole)
 			var dx := gx + c * ts
-			var dy := gy + r * ts - src   # alinha face sólida superior com a colisão
-			draw_texture_rect_region(tex,
+			# meia célula de MUNDO: alinha a face sólida superior com a colisão
+			var dy := gy + r * ts - _HALF
+			var t_fp := _fp_tex(tex, t, dx, dy)
+			draw_texture_rect_region(t_fp,
 				Rect2(dx, dy, ts, ts),
-				Rect2(t.x * src, t.y * src, src, src))
+				TileAtlas.region_v(t_fp, t, ts, ts))
 
 # Debug: ?zone=N spawna o player direto no início de uma zona (calibração do bot).
 # Cada cena define suas zonas em _zone_spawn(); base retorna ZERO (sem spawn).

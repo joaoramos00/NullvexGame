@@ -124,6 +124,9 @@ Nenhum plano numerado em aberto. Desenvolvimento principal concluído. Itens con
 - **CorridorSection** (`stages/corridor_section.gd`) — Node2D reutilizável para corredores de transição entre zonas; troque `tileset` e `glass_tex` por @export; emite sinais `camera_lock_requested`, `checkpoint_triggered`, `player_healed`, `player_traversed` para a stage conectar
 - **Grupo `"no_wall_grab"`** — qualquer `StaticBody2D` nesse grupo se torna parede lisa: bloqueia o player (colisão normal), mas desativa wall grab, wall jump e cap de queda (gravidade plena). O `character_base.gd` detecta via `get_slide_collision()` a cada frame. Para ativar: `body.add_to_group("no_wall_grab")`. O `CorridorSection` já aplica isso ao vidro lateral automaticamente.
 - **Painel imgdebug — aba "Plataformas"** (`ui/img_debug.gd`, classe `_PlatformView`): visualizadores de layout via marching-squares (`_fp_tile`). Modos: `platform`, `room` (sala vista por dentro), `floor_platform` (piso + plataforma elevada + piso), e **`floor_platform_hole`** = botão **"Piso+Buraco"** (piso + plataforma elevada + **abismo** de um lado). O botão **"Espelhar"** alterna `mirror_hole` (false = buraco à direita, true = à esquerda). O penhasco sai automático do `_fp_tile` ao vazar as colunas do lado do buraco em `_fp_solid` (helper `_fp_hole_dir()` → +1/-1/0). Para pedir: "modo Piso+Buraco" / "layout piso+plataforma+buraco".
+  - **Recorte por textura, nunca por constante** — todo recorte de atlas no painel passa por `ImgDebug.atlas_cell(tex, col, row)`, que lê o lado da célula da PRÓPRIA textura (64 na V06, 32 no vidro legado). As views tinham uma `const _SRC := 32.0` cada, o que na V06 recortava um quarto do tile; e `_FillTileView`/`_GlassCornerView`/`_FillCeilWorld` desenham terreno E vidro na mesma função, então trocar a constante por 64 não resolvia — tinha de ser por textura. A `_TILESETS` ainda traz `"tile_size": 32`, que virou mentira: quem precisa do número usa `TileAtlas.cell_size()`. A única exceção legítima é `_SPIKE_PX := 32.0` (`spikes.png` é 32×32 de verdade, não é atlas 4×4), e `_BossBattleWorld` usa `TileAtlas.WORLD_HALF` para deslocar a tile de canto — meia célula DE MUNDO, que nunca vira 64.
+  - **Modo "União" + botão "Encaixe: ON/OFF"** — o A/B dos encaixes V06: a view aplica a variante `R` na última coluna do tileset A e `L` na primeira do B (exatamente onde o jogo as aplica), via `TerrainLinks.variant()`. Com os dois tilesets IGUAIS não há junta e o botão não muda nada — é o comportamento certo, não um defeito. Escolha "Tileset" e "Tileset B" diferentes para ver.
+  - **Botão "Linhas: ON/OFF"** (`show_guides`) — oculta as linhas de debug (costura vermelha, cantos, offsets de colisão, guia de teto) para julgar a arte sem nada por cima.
 - **Saliência agarrável (foothold)** — parede curta agarrável (sem `no_wall_grab`) que projeta 1 tile pra dentro do shaft; mecânica = wall-grab padrão. Helper `_z4_foothold` (stage 01) + modo "Saliência" na aba "Plataformas" do imgdebug. Ver skill `new-foothold`.
 - **ShaftSection** (`stages/shaft_section.gd`) — Node2D reutilizável: subida vertical OBRIGATÓRIA por wall-jump (zigue-zague de baffles + saliências, espinhos e crumbles opcionais). Tabelas `@export` no formato das `_Z4_*` da fase 01; emite `shaft_mode_requested` e `player_reached_top` — e SÓ esses dois (ao contrário do `CorridorSection`, não há `camera_lock_requested` nem `checkpoint_triggered`: a fase grava o respawn do lado de ENTRADA da parede no `player_reached_top`). A fase monta a parede obrigatória, o teto (`_CEILxx_SEGS`) e a descida; `outside_fill` = 0 se o shaft sobe em céu aberto. Regras: topos ≡ 32 (mod 64), vão livre ≥ 192, regra das lajes, `plat_depth`/`crumbles.w` múltiplos de 64 e `footholds.h` múltiplo de 32. `spike_tex` é obrigatório quando há espinhos (kill sem arte = morte invisível) e `ceiling_gap`/`mouth_rect` não podem ambos faltar (o teto selaria a subida) — `setup()` grita nos dois casos. Gate: `tests/test_shaft_dims.gd`. Piloto: fase 03 (`SHAFT_*` em `stage_03_scene.gd`). Skill `new-shaft`.
 - **AbilityGate** (`stages/ability_gate.gd`) — StaticBody2D com `required_ability`; só abre com o projétil daquela habilidade de boss (`source_id`) e habilidade desbloqueada; some sob `DebugBoot.bot_enabled` (o bot nunca entra numa alcova: defeito de geometria lá dentro só se acha medindo). Esconde o opcional da fase, nunca saída/checkpoint/arena. Geometria da alcova: `SecretAlcove` (abaixo).
@@ -135,6 +138,7 @@ Nenhum plano numerado em aberto. Desenvolvimento principal concluído. Itens con
 - **Gate de segredos** (`tests/test_secret_escape.gd`) — instancia o script de CADA fase (`SECRETS` + `SECRET_CONTEXT` + `_build_secrets`) e mede o CONSTRUÍDO, não a tabela: escapabilidade de todo ponto interior (corpo 80px, pulo 117.6), piso contínuo, headroom, grade (topos ≡32 mod 64, vão >= 192 — exceto a fresta, ver acima), peça de entrada quebrável (`BrittleWall` com `HitDetector`, ouvinte de `wall_destroyed`), `CrumblingLedge` + detectores, sensor `reveal` na máscara do player e cobrindo o interior, cobertura sem colisão/`z_index`/cobrindo tudo menos a fresta, e a varredura dos `SegmentShape2D` do teto (que `built_solids` não vê) contra o interior e a saída — de TODO kind. Fase nova: declare `SECRETS`/`SECRET_CONTEXT` (o teto de colisão entra no contexto) e acrescente o script em `_STAGE_SCRIPTS`. Cada checagem tem negativo que muta o nó construído. Testes por fase: `tests/test_stage_NN_secret.gd` (drives com o player real; um pulo por contato com o chão).
 - **AbilityWall** (`stages/ability_wall.gd`) — parede destrutível que só cede ao projétil de UMA habilidade de boss (`required_ability`, `hits_required`); irmã do `AbilityGate` com a mesma detecção; some sob `DebugBoot.bot_enabled`. Gate: `tests/test_ability_wall.gd`.
 - **Munição de habilidade** — `GameManager.refill_all_ability_ammo()` na entrada de cada fase (`stage_scene.gd`) é o que garante que o portão abre; `Collectible.Type.ABILITY_AMMO` (7, reaparece a cada entrada) recarrega só `selected_boss_ability`, então é conveniência, não rede de segurança. `Collectible.Type.AMMO_CAP` (permanente, 1x) sobe o teto de munição de todas as habilidades (`tests/test_ammo_cap.gd`).
+- **A arte de terreno tem de fechar a própria caixa de colisão** (`rows = phys_rows + 1`) — a arte sai em `topo − 32` (a meia célula que põe o pé do jogador no topo da colisão, com os 8px de piso visíveis atrás), então `phys_rows` linhas de 64 terminam em `topo + altura − 32`: **sempre 32px acima do fundo da caixa**. Era mais gritante na peça de UMA célula (64px), que o guarda `phys_rows >= 2` deixava com uma linha só — meia laje de arte para uma caixa inteira, colisão invisível sob a plataforma — mas a falta valia para toda peça cujo `rows` não passava de `phys_rows` (pisos de lava, paredes de poço). A continuação certa é deixar o `_tile_at` trabalhar com o `rows` maior: as células `(0,2)`/`(3,3)` são as bases que CASAM com as pontas arredondadas `(1,3)`/`(0,0)`; continuar com o miolo `(2,1)` ou a sub-face `(1,2)` vaza a largura inteira da célula, pondo rocha para fora da laje. `_piece_cells` espelha a mesma conta — se divergir, o mapa de juntas marca célula que ninguém desenha. Gate: `tests/test_thin_piece_art.gd`, que mede a banda desenhada contra a caixa lendo as peças da própria fase (vale para peça nova, não só para as 94 achadas), com negativo que refaz a conta antiga.
 - **Teto de colisão = `SegmentShape2D`** (`_CEILxx_SEGS`) — pisável por cima; pode deixar o player em pé dentro de rocha desenhada no topo de um shaft. Limitação conhecida nas 7 fases, fora do Plano 16 (a cura é colisão retangular no teto).
 
 ---
@@ -254,6 +258,28 @@ Skills locais em `.claude/skills/`. Invocar dizendo "use a skill X" ou `/X`.
 | `web-export` | Exportar build web e publicar no GitHub Pages |
 | `pixellab` | Gerar sprites de inimigos/bosses e tilesets via PixelLab API |
 | `pixellab-effect` | Gerar efeito visual de poder/habilidade via `create_1_direction_object` — escolhe entre candidatos antes de animar |
+
+---
+
+## Entrada: `Input` vs `InputEvent`
+
+`is_action_just_pressed` existe em **`Input`** (o singleton), NÃO em `InputEvent`.
+`event.is_action_just_pressed("pause")` erra em todo evento — inclusive movimento de
+mouse, que enchia o log — e o erro **aborta a função ali mesmo**. Era o que havia nos
+três handlers de pausa (`stage_scene.gd`, `stage_00_scene.gd`, `ui/pause_menu.gd`):
+ESC não pausava, e no `pause_menu.gd` o aborto ainda matava a alternativa do ENTER logo
+abaixo, deixando só o botão ⏸ da tela. Num handler guiado por evento o certo é
+**`event.is_action_pressed("acao")`**, que já ignora repetição de tecla.
+
+Sobreviveu com os testes verdes porque `tests/test_pause_menu.gd` só chamava
+`toggle_pause()` direto, sem passar pela entrada. Agora a suíte entrega o evento pela
+mesma porta do jogo (`menu._input(ev)`) e cobre ESC, ENTER e movimento de mouse; os dois
+handlers de fase, que são inalcançáveis no jogo (o menu trata o ESC e marca o evento
+como tratado), têm checagem de texto nos dois arquivos exatos — sem varrer diretório,
+que não sobrevive ao PCK.
+
+**Regra:** teste de entrada entrega o evento pelo handler, nunca chama o método de
+negócio direto; senão a porta fica sem gate.
 
 ---
 
